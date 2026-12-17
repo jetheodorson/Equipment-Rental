@@ -67,10 +67,69 @@ Account status and role permissions are verified on each authenticated API reque
 
 ### Prerequisites
 
-- Git
-- Docker Desktop
-- Node.js 22.12 or later compatible version
-- npm
+The Equipment Rental application is transitioning from Node.js/Express to PHP/Laravel while retaining the existing React frontend and MySQL database.
+
+#### Development Environment
+
+| Tool | Version / Requirement |
+| --- | --- |
+| IDE | Visual Studio Code |
+| Terminal | Git Bash |
+| Git | Installed and configured |
+| PHP | 8.4.x |
+| Composer | 2.x |
+| Laravel Framework | 13.x (planned) |
+| Node.js | 24.x development baseline |
+| npm | 11.x development baseline |
+| Database | MySQL 8.0 |
+| Containers | Docker Desktop and Docker Compose |
+| Production Hosting | DreamHost (planned) |
+
+#### Required PHP Extensions
+
+- BCMath
+- Ctype
+- cURL
+- DOM
+- Fileinfo
+- Mbstring
+- OpenSSL
+- PCRE
+- PDO
+- PDO MySQL
+- Session
+- Tokenizer
+- XML
+- ZIP
+
+#### Verify Development Environment
+
+Run the following commands in Git Bash:
+
+```bash
+php -v
+composer --version
+laravel --version
+node -v
+npm -v
+php --ini
+php -m
+```
+
+Laravel Herd may be used to provide PHP and Composer locally. Docker remains the primary containerized application environment.
+
+#### Visual Studio Code Configuration
+
+Project-specific workspace settings and recommended extensions are maintained in:
+
+- `.vscode/settings.json`
+- `.vscode/extensions.json`
+
+Install the recommended extensions when opening the repository in Visual Studio Code.
+
+#### Migration Notice
+
+During the Laravel migration, the existing Node.js/Express backend will remain operational until its functionality has been migrated, tested, and verified. Laravel and DreamHost configuration will be introduced incrementally throughout the migration sprints.
 
 ### Installation
 
