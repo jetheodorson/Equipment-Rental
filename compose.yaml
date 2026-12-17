@@ -38,6 +38,31 @@ services:
         condition: service_healthy
     command: sh -c "npm run migrate && npm start"
 
+  laravel:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:8000:8000"
+    env_file:
+      - ./backend/.env
+    environment:
+      APP_ENV: local
+      APP_URL: http://localhost:8000
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_DATABASE: equipment_checkout
+      DB_USERNAME: testuser
+      DB_PASSWORD: testpassword
+    volumes:
+      - ./backend:/app
+      - laravel_vendor:/app/vendor
+    depends_on:
+      db:
+        condition: service_healthy
+    command: php artisan serve --host=0.0.0.0 --port=8000
+
   test:
     profiles: ["test"]
     build:
@@ -58,3 +83,4 @@ services:
 
 volumes:
   mysql_data:
+  laravel_vendor:
