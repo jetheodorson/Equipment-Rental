@@ -71,19 +71,19 @@ The Equipment Rental application is transitioning from Node.js/Express to PHP/La
 
 #### Development Environment
 
-| Tool | Version / Requirement |
-| --- | --- |
-| IDE | Visual Studio Code |
-| Terminal | Git Bash |
-| Git | Installed and configured |
-| PHP | 8.4.x |
-| Composer | 2.x |
-| Laravel Framework | 13.x (planned) |
-| Node.js | 24.x development baseline |
-| npm | 11.x development baseline |
-| Database | MySQL 8.0 |
-| Containers | Docker Desktop and Docker Compose |
-| Production Hosting | DreamHost (planned) |
+| Tool               | Version / Requirement             |
+| ------------------ | --------------------------------- |
+| IDE                | Visual Studio Code                |
+| Terminal           | Git Bash                          |
+| Git                | Installed and configured          |
+| PHP                | 8.4.x                             |
+| Composer           | 2.x                               |
+| Laravel Framework  | 13.x (planned)                    |
+| Node.js            | 24.x development baseline         |
+| npm                | 11.x development baseline         |
+| Database           | MySQL 8.0                         |
+| Containers         | Docker Desktop and Docker Compose |
+| Production Hosting | DreamHost (planned)               |
 
 #### Required PHP Extensions
 

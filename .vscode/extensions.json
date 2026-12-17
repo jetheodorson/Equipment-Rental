@@ -1,20 +1,18 @@
 {
-    "recommendations": [
-        "laravel.vscode-laravel",
-        "bmewburn.vscode-intelephense-client",
-        "devsense.composer-php-vscode",
-        "xdebug.php-debug",
-        "onecentlin.laravel-blade",
-        "shufo.vscode-blade-formatter",
-        "esbenp.prettier-vscode",
-        "ms-azuretools.vscode-docker",
-        "ms-azuretools.vscode-containers",
-        "github.vscode-github-actions",
-        "eamodio.gitlens",
-        "rangav.vscode-thunder-client",
-        "usernamehw.errorlens"
-    ],
-    "unwantedRecommendations": [
-        "zobo.php-intellisense"
-    ]
+  "recommendations": [
+    "laravel.vscode-laravel",
+    "bmewburn.vscode-intelephense-client",
+    "devsense.composer-php-vscode",
+    "xdebug.php-debug",
+    "onecentlin.laravel-blade",
+    "shufo.vscode-blade-formatter",
+    "esbenp.prettier-vscode",
+    "ms-azuretools.vscode-docker",
+    "ms-azuretools.vscode-containers",
+    "github.vscode-github-actions",
+    "eamodio.gitlens",
+    "rangav.vscode-thunder-client",
+    "usernamehw.errorlens"
+  ],
+  "unwantedRecommendations": ["zobo.php-intellisense"]
 }
