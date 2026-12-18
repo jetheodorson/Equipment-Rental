@@ -93,6 +93,64 @@ services:
         condition: service_healthy
     command: php artisan serve --host=0.0.0.0 --port=8000
 
+    # Dedicated Laravel testing environment.
+  # Runs PHPUnit independently from the development application.
+  laravel_test:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+
+    # Only start this service when explicitly requested.
+    profiles: ["test"]
+
+    working_dir: /app
+
+    environment:
+      # Force Laravel into testing mode.
+      APP_ENV: testing
+      APP_DEBUG: "false"
+
+      # Disposable application key for automated testing only.
+      APP_KEY: "testing-only-key-0123456789abcde"
+
+      # Connect exclusively to the dedicated testing database.
+      DB_CONNECTION: mysql
+      DB_HOST: db_test
+      DB_PORT: 3306
+      DB_DATABASE: equipment_rental_test
+      DB_USERNAME: laravel_test
+      DB_PASSWORD: laravel_test_password
+      DB_URL: ""
+
+      # Keep test-generated data in memory.
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+
+      # Prevent external mail and broadcast operations.
+      MAIL_MAILER: array
+      BROADCAST_CONNECTION: "null"
+      QUEUE_CONNECTION: sync
+
+    # Wait until the testing database accepts connections.
+    depends_on:
+      db_test:
+        condition: service_healthy
+
+        # Create an empty environment file inside the disposable
+    # testing container to prevent Laravel missing-file warnings.
+    # Testing configuration is supplied through Docker Compose.
+    #
+    # Forward all supplied commands so individual tests and
+    # complete test suites can use the same initialization.
+    entrypoint:
+      - sh
+      - -c
+      - 'touch .env && exec "$$@"'
+      - --
+
+    # Execute the complete Laravel test suite by default.
+    command: ["php", "artisan", "test"]  
+
   test:
     profiles: ["test"]
     build:

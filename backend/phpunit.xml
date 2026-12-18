@@ -2,33 +2,57 @@
 <phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
          bootstrap="vendor/autoload.php"
-         colors="true"
->
+         colors="true">
+
+    <!-- Separate isolated unit tests from application feature tests. -->
     <testsuites>
         <testsuite name="Unit">
             <directory>tests/Unit</directory>
         </testsuite>
+
         <testsuite name="Feature">
             <directory>tests/Feature</directory>
         </testsuite>
     </testsuites>
+
+    <!-- Restrict application code coverage to Laravel source files. -->
     <source>
         <include>
             <directory>app</directory>
         </include>
     </source>
+
     <php>
-        <env name="APP_ENV" value="testing"/>
+        <!-- Override the development environment during automated testing. -->
+        <env name="APP_ENV" value="testing" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
+
+        <!-- Reduce password hashing overhead during automated tests. -->
         <env name="BCRYPT_ROUNDS" value="4"/>
-        <env name="BROADCAST_CONNECTION" value="null"/>
-        <env name="CACHE_STORE" value="array"/>
-        <env name="DB_CONNECTION" value="sqlite"/>
-        <env name="DB_DATABASE" value=":memory:"/>
-        <env name="DB_URL" value=""/>
-        <env name="MAIL_MAILER" value="array"/>
-        <env name="QUEUE_CONNECTION" value="sync"/>
-        <env name="SESSION_DRIVER" value="array"/>
+
+        <!--
+            Dedicated MySQL testing database.
+            Force overrides prevent inherited Docker development
+            database settings from taking precedence.
+        -->
+        <env name="DB_CONNECTION" value="mysql" force="true"/>
+        <env name="DB_HOST" value="db_test" force="true"/>
+        <env name="DB_PORT" value="3306" force="true"/>
+        <env name="DB_DATABASE" value="equipment_rental_test" force="true"/>
+        <env name="DB_USERNAME" value="laravel_test" force="true"/>
+        <env name="DB_PASSWORD" value="laravel_test_password" force="true"/>
+        <env name="DB_URL" value="" force="true"/>
+
+        <!-- Keep cache and session data in memory during testing. -->
+        <env name="CACHE_STORE" value="array" force="true"/>
+        <env name="SESSION_DRIVER" value="array" force="true"/>
+
+        <!-- Prevent external mail, broadcast, and queue operations. -->
+        <env name="MAIL_MAILER" value="array" force="true"/>
+        <env name="BROADCAST_CONNECTION" value="null" force="true"/>
+        <env name="QUEUE_CONNECTION" value="sync" force="true"/>
+
+        <!-- Disable application monitoring during automated tests. -->
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
