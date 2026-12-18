@@ -1,19 +1,22 @@
-# UI Design System & Shared Components
+# Equipment Rental — UI Design System and Shared Components
 
-## Overview
+Use this guide when building or reviewing React pages. It describes the styles and component interfaces in the current frontend while the backend moves from Express to Laravel.
 
-The Equipment Checkout application uses a shared UI design system established during Sprint 5 (Issue #113).
+For an example of a borrower workflow, see [My Loans](../src/MyLoans.jsx). For user-facing instructions, see the [User Guide](user-guide.md).
 
-All developers should use the existing shared CSS classes, React components, and utility functions to maintain a consistent appearance throughout the application.
+## Source files
 
-## File Structure
+| Path                          | Responsibility                                                         |
+| ----------------------------- | ---------------------------------------------------------------------- |
+| `src/index.css`               | Global colors, type, spacing, focus indicators and responsive headings |
+| `src/App.css`                 | Page layout, navigation, tables, forms, badges and dialogs             |
+| `src/components/`             | Shared components and the development-only Laravel health check        |
+| `src/utils/formatDisplay.mjs` | Readable labels for stored values                                      |
+| `src/utils/dates.mjs`         | Calendar dates and recorded timestamps                                 |
+| `src/utils/dashboard.mjs`     | Equipment totals and loan summaries                                    |
+| `src/utils/loanDisplay.mjs`   | Equipment lookup and checkout ordering                                 |
 
-- `src/index.css` — Global design variables and defaults.
-- `src/App.css` — Shared component styles.
-- `src/components/` — Reusable React components.
-- `src/utils/formatDisplay.mjs` — Human-readable values.
-- `src/utils/dates.mjs` — Shared date formatting.
-- `src/MyLoans.jsx` — Working implementation example.
+Examples assume a page directly inside `src/`. Adjust imports for nested pages. The page supplies its records, state and event handlers.
 
 ## Color Palette
 
@@ -32,11 +35,23 @@ All developers should use the existing shared CSS classes, React components, and
 | Error             | #F87171 | --color-error         |
 | Warning           | #FBBF24 | --color-warning       |
 
-Use existing CSS variables instead of hardcoded colors.
+| Additional use                  | Color   | CSS variable          |
+| ------------------------------- | ------- | --------------------- |
+| Menu background                 | #1D2024 | --color-surface-2     |
+| Navigation highlight            | #24282D | --color-surface-3     |
+| Menu border                     | #3A3F45 | --color-border-strong |
+| Emphasized text                 | #F2F2F2 | --color-strong        |
+| Secondary details               | #8A929A | --color-subtle        |
+| Avatar and brand tag background | #173D2A | --badge-success-bg    |
+| Avatar and brand tag text       | #8FDCB0 | --badge-success-fg    |
+| Navigation count background     | #5A1F22 | --badge-danger-bg     |
+| Navigation count text           | #FF9B9B | --badge-danger-fg     |
+
+Reuse existing variables when adding styles. For equipment and loan statuses, use `StatusBadge` so the component chooses the label and CSS class.
 
 ## Typography
 
-Font family: system-ui, Segoe UI, Roboto, sans-serif.
+The font stack is `system-ui, "Segoe UI", Roboto, sans-serif`.
 
 | Element      | Desktop | Mobile |
 | ------------ | ------- | ------ |
@@ -59,7 +74,7 @@ Font family: system-ui, Segoe UI, Roboto, sans-serif.
 | --header-height   | 60px   |
 | --border-radius   | 6px    |
 
-The responsive layout breakpoint is 768px.
+At widths of 768px and below, page padding drops from 24px to 16px, page header actions stack below the heading, and heading sizes decrease. The body has a minimum width of 320px. Check navigation separately at narrow widths.
 
 ## Shared CSS Classes
 
@@ -71,6 +86,22 @@ The responsive layout breakpoint is 768px.
 | page-header      | Heading and primary action layout |
 | page-description | Muted page description            |
 
+### Navigation and dashboard
+
+| Selector                              | Behavior                                                        |
+| ------------------------------------- | --------------------------------------------------------------- |
+| `.site-header`, `.site-header__inner` | Keep the header at the top and align its contents in a 60px row |
+| `.brand`, `.brand__tag`               | Style the brand and its compact label                           |
+| `.breadcrumb`                         | Display secondary navigation above page content                 |
+| `.nav-item[aria-current="page"]`      | Highlight the current page with a background and underline      |
+| `.nav__count`                         | Display a numeric badge beside a navigation item                |
+| `.header-actions`, `.icon-btn`        | Align header controls and style icon buttons                    |
+| `.user-menu`, `.avatar`, `.menu`      | Position the account menu below its trigger                     |
+| `.dashboard-stats`, `.dashboard-stat` | Arrange cards in a grid with a minimum column width of 160px    |
+| `.dashboard-section`                  | Separate dashboard sections with 32px of top spacing            |
+| `.loan-filters`                       | Wrap filters onto additional rows as space decreases            |
+| `.page-footer .page-container`        | Space footer content across the page                            |
+
 ### Buttons
 
 | Class         | Purpose                    |
@@ -80,20 +111,16 @@ The responsive layout breakpoint is 768px.
 | btn-secondary | Secondary actions          |
 | btn-danger    | Destructive actions        |
 
-Example:
+Button examples
 
 ```jsx
-<button className="btn btn-primary">
-  Add Equipment
-</button>
+<>
+  <button className="btn btn-primary">Add Equipment</button>
 
-<button className="btn btn-secondary">
-  Edit
-</button>
+  <button className="btn btn-secondary">Edit</button>
 
-<button className="btn btn-danger">
-  Delete
-</button>
+  <button className="btn btn-danger">Delete</button>
+</>
 ```
 
 ### Tables
@@ -122,7 +149,7 @@ Tables should use horizontal dividers, consistent padding, readable column headi
 | field-help         | Supplemental instructions           |
 | form-actions       | Grouped form buttons                |
 
-Add and Edit operations for the same resource should reuse the same form.
+Reuse the same form for adding and editing a resource. Set the native `disabled` attribute when a button or control is unavailable. Disabled buttons and form controls use 50% opacity and a blocked cursor.
 
 ## Shared React Components
 
@@ -174,11 +201,13 @@ Converts stored status values into readable, consistently styled badges.
 ```jsx
 import StatusBadge from "./components/StatusBadge";
 
-<StatusBadge status={equipment.status} />
-<StatusBadge status={loan.status} />
+<>
+  <StatusBadge status={equipment.status} />
+  <StatusBadge status={loan.status} />
+</>;
 ```
 
-Supported statuses:
+Supported statuses
 
 | Stored Value | Display Label | Background | Text    |
 | ------------ | ------------- | ---------- | ------- |
@@ -202,26 +231,20 @@ import { Message, LoadingState, EmptyState } from "./components/Feedback";
 ```
 
 ```jsx
-<Message type="success">
-  Equipment updated successfully.
-</Message>
+<>
+  <Message type="success">Equipment updated successfully.</Message>
 
-<Message type="error">
-  Failed to retrieve equipment.
-</Message>
+  <Message type="error">Failed to retrieve equipment.</Message>
 
-<Message type="warning">
-  Equipment is unavailable.
-</Message>
+  <Message type="warning">Equipment is unavailable.</Message>
 
-<LoadingState>
-  Loading equipment...
-</LoadingState>
+  <LoadingState>Loading equipment...</LoadingState>
 
-<EmptyState>
-  No equipment found.
-</EmptyState>
+  <EmptyState>No equipment found.</EmptyState>
+</>
 ```
+
+Errors use `role="alert"`. Success, warning, loading and empty messages use `role="status"`. The default message type is success.
 
 Only display empty states after a successful request returns no records. API failures should display an error message.
 
@@ -249,7 +272,7 @@ import FormField from "./components/FormField";
 </FormField>;
 ```
 
-The page developer remains responsible for validation logic, input values, and event handlers.
+The `required` prop adds a visual marker. Set `required` on the input to enable native validation. Match the input ID to the field ID and reference the error ID only while the error exists. The parent handles values, validation and events.
 
 ### ConfirmDialog
 
@@ -268,6 +291,8 @@ import ConfirmDialog from "./components/ConfirmDialog";
 />;
 ```
 
+The native dialog opens with `showModal()`. Cancel receives initial focus. Both Escape and Cancel call `onCancel`. The backdrop dims the page and the dialog is at most 480px wide.
+
 The parent component manages dialog state and the confirmed action. Close the dialog after cancellation or successful confirmation.
 
 ## Shared Utilities
@@ -279,11 +304,13 @@ Use `formatDisplay` to convert stored values into readable labels.
 ```jsx
 import { formatDisplay } from "./utils/formatDisplay.mjs";
 
-<td>{formatDisplay(user.role)}</td>
-<td>{formatDisplay(equipment.condition)}</td>
+<tr>
+  <td>{formatDisplay(user.role)}</td>
+  <td>{formatDisplay(equipment.equipment_condition)}</td>
+</tr>;
 ```
 
-Examples:
+Display examples
 
 - lab_staff becomes Lab staff.
 - department_lead becomes Department lead.
@@ -305,9 +332,48 @@ import { formatDate } from "./utils/dates.mjs";
 
 Do not introduce additional date-formatting functions or independently convert calendar due dates into JavaScript Date objects.
 
+Use `formatDateTime` for a timestamp that includes a time. It appends the recorded hours, minutes and seconds without converting to the browser’s time zone. Both helpers default to `N/A` for missing values.
+
+| Call                                    | Display                |
+| --------------------------------------- | ---------------------- |
+| `formatDate("2026-12-18")`              | Dec 18, 2026           |
+| `formatDateTime("2026-12-18 09:05:00")` | Dec 18, 2026, 09:05:00 |
+| `formatDate(null, "—")`                 | —                      |
+
+### Dashboard summaries
+
+```jsx
+import { summarizeDashboard } from "./utils/dashboard.mjs";
+
+// Pass only outstanding loans. The helper counts every supplied row.
+const summary = summarizeDashboard(equipment, activeLoans);
+```
+
+- `totalEquipment` counts all items, including retired items.
+- `available`, `checkedOut` and `maintenance` count the corresponding equipment statuses.
+- `activeLoans` is the length of the supplied loan list.
+- `overdue` and `dueThisWeek` are separate lists sorted by ascending due date.
+
+The helper checks `is_overdue === 1` and `due_this_week === 1`. A boolean `true` or string `"1"` will be skipped. When moving an endpoint to Laravel, verify these types or normalize them before calling the helper.
+
+### Loan display
+
+```jsx
+import {
+  findEquipment,
+  sortLoansByCheckoutDate,
+} from "./utils/loanDisplay.mjs";
+
+// IDs must have the same type on both records.
+const item = findEquipment(equipment, loan.equipment_id);
+const newestFirst = sortLoansByCheckoutDate(loans);
+```
+
+A missing match returns `undefined`. Handle it before reading item properties. Sorting returns a new array and leaves the original order intact. Both loan and dashboard sorting compare strings, so pass consistent year-first dates before applying display formatting.
+
 ## Accessibility and Responsive Design
 
-All developers should:
+Global keyboard focus uses a 2px link-colored outline with a 3px offset. Preserve that indicator when styling custom controls.
 
 - Provide descriptive form labels.
 - Associate validation errors with their inputs.
@@ -320,56 +386,43 @@ All developers should:
 - Verify mobile layouts.
 - Allow wide tables to scroll horizontally.
 
-## Developer Guidelines
+## Verification checklist
 
-- Use shared components and CSS classes.
-- Avoid unnecessary inline styling.
-- Avoid duplicated CSS and formatting utilities.
-- Preserve existing API functionality.
-- Use readable values instead of database IDs.
-- Provide confirmation before destructive actions.
-- Handle loading, error, success, and empty states.
-- Coordinate shared CSS changes with the team.
-- Reference MyLoans.jsx for a working implementation.
+Use this checklist when a frontend change affects the relevant workflow. Record results in the pull request.
 
-Import paths in these examples assume the page is located directly inside src/. Adjust relative paths when necessary.
+- [ ] Check the affected page on desktop and at 320px, 768px and 769px.
+- [ ] Navigate the header, account menu, form fields and actions by keyboard.
+- [ ] Check that each page has a main landmark and a descriptive heading.
+- [ ] Verify that a wide table scrolls inside its container.
+- [ ] Check loading, successful, empty and failed requests separately.
+- [ ] Confirm that errors are associated with the correct fields.
+- [ ] Verify that Escape and Cancel close a confirmation dialog without deleting data.
+- [ ] Check status labels, missing values and due dates against the original records.
+- [ ] Confirm dashboard counts with active, overdue and returned loans.
+- [ ] Record any accessibility audit with the page, date and build tested.
 
-## Verification
+## Local checks
 
-The My Loans implementation was verified through:
-
-- Desktop layout testing.
-- Mobile responsiveness testing.
-- Horizontal table scrolling.
-- Keyboard navigation.
-- Visible keyboard focus.
-- Loading, error, and empty-state testing.
-- Network failure and recovery testing.
-- Automated regression testing.
-- Lighthouse accessibility audit: 96/100.
-
-The missing main landmark is pending under Story 1 – Header, Navigation & Layout.
-
-Application-wide visual consistency and accessibility should be verified again after all UI stories are merged.
-
-## Formatting and Testing
-
-Before submitting a pull request, run:
+Run these checks from the repository root for frontend changes.
 
 ```bash
-npm run format
-npm run format:check
 npm run lint
 npm run build
-npm test
 npm run test:dates
 npm run test:loan-display
+npm run test:dashboard
 ```
 
-The database must be running when executing database-dependent tests.
+The Express integration suite also runs in CI. For local database-dependent tests, verify that the environment points to a disposable test database before running `npm test -- --runInBand`. See the [README](../README.md) for environment setup.
 
-## Related Issue
+Formatting is optional. To check this guide without rewriting other files, run the following command.
 
-Issue #113 – Shared Styling & Components
+```bash
+npx prettier --check docs/ui-design-system.md
+```
 
-Sprint 5, Phase 2 – UI Redesign and Application Polish.
+## Related documentation
+
+- [Application architecture](architecture.md)
+- [User guide](user-guide.md)
+- [Application screenshots](screenshots/)
