@@ -1,77 +1,379 @@
-# Equipment Checkout – Application Architecture
+# Equipment Rental — Application Architecture
 
 ## 1. Overview
 
-The Equipment Checkout application is a full-stack web application designed to manage equipment inventory, user accounts, equipment loans, returns, and borrowing history.
+Equipment Rental is a full-stack web application designed to manage equipment inventory, user accounts, equipment availability, rental transactions, returns, and historical records.
 
-The application uses a client-server architecture with a React frontend, an Express REST API, and a MySQL relational database.
+The application follows a client-server architecture with a React frontend, REST API communication, and a MySQL relational database.
 
-Application responsibilities are separated into frontend components, API routes, controllers, middleware, database operations, and automated tests.
+Equipment Rental is independently developed and maintained by James Theodorson.
+
+### Architectural Objectives
+
+The application's architecture is designed to support:
+
+- Maintainable and reusable application components.
+- Separation of frontend and backend responsibilities.
+- Secure authentication and role-based authorization.
+- Reliable database relationships and data integrity.
+- Reproducible local development environments.
+- Automated testing and continuous integration.
+- Incremental application improvements.
+- Production deployment using PHP-compatible hosting.
+
+### Backend Migration
+
+Equipment Rental is undergoing an incremental backend migration from Node.js and Express to PHP and Laravel.
+
+The existing React frontend and MySQL database will be retained throughout the migration.
+
+The Express backend remains responsible for existing application functionality until equivalent Laravel functionality has been implemented, tested, and verified.
+
+This approach allows development to proceed without requiring a complete application rewrite or interrupting existing functionality.
+
+### Migration Roadmap
+
+| Sprint   | Objective                                  |
+| -------- | ------------------------------------------ |
+| Sprint 1 | Environment Setup and Laravel Foundation   |
+| Sprint 2 | Database, Authentication and Authorization |
+| Sprint 3 | Core Application Migration                 |
+| Sprint 4 | Hardening, Verification and Deployment     |
+
+The migration is considered complete when Laravel provides all required backend functionality and the existing Express runtime can be safely retired.
 
 ## 2. Technology Stack
 
-| Technology          | Purpose                                     |
-| ------------------- | ------------------------------------------- |
-| React 19            | Frontend user interface                     |
-| React Router 7      | Client-side navigation and route protection |
-| Vite 8              | Frontend development and production builds  |
-| JavaScript          | Application programming language            |
-| Node.js             | Backend runtime                             |
-| Express 5           | REST API and middleware                     |
-| MySQL 8.0           | Persistent application database             |
-| mysql2              | Database connection and queries             |
-| SQLite              | Server-side session storage                 |
-| express-session     | Session management                          |
-| bcrypt              | Password hashing and verification           |
-| Docker              | Local development environment               |
-| Jest                | Automated backend testing                   |
-| Supertest           | HTTP endpoint testing                       |
-| Node.js Test Runner | Shared utility regression testing           |
-| ESLint              | Static code analysis                        |
-| Prettier            | Consistent code formatting                  |
-| GitHub Actions      | Continuous integration                      |
-| OVHcloud VPS        | Production hosting                          |
-| Forever             | Production Node.js process management       |
+### Frontend
+
+| Technology     | Responsibility                                    |
+| -------------- | ------------------------------------------------- |
+| React 19       | Component-based user interface                    |
+| React Router 7 | Client-side navigation and route protection       |
+| Vite 8         | Frontend development server and production builds |
+| JavaScript     | Frontend application logic                        |
+| CSS            | Application styling and responsive layouts        |
+| Fetch API      | HTTP communication with backend services          |
+
+### Laravel Backend
+
+| Technology         | Responsibility                                     |
+| ------------------ | -------------------------------------------------- |
+| PHP 8.4            | Backend programming language and runtime           |
+| Laravel 13         | Backend application framework                      |
+| Composer 2         | PHP dependency management                          |
+| Artisan            | Laravel command-line operations                    |
+| PDO MySQL          | MySQL database connectivity                        |
+| Eloquent ORM       | Planned database model and relationship management |
+| Laravel Migrations | Planned database schema management                 |
+| PHPUnit            | Automated application testing                      |
+| Laravel Pint       | PHP source-code formatting                         |
+
+### Existing Express Backend
+
+| Technology      | Responsibility                          |
+| --------------- | --------------------------------------- |
+| Node.js         | Existing backend runtime                |
+| Express 5       | Existing REST API and middleware        |
+| mysql2          | Database connection pooling and queries |
+| express-session | Session management                      |
+| connect-sqlite3 | Server-side session persistence         |
+| bcrypt          | Password hashing and verification       |
+| Jest            | Automated application testing           |
+| Supertest       | HTTP endpoint testing                   |
+
+### Database and Storage
+
+| Technology     | Responsibility                                             |
+| -------------- | ---------------------------------------------------------- |
+| MySQL 8.0      | Persistent application data                                |
+| SQLite         | Existing Express session storage                           |
+| Docker Volumes | Persistent development database and container dependencies |
+| Docker tmpfs   | Temporary Laravel testing database storage                 |
+
+### Development and Automation
+
+| Technology          | Responsibility                           |
+| ------------------- | ---------------------------------------- |
+| Visual Studio Code  | Primary development environment          |
+| Git Bash            | Development terminal                     |
+| Git                 | Version control                          |
+| GitHub              | Repository hosting and collaboration     |
+| GitHub Issues       | Story and acceptance criteria management |
+| GitHub Milestones   | Sprint organization                      |
+| GitHub Projects     | Development progress tracking            |
+| GitHub Actions      | Automated continuous integration         |
+| Docker Desktop      | Local container management               |
+| Docker Compose      | Multi-container service orchestration    |
+| ESLint              | JavaScript code quality analysis         |
+| Prettier            | Optional source-code formatting          |
+| Node.js Test Runner | Frontend utility regression testing      |
+
+### Planned Production Environment
+
+| Technology            | Responsibility                        |
+| --------------------- | ------------------------------------- |
+| DreamHost             | Production hosting provider           |
+| PHP                   | Production backend runtime            |
+| Laravel               | Production application framework      |
+| MySQL                 | Production relational database        |
+| Compiled React Assets | Production frontend delivery          |
+| HTTPS                 | Encrypted client-server communication |
+
+Production environment compatibility and deployment configuration will be verified before release.
 
 ## 3. System Architecture
 
-The application is organized into three primary layers.
+The application currently uses a transitional architecture that allows the existing Express backend and the replacement Laravel backend to operate simultaneously.
+
+### 3.1 Current Application Architecture
 
 ```mermaid
 flowchart TD
-    A[User Browser] --> B[React Frontend]
-    B -->|HTTP Requests| C[Express REST API]
-    C --> D[Authentication and Authorization]
-    D --> E[Resource Routes]
-    E --> F[Controllers]
-    F --> G[MySQL Connection Pool]
-    G --> H[(MySQL Database)]
-    C --> I[(SQLite Session Store)]
+    A[User Browser]
+    B[React Frontend]
+    C[Shared API Client]
+    D[Express REST API]
+    E[Vite Development Proxy]
+    F[Laravel REST API]
+    G[Express Authentication and Authorization]
+    H[Express Controllers]
+    I[Laravel Application Services]
+    J[(MySQL 8 Database)]
+    K[(SQLite Session Store)]
+
+    A --> B
+    B --> C
+
+    C -->|Existing API Requests| D
+    C -->|Laravel API Requests| E
+    E --> F
+
+    D --> G
+    G --> H
+    D --> K
+
+    H --> J
+    F --> I
+    I -->|Database Connectivity| J
 ```
 
-### Presentation Layer
+The Laravel backend currently provides API health verification and database connectivity. Existing equipment rental business operations remain within Express.
 
-The React frontend provides the user interface, navigation, forms, tables, application feedback, and role-specific functionality.
+### 3.2 Presentation Layer
 
-### Application Layer
+The React frontend provides the application interface and is responsible for:
 
-The Express backend processes HTTP requests, validates application data, enforces authorization, executes business logic, and returns responses to the frontend.
+- Page rendering and navigation.
+- User input and form handling.
+- Equipment inventory presentation.
+- Administrative dashboards.
+- Authentication state presentation.
+- Role-specific navigation.
+- Application feedback and error messages.
+- Communication with backend APIs.
 
-### Data Layer
+Frontend components do not directly access the application database.
 
-MySQL stores persistent application records, while SQLite stores authentication sessions.
+### 3.3 API Communication Layer
+
+The shared API client is maintained in `src/api.js`.
+
+The client supports both application backends during the migration.
+
+| Function       | Responsibility                            |
+| -------------- | ----------------------------------------- |
+| `request()`    | Shared HTTP request and response handling |
+| `api()`        | Existing Express API communication        |
+| `laravelApi()` | Laravel API communication                 |
+
+The shared request function provides:
+
+- HTTP request construction.
+- JSON request serialization.
+- JSON response processing.
+- Request credential configuration.
+- HTTP error handling.
+
+Frontend API base URLs are configurable through environment variables.
+
+| Environment Variable   | Local Default           |
+| ---------------------- | ----------------------- |
+| `VITE_API_URL`         | `http://localhost:3000` |
+| `VITE_LARAVEL_API_URL` | `/api`                  |
+
+During local development, Vite forwards Laravel API requests to the Laravel container.
+
+### 3.4 Existing Application Layer
+
+The Express backend currently manages:
+
+- User authentication.
+- Session management.
+- Role-based authorization.
+- Equipment inventory operations.
+- Equipment checkout and return processing.
+- Equipment and borrower history.
+- User account administration.
+- Existing database transactions.
+- Existing SQL migration execution.
+
+Express functionality will be replaced incrementally as equivalent Laravel features become available.
+
+### 3.5 Laravel Application Layer
+
+Laravel provides the foundation for the application's replacement backend.
+
+#### Implemented Functionality
+
+- Application framework initialization.
+- API routing.
+- JSON health-check endpoint.
+- Application health monitoring endpoint.
+- MySQL database connectivity.
+- Docker container integration.
+- Environment-based configuration.
+- Automated PHPUnit testing.
+- Isolated MySQL testing environment.
+- GitHub Actions integration.
+
+#### Planned Functionality
+
+- Eloquent models and relationships.
+- Laravel-managed database migrations.
+- Authentication and session management.
+- Authorization policies and middleware.
+- Request validation.
+- API controllers.
+- Equipment management services.
+- Rental transaction processing.
+- User administration.
+- Application logging and exception handling improvements.
+
+### 3.6 Data Layer
+
+MySQL stores persistent application records, including:
+
+- User accounts.
+- Equipment inventory.
+- Equipment loans.
+- Checkout and return information.
+- Equipment condition records.
+- Application initialization information.
+- Database migration history.
+
+Both application backends currently connect to the same development database.
+
+Database schema changes remain controlled through the existing Express SQL migration process until Laravel database migration management is established.
+
+Express authentication sessions continue to use SQLite during the transition.
+
+### 3.7 Target Application Architecture
+
+The intended production architecture removes the dependency on the Express backend after the Laravel migration has been completed and verified.
+
+```mermaid
+flowchart TD
+    A[User Browser]
+    B[React Frontend]
+    C[Laravel REST API]
+    D[Authentication Middleware]
+    E[Authorization Policies]
+    F[Request Validation]
+    G[API Controllers]
+    H[Application Services]
+    I[Eloquent Models]
+    J[(MySQL Database)]
+
+    A --> B
+    B -->|HTTPS and JSON| C
+    C --> D
+    D --> E
+    E --> F
+    F --> G
+    G --> H
+    H --> I
+    I --> J
+```
+
+The diagram represents the intended processing flow for protected application operations. Public endpoints may have different middleware requirements.
+
+### 3.8 Architectural Principles
+
+The following principles guide ongoing application development:
+
+- Maintain separation of concerns.
+- Keep business logic within the backend.
+- Centralize reusable application functionality.
+- Validate incoming application data.
+- Enforce authorization on the server.
+- Protect sensitive configuration and credentials.
+- Preserve existing database records and relationships.
+- Maintain independent development and testing environments.
+- Verify functionality through automated testing.
+- Document significant architectural decisions.
+- Introduce application changes through incremental development.
 
 ## 4. Project Structure
 
+The repository contains the existing Express application, React frontend, Laravel backend, development infrastructure, testing configuration, and project documentation.
+
 ```text
-CIS-272/
+Equipment-Rental/
 ├── .github/
 │   └── workflows/
 │       └── ci.yml
+├── .vscode/
+│   ├── extensions.json
+│   └── settings.json
+├── backend/
+│   ├── app/
+│   │   ├── Http/
+│   │   │   └── Controllers/
+│   │   ├── Models/
+│   │   └── Providers/
+│   ├── bootstrap/
+│   │   └── app.php
+│   ├── config/
+│   ├── database/
+│   │   ├── factories/
+│   │   ├── migrations/
+│   │   └── seeders/
+│   ├── public/
+│   ├── resources/
+│   ├── routes/
+│   │   ├── api.php
+│   │   ├── console.php
+│   │   └── web.php
+│   ├── storage/
+│   ├── tests/
+│   │   ├── Feature/
+│   │   │   ├── DatabaseConnectionTest.php
+│   │   │   └── HealthCheckTest.php
+│   │   ├── Unit/
+│   │   └── TestCase.php
+│   ├── .dockerignore
+│   ├── .env.example
+│   ├── artisan
+│   ├── composer.json
+│   ├── composer.lock
+│   ├── Dockerfile
+│   └── phpunit.xml
 ├── controllers/
 ├── docs/
 │   ├── adr/
-│   └── retro/
+│   ├── archive/
+│   │   └── cis-272/
+│   │       ├── planning/
+│   │       ├── retro/
+│   │       ├── ai-usage.md
+│   │       ├── deployment.md
+│   │       └── release-notes.md
+│   ├── screenshots/
+│   ├── architecture.md
+│   ├── database-migration.md
+│   ├── ui-design-system.md
+│   └── user-guide.md
 ├── helpers/
 ├── middleware/
 │   └── auth.js
@@ -83,8 +385,8 @@ CIS-272/
 │   └── users.js
 ├── seed/
 ├── src/
-│   ├── assets/
 │   ├── components/
+│   │   └── LaravelHealthCheck.jsx
 │   ├── context/
 │   ├── utils/
 │   ├── api.js
@@ -93,99 +395,341 @@ CIS-272/
 │   ├── index.css
 │   └── main.jsx
 ├── tests/
+├── .dockerignore
+├── .env.example
+├── .gitignore
 ├── app.js
-├── server.js
-├── db.js
-├── migrate.js
-├── seed.js
-├── reset-database.js
-├── Dockerfile
 ├── compose.yaml
+├── db.js
+├── Dockerfile
+├── eslint.config.mjs
+├── migrate.js
 ├── package.json
 ├── package-lock.json
-├── vite.config.js
+├── reset-database.js
+├── seed.js
+├── server.js
+├── vite.config.mjs
 └── README.md
 ```
 
+The directory structure above highlights significant application files and excludes generated dependencies and temporary runtime files.
+
 ### Directory Responsibilities
 
-| Location        | Responsibility                               |
-| --------------- | -------------------------------------------- |
-| src/            | React frontend                               |
-| src/components/ | Reusable UI components                       |
-| src/context/    | Shared authentication state                  |
-| src/utils/      | Shared formatting and display utilities      |
-| controllers/    | Resource request handling and business logic |
-| routes/         | API endpoint definitions                     |
-| middleware/     | Authentication and authorization             |
-| helpers/        | Shared backend helper functions              |
-| migrations/     | Ordered database migrations                  |
-| seed/           | Development and demonstration data           |
-| tests/          | Automated tests                              |
-| docs/           | Project documentation                        |
-| .github/        | GitHub workflow and PR configuration         |
+| Location             | Responsibility                                       |
+| -------------------- | ---------------------------------------------------- |
+| `backend/`           | Laravel application and replacement backend          |
+| `backend/app/`       | Laravel application classes and business logic       |
+| `backend/bootstrap/` | Laravel initialization and middleware configuration  |
+| `backend/config/`    | Laravel application configuration                    |
+| `backend/database/`  | Laravel migrations, factories, and seeders           |
+| `backend/routes/`    | Laravel API, web, and console routes                 |
+| `backend/storage/`   | Runtime storage, sessions, cache, and logs           |
+| `backend/tests/`     | Laravel PHPUnit automated tests                      |
+| `src/`               | React frontend                                       |
+| `src/components/`    | Reusable application components                      |
+| `src/context/`       | Shared React application state                       |
+| `src/utils/`         | Shared formatting and display utilities              |
+| `controllers/`       | Existing Express request handling and business logic |
+| `routes/`            | Existing Express API endpoint definitions            |
+| `middleware/`        | Existing authentication and authorization            |
+| `helpers/`           | Existing backend helper functions                    |
+| `migrations/`        | Existing ordered SQL migrations                      |
+| `seed/`              | Development demonstration data                       |
+| `tests/`             | JavaScript automated tests                           |
+| `docs/`              | Current application documentation                    |
+| `docs/adr/`          | Architectural decision records                       |
+| `docs/archive/`      | Historical project documentation                     |
+| `.github/`           | GitHub Actions and repository workflows              |
+| `.vscode/`           | Project-specific development settings                |
+
+### Dependency Management
+
+The frontend and existing Express backend share the root `package.json` and `package-lock.json` files.
+
+Laravel PHP dependencies are managed separately through `backend/composer.json` and `backend/composer.lock`.
+
+The Laravel application also contains its default frontend dependency configuration. The existing React application at the repository root remains the primary frontend.
+
+Generated dependency directories are excluded from version control.
+
+### Configuration Separation
+
+The application maintains independent environment configuration for the existing Express backend and Laravel backend.
+
+- Root `.env` — Express and Docker Compose configuration.
+- `backend/.env` — Laravel development configuration.
+- `backend/phpunit.xml` — Laravel automated testing configuration.
+- `compose.yaml` — Container-specific service configuration.
+
+Environment templates are maintained in version control. Populated environment files and private credentials must remain excluded.
 
 ## 5. Frontend Architecture
 
-The frontend is initialized through `src/main.jsx`, which creates the React root and wraps the application in `UserProvider`.
+The Equipment Rental frontend is a React single-page application responsible for presenting application data, managing user interactions, and communicating with backend APIs.
 
-`src/App.jsx` manages client-side routing and access to application functionality.
+The frontend remains independent of the underlying backend implementation, allowing individual application features to transition from Express to Laravel incrementally.
 
-### Application Layout and Navigation
+### 5.1 Application Initialization
 
-The application uses a shared header and footer to provide
-consistent navigation and application layout.
+The frontend is initialized through `src/main.jsx`.
 
-Navigation options are determined by the authenticated user's
-role. Administrative functionality is organized into consolidated
-Dashboard, Equipment, Loans, and Users interfaces.
+Application initialization includes:
 
-Borrowers have access to equipment browsing and personal
-loan information.
+- Creating the React application root.
+- Enabling React StrictMode.
+- Loading global application styles.
+- Initializing shared authentication context.
+- Rendering the primary application component.
 
-### Consolidated Management Interfaces
+The primary application component is maintained in `src/App.jsx`.
 
-The Equipment and Users components consolidate record listing,
-searching, filtering, creation, editing, and detail views.
+### 5.2 Application Routing
 
-Individual detail pages provide record information and
-associated loan history according to user permissions.
+React Router provides client-side navigation without requiring a complete browser page reload.
 
-The consolidated interfaces reuse shared styling, status badges,
-tables, forms, feedback components, and confirmation dialogs.
+The application uses `BrowserRouter` to manage navigation and associate URL paths with React components.
 
-### API Communication
+| Route                     | Component       | Responsibility               |
+| ------------------------- | --------------- | ---------------------------- |
+| `/`                       | Home            | Application homepage         |
+| `/login`                  | Login           | User authentication          |
+| `/logout`                 | Logout          | Session termination          |
+| `/about`                  | About           | Application information      |
+| `/equipment`              | Equipment       | Equipment management         |
+| `/equipment/:equipmentId` | Equipment       | Individual equipment details |
+| `/users`                  | Users           | User management              |
+| `/users/:userId`          | Users           | Individual user details      |
+| `/add-user`               | AddUser         | Account creation             |
+| `/user-history`           | UserHistory     | Borrower history             |
+| `/active-user-loans`      | ActiveUserLoans | Active borrower loans        |
+| `/view-loans`             | Loans           | Loan management              |
+| `/checkout-equipment`     | Checkout        | Equipment checkout           |
+| `/my-loans`               | MyLoans         | Personal borrower loans      |
 
-The shared `src/api.js` utility handles communication between React and Express.
+The `PageTitle` component dynamically updates the browser document title according to the active route.
 
-Its responsibilities include:
+### 5.3 Frontend Route Protection
 
-- Constructing API request URLs.
-- Sending HTTP requests.
-- Serializing request bodies as JSON.
-- Including session cookies with requests.
-- Processing JSON responses.
-- Reporting unsuccessful API responses.
+The frontend uses reusable route protection components to control access to application pages.
 
-The API base URL is configured through `VITE_API_URL` and defaults to `http://localhost:3000` during local development.
+| Component        | Responsibility                               |
+| ---------------- | -------------------------------------------- |
+| `ProtectedRoute` | Requires an authenticated user               |
+| `StaffRoute`     | Requires Lab Staff or Department Lead access |
+| `BorrowerRoute`  | Requires Borrower access                     |
 
-### Authentication Context
+Route protection components evaluate the current authentication state before rendering protected content.
 
-`src/context/UserContext.jsx` provides shared authentication state throughout the React application.
+Unauthenticated users are redirected to the login page when accessing protected routes.
 
-When the frontend initializes, it requests the current session from the backend.
+Users attempting to access role-restricted functionality without sufficient permissions receive an access-denied message.
 
-The context exposes:
+Frontend route protection provides navigation and presentation controls. Backend authorization remains responsible for enforcing actual access permissions.
+
+### 5.4 Application Layout and Navigation
+
+The application uses shared header and footer components to provide consistent navigation and page structure.
+
+Navigation options are determined by the authenticated user's role.
+
+Administrative functionality is organized around the following interfaces:
+
+- Dashboard.
+- Equipment.
+- Loans.
+- Users.
+- Equipment history.
+- Borrower history.
+
+Borrowers have access to equipment browsing and personal loan information.
+
+### 5.5 Consolidated Management Interfaces
+
+The Equipment and Users components consolidate related management operations into reusable interfaces.
+
+These interfaces support applicable functionality such as:
+
+- Record listing.
+- Searching.
+- Filtering.
+- Record creation.
+- Record modification.
+- Detailed record views.
+- Historical information.
+- Confirmation dialogs.
+- Application feedback.
+
+Individual detail pages provide additional information and associated loan history according to user permissions.
+
+### 5.6 Shared API Client
+
+The shared API client is maintained in `src/api.js`.
+
+This module centralizes communication between React and both application backends.
+
+The API client was extended during Sprint 1 of the Laravel migration to support incremental backend development.
+
+#### API Client Functions
+
+| Function       | Responsibility                     |
+| -------------- | ---------------------------------- |
+| `request()`    | Shared HTTP request implementation |
+| `api()`        | Existing Express API requests      |
+| `laravelApi()` | Laravel API requests               |
+
+The shared request implementation handles:
+
+- API base URL selection through its callers.
+- HTTP methods.
+- JSON request serialization.
+- JSON response processing.
+- Request credential configuration.
+- HTTP response status verification.
+- API error messages.
+
+#### Existing Express Communication
+
+Existing application functionality continues to use the `api()` function.
+
+```javascript
+// Request equipment inventory from the existing Express backend.
+const equipment = await api("/equipment");
+```
+
+The Express API base URL is configured through:
+
+```text
+VITE_API_URL
+```
+
+The default development value is:
+
+```text
+http://localhost:3000
+```
+
+#### Laravel Communication
+
+New Laravel functionality uses the `laravelApi()` function.
+
+```javascript
+// Verify connectivity with the Laravel API through Vite.
+const health = await laravelApi("/health");
+```
+
+The Laravel API base URL is configured through:
+
+```text
+VITE_LARAVEL_API_URL
+```
+
+The default development value is:
+
+```text
+/api
+```
+
+This separation allows individual frontend API calls to be migrated without requiring simultaneous changes to all React components.
+
+### 5.7 Vite Development Proxy
+
+The frontend development server is configured through the root `vite.config.mjs` file.
+
+The configuration uses ES module syntax and supports communication with both application backends.
+
+| Request Path    | Development Proxy Destination |
+| --------------- | ----------------------------- |
+| `/api/*`        | `http://127.0.0.1:8000`       |
+| `/loans` prefix | `http://localhost:3000`       |
+
+Existing Express requests made through an absolute API base URL communicate directly with Express.
+
+Relative Laravel API requests are forwarded through the Vite development proxy.
+
+```mermaid
+sequenceDiagram
+    participant React as React Component
+    participant Client as Shared API Client
+    participant Vite as Vite Development Proxy
+    participant Laravel as Laravel API
+
+    React->>Client: laravelApi("/health")
+    Client->>Vite: GET /api/health
+    Vite->>Laravel: GET /api/health
+    Laravel-->>Vite: HTTP 200 JSON
+    Vite-->>Client: JSON response
+    Client-->>React: Parsed response data
+```
+
+The Vite development proxy is intended for local development.
+
+Production API routing must be configured separately through the production hosting environment or frontend build configuration.
+
+### 5.8 Laravel Connectivity Diagnostics
+
+The development-only connectivity component is maintained in:
+
+```text
+src/components/LaravelHealthCheck.jsx
+```
+
+This component verifies communication between React and Laravel when the application initializes during development.
+
+The component performs the following operations:
+
+1. Requests the Laravel API health endpoint.
+2. Processes the returned JSON response.
+3. Verifies the expected backend identifier.
+4. Verifies the application status.
+5. Reports successful connectivity through the browser console.
+6. Reports unexpected responses or communication failures.
+
+Expected response:
+
+```json
+{
+  "app": "Equipment Rental",
+  "backend": "Laravel",
+  "status": "up"
+}
+```
+
+The component is conditionally rendered using:
+
+```jsx
+{
+  /* Run Laravel connectivity diagnostics during development only. */
+}
+{
+  import.meta.env.DEV && <LaravelHealthCheck />;
+}
+```
+
+This prevents development diagnostics from executing in production builds.
+
+The diagnostic component does not render visible application content, require authentication, or modify database records.
+
+### 5.9 Authentication Context
+
+The `src/context/UserContext.jsx` module provides shared authentication state throughout the React application.
+
+During frontend initialization, the existing application requests the current authentication session from Express.
+
+The authentication context exposes:
 
 - Current authenticated user.
 - User state updates.
 - Session loading state.
 
-Frontend route protection uses this information to determine whether a user can access a requested page.
+React components use this information to determine which navigation options and application features should be displayed.
 
-### Shared UI Design System
+Authentication context will be adapted during the Laravel authentication migration.
 
-Sprint 5 introduced a centralized UI design system to maintain consistent application styling.
+### 5.10 Shared UI Design System
+
+The existing application uses a centralized UI design system to maintain consistent styling across application features.
 
 Shared styling includes:
 
@@ -201,60 +745,92 @@ Shared styling includes:
 
 Reusable components include:
 
-| Component     | Responsibility                                     |
-| ------------- | -------------------------------------------------- |
-| PageHeader    | Consistent page headings and descriptions          |
-| DataTable     | Shared tables and empty states                     |
-| StatusBadge   | Human-readable status indicators                   |
-| Feedback      | Success, error, warning, loading, and empty states |
-| FormField     | Form labels and validation feedback                |
-| ConfirmDialog | Destructive action confirmations                   |
+| Component          | Responsibility                                     |
+| ------------------ | -------------------------------------------------- |
+| PageHeader         | Consistent page headings and descriptions          |
+| DataTable          | Shared tables and empty states                     |
+| StatusBadge        | Human-readable status indicators                   |
+| Feedback           | Success, error, warning, and loading feedback      |
+| FormField          | Form labels and validation feedback                |
+| ConfirmDialog      | Destructive action confirmations                   |
+| LaravelHealthCheck | Development-only Laravel connectivity verification |
 
-Additional implementation details are available in [UI Design System](ui-design-system.md).
+Frontend visual refinements, responsive layout improvements, and production asset verification are planned for Sprint 4.
+
+Additional implementation details are available in the [UI Design System](ui-design-system.md).
 
 ## 6. Backend Architecture
 
-The backend uses Express to expose REST API endpoints and coordinate application operations.
+Equipment Rental currently maintains two backend implementations within the same repository.
 
-### Application Entry Points
+The existing Node.js and Express application provides operational business functionality, while the Laravel application establishes the replacement backend architecture.
 
-| File       | Responsibility                                             |
-| ---------- | ---------------------------------------------------------- |
-| server.js  | Loads environment configuration and starts the HTTP server |
-| app.js     | Configures Express, middleware, sessions, and API routes   |
-| db.js      | Creates and exports the MySQL connection pool              |
-| migrate.js | Executes pending database migrations                       |
-| seed.js    | Loads development and demonstration data                   |
+Both implementations operate independently through separate Docker containers.
 
-### Routes
+### 6.1 Backend Responsibilities
+
+| Responsibility                  | Express     | Laravel     |
+| ------------------------------- | ----------- | ----------- |
+| Application initialization      | Operational | Operational |
+| REST API routing                | Operational | Operational |
+| Application health verification | Operational | Operational |
+| MySQL connectivity              | Operational | Operational |
+| Automated testing               | Operational | Operational |
+| Authentication                  | Operational | Sprint 2    |
+| Authorization                   | Operational | Sprint 2    |
+| Database schema management      | Operational | Sprint 2    |
+| Equipment management            | Operational | Sprint 3    |
+| User management                 | Operational | Sprint 3    |
+| Equipment checkout              | Operational | Sprint 3    |
+| Equipment returns               | Operational | Sprint 3    |
+| Equipment history               | Operational | Sprint 3    |
+| Borrower history                | Operational | Sprint 3    |
+| Overdue loan management         | Operational | Sprint 3    |
+
+### 6.2 Existing Express Architecture
+
+The Express application exposes REST API endpoints and coordinates existing application operations.
+
+#### Application Entry Points
+
+| File                | Responsibility                                             |
+| ------------------- | ---------------------------------------------------------- |
+| `server.js`         | Loads environment configuration and starts the HTTP server |
+| `app.js`            | Configures Express, middleware, sessions, and API routes   |
+| `db.js`             | Creates and exports the MySQL connection pool              |
+| `migrate.js`        | Executes pending SQL database migrations                   |
+| `seed.js`           | Loads development demonstration data                       |
+| `reset-database.js` | Existing database reset utility                            |
+
+#### Express API Routes
 
 Resource routes are organized into separate modules.
 
-| Route Group | Responsibility                                |
-| ----------- | --------------------------------------------- |
-| /equipment  | Equipment inventory and equipment history     |
-| /users      | User account management                       |
-| /loans      | Equipment checkout, returns, and loan records |
-| /login      | User authentication                           |
-| /logout     | Session termination                           |
-| /session    | Current authentication state                  |
-| /health     | Application and database health               |
+| Route Group  | Responsibility                                |
+| ------------ | --------------------------------------------- |
+| `/equipment` | Equipment inventory and history               |
+| `/users`     | User account management                       |
+| `/loans`     | Equipment checkout, returns, and loan records |
+| `/login`     | User authentication                           |
+| `/logout`    | Session termination                           |
+| `/session`   | Current authentication state                  |
+| `/health`    | Application and database health               |
 
-The equipment, user, and loan resource routers require authentication.
+Protected resource operations require appropriate authentication and authorization.
 
-### Controllers
+#### Express Controllers
 
 Resource controllers separate request-handling logic from route definitions.
 
-| Controller              | Responsibility                 |
-| ----------------------- | ------------------------------ |
-| equipmentControllers.js | Equipment inventory operations |
-| loanControllers.js      | Equipment loan operations      |
-| userControllers.js      | User account operations        |
+| Controller                | Responsibility                 |
+| ------------------------- | ------------------------------ |
+| `equipmentControllers.js` | Equipment inventory operations |
+| `loanControllers.js`      | Equipment loan operations      |
+| `userControllers.js`      | User account operations        |
 
 This separation improves maintainability and reduces the amount of business logic contained directly in route definitions.
 
-### Request Lifecycle
+#### Express Request Lifecycle
 
 ```mermaid
 sequenceDiagram
@@ -266,112 +842,474 @@ sequenceDiagram
 
     Browser->>API: HTTP request with session cookie
     API->>Auth: Validate session and role
-    Auth->>Controller: Authorized request
-    Controller->>DB: Execute database operation
-    DB-->>Controller: Query result
-    Controller-->>API: Application response
-    API-->>Browser: HTTP response
+
+    alt Authorized request
+        Auth->>Controller: Forward request
+        Controller->>DB: Execute database operation
+        DB-->>Controller: Query result
+        Controller-->>API: Application response
+        API-->>Browser: HTTP response
+    else Unauthorized request
+        Auth-->>API: Reject request
+        API-->>Browser: Authentication or authorization error
+    end
 ```
 
-Unauthorized requests are rejected before reaching protected controller operations.
+Unauthorized requests are rejected before protected controller operations are executed.
+
+### 6.3 Laravel Backend Architecture
+
+The Laravel application is maintained in the `backend/` directory.
+
+Laravel provides a structured framework for routing, middleware, dependency management, request validation, database access, authentication, authorization, and automated testing.
+
+The framework is initialized independently from the existing Express application.
+
+#### Laravel Application Entry Points
+
+| File                          | Responsibility                                    |
+| ----------------------------- | ------------------------------------------------- |
+| `backend/public/index.php`    | HTTP application entry point                      |
+| `backend/bootstrap/app.php`   | Application initialization and route registration |
+| `backend/artisan`             | Command-line application entry point              |
+| `backend/routes/api.php`      | API route definitions                             |
+| `backend/routes/web.php`      | Web route definitions                             |
+| `backend/routes/console.php`  | Console route definitions                         |
+| `backend/config/database.php` | Database connection configuration                 |
+| `backend/composer.json`       | PHP dependency configuration                      |
+| `backend/phpunit.xml`         | PHPUnit testing configuration                     |
+
+### 6.4 Laravel API Routing
+
+Laravel API routing is registered through `backend/bootstrap/app.php`.
+
+API endpoints are maintained in:
+
+```text
+backend/routes/api.php
+```
+
+Laravel automatically applies the `/api` prefix to registered API routes.
+
+#### Current Laravel Endpoints
+
+| Method | Endpoint      | Responsibility                     |
+| ------ | ------------- | ---------------------------------- |
+| GET    | `/`           | Laravel welcome page               |
+| GET    | `/up`         | Framework health verification      |
+| GET    | `/api/health` | JSON API connectivity verification |
+
+The Laravel framework also registers local storage routes according to its filesystem configuration.
+
+#### Laravel Health Verification
+
+The built-in `/up` endpoint verifies that Laravel can initialize and process an HTTP request.
+
+The custom `/api/health` endpoint verifies API routing and JSON response handling.
+
+```json
+{
+  "app": "Equipment Rental",
+  "backend": "Laravel",
+  "status": "up"
+}
+```
+
+The current Laravel health endpoint does not independently verify database connectivity.
+
+Database connectivity is verified separately through automated PHPUnit tests and database diagnostics.
+
+### 6.5 Laravel Request Lifecycle
+
+The current Laravel API health endpoint uses a direct route handler.
+
+```mermaid
+sequenceDiagram
+    participant Client as React API Client
+    participant Router as Laravel Router
+    participant Handler as Health Route Handler
+
+    Client->>Router: GET /api/health
+    Router->>Handler: Execute route
+    Handler-->>Router: JSON response
+    Router-->>Client: HTTP 200 OK
+```
+
+As application functionality is migrated, protected business operations will use an expanded request lifecycle.
+
+```mermaid
+sequenceDiagram
+    participant Client as React Frontend
+    participant Router as Laravel Router
+    participant Auth as Authentication Middleware
+    participant Policy as Authorization
+    participant Controller
+    participant Service as Application Service
+    participant Model as Eloquent Model
+    participant DB as MySQL
+
+    Client->>Router: API request
+    Router->>Auth: Verify authentication
+    Auth->>Policy: Verify permissions
+
+    alt Authorized request
+        Policy->>Controller: Forward validated request
+        Controller->>Service: Execute application operation
+        Service->>Model: Perform data operation
+        Model->>DB: Execute database query
+        DB-->>Model: Query result
+        Model-->>Service: Application data
+        Service-->>Controller: Operation result
+        Controller-->>Client: JSON response
+    else Unauthorized request
+        Policy-->>Client: Authorization error
+    end
+```
+
+The expanded lifecycle represents the intended architecture for future application features. Implementation details may vary according to the requirements of each operation.
+
+### 6.6 Incremental Backend Migration
+
+Existing application functionality will be migrated through individual, testable development stories.
+
+Each migrated feature should follow a consistent verification process.
+
+1. Review the existing Express implementation.
+2. Identify functional and authorization requirements.
+3. Review database relationships and constraints.
+4. Implement the corresponding Laravel functionality.
+5. Implement automated Laravel tests.
+6. Verify API response compatibility.
+7. Update the applicable React API requests.
+8. Perform integration and regression testing.
+9. Verify existing functionality remains operational.
+10. Retire obsolete Express functionality after verification.
+
+This process reduces migration risk and allows individual features to be reviewed independently.
+
+### 6.7 Backend Retirement Criteria
+
+The existing Express backend will remain available until the following conditions have been satisfied:
+
+- Required business operations are implemented in Laravel.
+- Authentication and authorization requirements are satisfied.
+- Database relationships and existing records are preserved.
+- React communicates successfully with the replacement endpoints.
+- Automated integration and regression tests pass.
+- Production deployment requirements are verified.
+- Obsolete dependencies and configuration are identified.
+- Application documentation reflects the replacement architecture.
+
+Express retirement is planned for Sprint 4.
+
+Node.js may remain part of the frontend development and build environment after the Express backend is retired.
 
 ## 7. Authentication and Authorization
 
-The application uses session-based authentication.
+Equipment Rental currently uses Express session-based authentication and role-based authorization.
 
-### Authentication Process
+Authentication determines the identity of a user.
+
+Authorization determines which application resources and operations that user is permitted to access.
+
+Laravel authentication and authorization migration is planned for Sprint 2.
+
+### 7.1 Existing Authentication Process
+
+The existing authentication process consists of the following operations:
 
 1. A user submits an email address and password.
-2. The backend retrieves the corresponding user record.
+2. Express retrieves the corresponding user record from MySQL.
 3. The backend verifies that the account is active.
-4. bcrypt compares the submitted password against the stored password hash.
+4. bcrypt compares the submitted password with the stored password hash.
 5. A successful login regenerates the session identifier.
 6. The user's ID and role are stored in the server-side session.
 7. The browser receives a session cookie.
-8. Subsequent authenticated requests include that cookie.
+8. Subsequent authenticated requests include the session cookie.
 
-Logging out destroys the server-side session and clears the session cookie.
+Logging out destroys the server-side session and clears the associated session cookie.
 
-### Session Storage
+```mermaid
+sequenceDiagram
+    participant User
+    participant React as React Frontend
+    participant Express as Express Backend
+    participant DB as MySQL
+    participant Session as SQLite Session Store
 
-Authentication sessions are managed through `express-session` and `connect-sqlite3`.
+    User->>React: Submit login credentials
+    React->>Express: POST /login
+    Express->>DB: Retrieve user account
+    DB-->>Express: User record
 
-Session information is stored in `sessions.sqlite`.
+    alt Valid credentials and active account
+        Express->>Express: Verify password hash
+        Express->>Session: Create authenticated session
+        Session-->>Express: Session stored
+        Express-->>React: Session cookie and user information
+        React-->>User: Display authorized interface
+    else Invalid credentials or inactive account
+        Express-->>React: Authentication error
+        React-->>User: Display login feedback
+    end
+```
 
-The browser receives a session identifier rather than the user's password.
+### 7.2 Existing Session Storage
 
-### Role-Based Access Control
+Authentication sessions are managed through:
 
-Three roles are supported:
+- `express-session`
+- `connect-sqlite3`
 
-- Borrower
-- Lab Staff
-- Department Lead
+Existing session information is stored in:
 
-The `middleware/auth.js` module provides:
+```text
+sessions.sqlite
+```
 
-- Defined application role constants.
+The browser receives a session identifier while authenticated session information is maintained on the server.
+
+Session configuration is controlled through application environment variables, including:
+
+| Variable         | Responsibility              |
+| ---------------- | --------------------------- |
+| `SESSION_SECRET` | Session signing             |
+| `SECURE_COOKIES` | Secure cookie configuration |
+| `NODE_ENV`       | Application environment     |
+
+Production session configuration requires separate verification and secure environment-specific credentials.
+
+### 7.3 Role-Based Access Control
+
+The application currently supports three user roles.
+
+| Role            | Primary Responsibilities                                 |
+| --------------- | -------------------------------------------------------- |
+| Borrower        | Equipment browsing and personal loan management          |
+| Lab Staff       | Equipment, checkout, return, and borrower management     |
+| Department Lead | Administrative oversight and authorized staff management |
+
+The existing `middleware/auth.js` module provides authentication and authorization functionality.
+
+Responsibilities include:
+
+- Application role definitions.
 - Session authentication.
+- Account status verification.
 - Role-based authorization.
+- Protected resource access controls.
 
-Lab Staff and Department Lead currently share administrative permissions.
+Lab Staff and Department Lead share several administrative capabilities.
 
-Borrowers are restricted to authorized equipment viewing and their own loan information.
+Individual endpoint permissions must be reviewed during the Laravel migration to preserve existing authorization requirements.
 
-Frontend route protection controls navigation and page access. Backend middleware independently enforces protected resource permissions.
+### 7.4 Frontend and Backend Authorization
+
+Authorization is implemented across multiple application layers.
+
+#### Frontend Responsibilities
+
+- Display appropriate navigation options.
+- Restrict access to role-specific pages.
+- Redirect unauthenticated users.
+- Display authorization feedback.
+- Maintain the current user's authentication state.
+
+#### Backend Responsibilities
+
+- Validate authenticated sessions.
+- Verify account status.
+- Enforce role-based permissions.
+- Validate ownership of protected resources.
+- Reject unauthorized requests.
+- Prevent unauthorized changes to application data.
+
+Backend authorization is the authoritative access control mechanism.
+
+### 7.5 Laravel Authentication Migration
+
+Laravel authentication and authorization functionality will be implemented during Sprint 2.
+
+The migration will evaluate and establish:
+
+- Authentication mechanisms suitable for the React frontend.
+- Session management and expiration.
+- Compatibility with existing password hashes.
+- User account migration requirements.
+- Authentication middleware.
+- Role-based authorization.
+- Resource ownership verification.
+- Cross-site request forgery protection.
+- Cross-origin request configuration.
+- Secure cookie configuration.
+- Account activation and deactivation behavior.
+- Login and logout functionality.
+
+The final authentication implementation will be selected and documented during Sprint 2.
+
+### 7.6 Authentication Migration Requirements
+
+The following requirements must be maintained throughout authentication migration:
+
+- Preserve existing user accounts and identifiers.
+- Preserve historical relationships between users and loans.
+- Maintain appropriate access restrictions for each role.
+- Prevent inactive accounts from authenticating.
+- Prevent unauthorized access to borrower information.
+- Protect stored credentials and session information.
+- Verify authentication and authorization through automated tests.
+- Review session invalidation requirements during backend transition.
+
+Existing Express authentication will remain operational until the replacement Laravel implementation has been tested and verified.
+
+### 7.7 Current Laravel Session Configuration
+
+The Laravel development environment currently uses file-based session storage.
+
+| Configuration    | Value  |
+| ---------------- | ------ |
+| Session Driver   | `file` |
+| Cache Store      | `file` |
+| Queue Connection | `sync` |
+
+These settings allow Laravel to operate independently of additional database tables during the initial migration phase.
+
+The Laravel automated testing environment uses independent in-memory session and cache configuration.
+
+Session storage and authentication requirements will be reassessed during Sprint 2.
 
 ## 8. Database Architecture
 
-The application uses MySQL 8.0 as its primary relational database.
+Equipment Rental uses MySQL 8.0 as its primary relational database management system.
 
-### Primary Tables
+The database maintains persistent application records, relationships between application entities, equipment availability, and historical rental information.
+
+During the backend migration, both Express and Laravel connect to the existing development database.
+
+### 8.1 Database Environments
+
+The application maintains separate database environments for development and Laravel automated testing.
+
+| Configuration   | Development               | Laravel Testing                 |
+| --------------- | ------------------------- | ------------------------------- |
+| Database Engine | MySQL 8.0                 | MySQL 8.0                       |
+| Database Name   | `equipment_checkout`      | `equipment_rental_test`         |
+| Docker Service  | `db`                      | `db_test`                       |
+| Internal Port   | 3306                      | 3306                            |
+| Host Port       | 3306                      | None                            |
+| Storage         | Persistent Docker volume  | Temporary memory-backed storage |
+| Persistence     | Retained between restarts | Discarded when stopped          |
+
+The existing development database name is retained during the migration to preserve compatibility with the Express backend.
+
+Any future database renaming will require a separate migration decision.
+
+### 8.2 Database Connectivity
+
+Express and Laravel use independent database connection implementations.
+
+| Backend | Connection Technology |
+| ------- | --------------------- |
+| Express | `mysql2/promise`      |
+| Laravel | PDO MySQL             |
+
+Database connection settings are supplied through environment variables and Docker Compose service configuration.
+
+Within the Docker network, application containers communicate with MySQL through Docker service names.
+
+```mermaid
+flowchart TD
+    A[Express Application]
+    B[Laravel Application]
+    C[Laravel Testing Service]
+    D[(Development MySQL)]
+    E[(Testing MySQL)]
+    F[Persistent mysql_data Volume]
+    G[Temporary tmpfs Storage]
+
+    A -->|mysql2| D
+    B -->|PDO MySQL| D
+    C -->|PDO MySQL| E
+
+    D --> F
+    E --> G
+```
+
+The Laravel testing service is configured to use its dedicated testing database.
+
+The existing local Express testing service currently references the development database and requires separate isolation before database-modifying tests are executed locally.
+
+### 8.3 Existing Database Tables
+
+The development database currently contains five tables.
+
+| Table               | Responsibility                                       |
+| ------------------- | ---------------------------------------------------- |
+| `app_setup`         | Application initialization information               |
+| `equipment`         | Equipment inventory and availability                 |
+| `loans`             | Equipment checkout and return records                |
+| `schema_migrations` | Existing SQL migration execution history             |
+| `users`             | User accounts, roles, and authentication information |
+
+### 8.4 Primary Application Entities
 
 #### Users
 
-Stores user account information.
+The `users` table stores application account information.
 
 Important fields include:
 
-- id
-- name
-- email
-- password_hash
-- role
-- is_active
-- Record timestamps
+| Field           | Responsibility                   |
+| --------------- | -------------------------------- |
+| `id`            | Unique user identifier           |
+| `name`          | User display name                |
+| `email`         | Unique account email address     |
+| `password_hash` | Hashed authentication credential |
+| `role`          | Assigned application role        |
+| `is_active`     | Account activation status        |
+
+Additional timestamp fields support record tracking.
+
+User records are associated with equipment loans through the borrower identifier.
 
 #### Equipment
 
-Stores equipment inventory information.
+The `equipment` table stores inventory information.
 
 Important fields include:
 
-- id
-- name
-- asset_tag
-- description
-- location
-- status
-- equipment_condition
-- Record timestamps
+| Field                 | Responsibility                         |
+| --------------------- | -------------------------------------- |
+| `id`                  | Unique equipment identifier            |
+| `name`                | Equipment name                         |
+| `asset_tag`           | Unique inventory asset identifier      |
+| `description`         | Equipment description                  |
+| `location`            | Equipment storage or assigned location |
+| `status`              | Current equipment status               |
+| `equipment_condition` | Recorded physical condition            |
+
+Equipment records are associated with historical and active loans.
 
 #### Loans
 
-Stores equipment checkout and return records.
+The `loans` table maintains equipment checkout and return transactions.
 
 Important fields include:
 
-- id
-- borrower_id
-- equipment_id
-- checkout_date
-- due_date
-- return_date
-- return_condition
-- Return condition notes
-- Record timestamps
+| Field                 | Responsibility                                         |
+| --------------------- | ------------------------------------------------------ |
+| `id`                  | Unique loan identifier                                 |
+| `borrower_id`         | Reference to the borrowing user                        |
+| `equipment_id`        | Reference to the equipment item                        |
+| `checkout_date`       | Checkout date and time                                 |
+| `due_date`            | Required return calendar date                          |
+| `return_date`         | Actual return date and time                            |
+| `return_condition`    | Equipment condition upon return                        |
+| `active_equipment_id` | Generated identifier supporting active loan uniqueness |
 
-### Entity Relationship Diagram
+Additional information includes return condition notes and record timestamps.
+
+### 8.5 Entity Relationship Diagram
 
 ```mermaid
 erDiagram
@@ -408,15 +1346,42 @@ erDiagram
     }
 ```
 
-The diagram represents the primary application entities and their relationships. Additional fields and constraints are defined in the SQL migrations.
+The diagram represents the primary application entities and their relationships.
 
-### Database Constraints
+Additional fields, generated columns, indexes, and constraints are defined in the existing SQL migration files.
 
-Database constraints maintain application data integrity.
+### 8.6 Database Relationships
+
+#### User to Loans
+
+A user may have multiple historical or active equipment loans.
+
+Each loan references a single borrower through `borrower_id`.
+
+#### Equipment to Loans
+
+An equipment item may have multiple historical loan records.
+
+Each loan references a single equipment item through `equipment_id`.
+
+An equipment item may have only one active loan at a time.
+
+#### Historical Relationships
+
+Existing relationships between users, equipment, and completed loans must remain intact during backend and database migration.
+
+Changes to account or inventory records must preserve historical transaction integrity.
+
+### 8.7 Database Constraints
+
+Existing database constraints and application validation maintain data integrity.
+
+Key requirements include:
 
 - User email addresses must be unique.
 - Equipment asset tags must be unique.
-- Loans must reference existing users and equipment.
+- Loans must reference existing users.
+- Loans must reference existing equipment.
 - Due dates cannot precede checkout dates.
 - Return dates cannot precede checkout dates.
 - Equipment cannot have multiple active loans simultaneously.
@@ -424,314 +1389,2333 @@ Database constraints maintain application data integrity.
 
 A unique constraint on the generated `active_equipment_id` column prevents multiple active loans for the same equipment item.
 
-### Database Connection Pool
+Equivalent database protections must be preserved when implementing Laravel migrations.
 
-The backend uses `mysql2/promise` to create a shared database connection pool.
+### 8.8 Express Database Connection Pool
 
-The pool supports asynchronous database operations and connection reuse.
+The existing Express backend uses `mysql2/promise` to create a shared MySQL connection pool.
 
-Database connection settings are supplied through environment variables.
+The connection pool is maintained in:
+
+```text
+db.js
+```
+
+Responsibilities include:
+
+- Reusing database connections.
+- Supporting asynchronous database operations.
+- Applying database connection configuration.
+- Supporting consistent date handling.
+
+Database connection pooling reduces the overhead of establishing a separate database connection for every application request.
+
+### 8.9 Laravel Database Connectivity
+
+Laravel database configuration is maintained through:
+
+```text
+backend/config/database.php
+```
+
+The development container receives its database connection settings through Docker Compose.
+
+Laravel database connectivity requires the PDO MySQL extension.
+
+The PHP internationalization extension is also available to support framework functionality, including database diagnostic output.
+
+Development database information can be inspected using:
+
+```bash
+docker compose exec laravel php artisan db:show
+```
+
+This command provides database information without intentionally modifying existing application records.
+
+Laravel database connectivity was established and verified during Sprint 1.
+
+### 8.10 Planned Eloquent Models
+
+Laravel Eloquent model integration is planned for Sprint 2.
+
+The following model relationships are anticipated.
+
+| Model     | Database Table | Planned Relationships                    |
+| --------- | -------------- | ---------------------------------------- |
+| User      | `users`        | Has many loans through `borrower_id`     |
+| Equipment | `equipment`    | Has many loans through `equipment_id`    |
+| Loan      | `loans`        | Belongs to a borrower and equipment item |
+
+The existing database structure must be reviewed before implementing model relationships.
+
+Explicit configuration may be required for:
+
+- Existing table names.
+- Foreign key names.
+- Authentication password fields.
+- Timestamp behavior.
+- Attribute casting.
+- Date and time handling.
+- Generated database columns.
+- Existing role values.
+
+Laravel's default application models and migrations must be adapted to the existing application requirements.
+
+### 8.11 Database Testing Isolation
+
+Laravel automated testing uses an independent MySQL service.
+
+The testing environment is configured through:
+
+- `compose.yaml`
+- `backend/phpunit.xml`
+- `backend/tests/Feature/DatabaseConnectionTest.php`
+
+Automated verification currently confirms:
+
+- Laravel is running in the testing environment.
+- The configured database driver is MySQL.
+- The configured database host is `db_test`.
+- The configured database name is `equipment_rental_test`.
+- The expected testing database username is configured.
+- MySQL confirms the selected testing database.
+- Read-only database queries execute successfully.
+
+The testing database is intended to support future automated tests without modifying persistent development records.
+
+Additional safeguards must be established before introducing destructive migration or database reset operations into automated tests.
 
 ## 9. Database Migrations and Seed Data
 
-Database changes are maintained through versioned SQL migration files.
+Equipment Rental retains the existing SQL migration system during the initial Laravel migration phase.
 
-| Migration                          | Purpose                               |
-| ---------------------------------- | ------------------------------------- |
-| 001_initial.sql                    | Initial application setup             |
-| 002_create_users.sql               | User account table                    |
-| 003_create_equipment.sql           | Equipment inventory table             |
-| 004_create_loans.sql               | Loan table and relational constraints |
-| 005_add_admin_user.sql             | Initial administrative account        |
-| 009_add_return_condition_notes.sql | Return condition notes                |
-| 010_add_equipment_location.sql     | Equipment location                    |
-| 011_change_loan_due_date.sql       | Calendar-based loan due dates         |
+Database schema management will transition to Laravel during Sprint 2.
 
-### Migration Process
+### 9.1 Existing SQL Migrations
 
-The migration runner:
+Existing SQL migrations are maintained in the root `migrations/` directory.
 
-1. Creates the schema_migrations tracking table if necessary.
-2. Retrieves previously completed migrations.
-3. Reads SQL migration files in filename order.
-4. Skips completed migrations.
-5. Executes pending migrations.
-6. Records successfully completed migrations.
+| Migration                            | Responsibility                        |
+| ------------------------------------ | ------------------------------------- |
+| `001_initial.sql`                    | Initial application setup             |
+| `002_create_users.sql`               | User account table                    |
+| `003_create_equipment.sql`           | Equipment inventory table             |
+| `004_create_loans.sql`               | Loan table and relational constraints |
+| `005_add_admin_user.sql`             | Historical administrator migration    |
+| `009_add_return_condition_notes.sql` | Equipment return condition notes      |
+| `010_add_equipment_location.sql`     | Equipment location information        |
+| `011_change_loan_due_date.sql`       | Calendar-based loan due dates         |
 
-Run migrations using:
+The historical filename of migration 005 is retained for migration compatibility.
 
-```bash
-npm run migrate
+Default administrator provisioning was moved into development-only seed data during the original application hardening process.
+
+New development installations require database seeding to populate demonstration accounts.
+
+### 9.2 Existing Migration Process
+
+The Express migration runner is maintained in:
+
+```text
+migrate.js
 ```
 
-Docker automatically runs migrations before starting the application.
+The migration process performs the following operations:
 
-### Seed Data
+1. Establishes a database connection.
+2. Creates the `schema_migrations` tracking table when necessary.
+3. Retrieves previously completed migrations.
+4. Reads SQL migration files in filename order.
+5. Skips previously completed migrations.
+6. Executes pending migrations.
+7. Records successfully completed migrations.
 
-Development and demonstration data are stored separately in the `seed/` directory.
+The existing Express Docker service automatically executes pending SQL migrations before starting the application server.
 
-Run database seeding using:
+```mermaid
+flowchart TD
+    A[Start Express Container]
+    B[Connect to MySQL]
+    C[Read Migration History]
+    D[Identify Pending Migrations]
+    E{Pending Migrations?}
+    F[Execute SQL Migration]
+    G[Record Completed Migration]
+    H[Start Express Server]
 
-```bash
-npm run seed
+    A --> B
+    B --> C
+    C --> D
+    D --> E
+    E -->|Yes| F
+    F --> G
+    G --> D
+    E -->|No| H
 ```
 
-The seed runner executes SQL files in filename order within a transaction and prevents execution when `NODE_ENV` is set to `production`.
+Migration failures must be investigated before continuing application startup or deployment.
 
-Development seed data should not be applied to the production database.
+### 9.3 Development Seed Data
+
+Development demonstration data is maintained separately from database schema migrations.
+
+Seed files are located in the root `seed/` directory.
+
+| Seed File                    | Responsibility                     |
+| ---------------------------- | ---------------------------------- |
+| `006_seed_other_users.sql`   | Demonstration user accounts        |
+| `007_seed_equipment.sql`     | Demonstration equipment inventory  |
+| `008_seed_overdue_loans.sql` | Demonstration overdue loan records |
+
+The seed runner is maintained in:
+
+```text
+seed.js
+```
+
+The seed runner:
+
+- Checks the application environment.
+- Prevents execution when `NODE_ENV` is set to `production`.
+- Reads SQL seed files in alphabetical order.
+- Executes seed operations within a database transaction.
+- Commits successful operations.
+- Attempts to roll back unsuccessful operations.
+
+### 9.4 Local Development Seeding
+
+The Express Docker container uses the production Node.js environment by default.
+
+For initial local development database population, the following command temporarily overrides the environment for the seed operation:
+
+```bash
+docker compose exec -e NODE_ENV=development app npm run seed
+```
+
+This command is intended exclusively for an appropriate local development database.
+
+Existing records should be reviewed before repeating a seed operation.
+
+Development demonstration data must never be applied to a production database.
+
+### 9.5 Laravel Migration Transition
+
+Laravel database migrations are maintained under:
+
+```text
+backend/database/migrations/
+```
+
+The Laravel installation includes default framework migrations.
+
+These migrations have not been applied to the existing development database during Sprint 1.
+
+Before enabling Laravel-managed database migrations, the following work must be completed:
+
+1. Review the complete existing MySQL schema.
+2. Review existing SQL migration history.
+3. Identify conflicts with default Laravel migrations.
+4. Establish a database backup and recovery procedure.
+5. Determine the migration baseline for existing installations.
+6. Implement equivalent Laravel schema definitions.
+7. Preserve foreign keys, indexes, and generated columns.
+8. Preserve existing records and identifiers.
+9. Validate migrations against an isolated testing database.
+10. Verify compatibility with existing application functionality.
+
+The existing `schema_migrations` table and Laravel's migration tracking system must be reconciled through a documented migration strategy.
+
+Existing SQL migration tracking must remain available until the transition is complete.
+
+### 9.6 Database Protection Requirements
+
+The following requirements apply throughout the database migration:
+
+- Preserve existing development and production records.
+- Maintain database backups before significant schema changes.
+- Avoid destructive migrations against persistent databases.
+- Keep testing data separate from application data.
+- Protect database credentials.
+- Preserve referential integrity.
+- Verify migration behavior through automated testing.
+- Establish recovery procedures before production migration.
+
+The following operations require particular caution:
+
+| Operation                         | Potential Impact                         |
+| --------------------------------- | ---------------------------------------- |
+| Laravel `migrate:fresh`           | Drops database tables before rebuilding  |
+| Laravel `migrate:refresh`         | Rolls back and reapplies migrations      |
+| Docker Compose volume removal     | Deletes persistent database storage      |
+| Existing database reset utilities | May remove application records or schema |
+| Development seed execution        | Adds demonstration data                  |
+
+Destructive operations must only be performed against explicitly verified disposable environments or as part of an approved recovery procedure.
+
+Additional information is maintained in the [Database Migration Strategy](database-migration.md).
 
 ## 10. Equipment Loan Lifecycle
 
 Equipment loans represent the relationship between a borrower and an equipment item.
 
+The equipment loan lifecycle is a core business process that must remain consistent throughout the backend migration.
+
+### 10.1 Loan Workflow
+
 ```mermaid
 flowchart TD
-    A[Available Equipment] --> B[Staff Processes Checkout]
-    B --> C[Active Loan]
-    C --> D{Returned by Due Date?}
-    D -->|Yes| E[Staff Processes Check-In]
-    D -->|No| F[Overdue Loan]
-    F --> E
-    E --> G[Completed Loan History]
-    G --> H[Equipment Status Updated]
+    A[Available Equipment]
+    B[Staff Processes Checkout]
+    C[Active Loan]
+    D{Returned?}
+    E{Past Due Date?}
+    F[Overdue Loan]
+    G[Staff Processes Check-In]
+    H[Record Return Condition]
+    I[Complete Loan Record]
+    J[Update Equipment Status]
+    K[Preserve Loan History]
+
+    A --> B
+    B --> C
+    C --> D
+    D -->|Yes| G
+    D -->|No| E
+    E -->|No| C
+    E -->|Yes| F
+    F --> G
+    G --> H
+    H --> I
+    I --> J
+    J --> K
 ```
 
-During checkout, staff identify the equipment, borrower, and required return date.
+### 10.2 Equipment Checkout
 
-During check-in, staff record the return condition and optional condition notes.
+During checkout, authorized staff identify:
 
-Completed loans remain available through equipment and borrower history.
+- The equipment being borrowed.
+- The borrowing user.
+- The required return date.
 
-Overdue loans represent outstanding loans whose required return date has passed.
+The application must validate applicable checkout requirements before creating a loan record.
+
+These requirements include:
+
+- Equipment availability.
+- Borrower eligibility.
+- Valid equipment and borrower identifiers.
+- Valid checkout and due dates.
+- Appropriate staff authorization.
+- Absence of another active loan for the equipment item.
+
+A successful checkout creates an active loan and updates equipment availability.
+
+### 10.3 Active Loans
+
+An active loan represents equipment that has been checked out and has not yet been returned.
+
+Active loan information includes:
+
+- Equipment identification.
+- Borrower information.
+- Checkout date.
+- Required return date.
+- Current loan status.
+
+Borrowers can review their own loan information.
+
+Authorized staff can review loan information required to manage equipment operations.
+
+### 10.4 Overdue Loans
+
+An overdue loan is an active loan whose required return date has passed.
+
+Overdue calculations must account for:
+
+- The current calendar date.
+- The recorded loan due date.
+- Whether the equipment has already been returned.
+
+Equipment due on the current calendar date should not be classified as overdue solely because the time of day has advanced.
+
+Completed loans must not remain classified as active overdue loans.
+
+### 10.5 Equipment Check-In
+
+During equipment check-in, authorized staff record:
+
+- The equipment being returned.
+- The associated active loan.
+- The return date and time.
+- The equipment return condition.
+- Optional return condition notes.
+
+A successful check-in completes the active loan and updates the equipment record according to the applicable business rules.
+
+### 10.6 Historical Records
+
+Completed loan records support:
+
+- Equipment rental history.
+- Borrower rental history.
+- Equipment condition tracking.
+- Administrative review.
+- Historical accountability.
+
+Historical information must remain accessible according to applicable authorization requirements.
+
+### 10.7 Laravel Migration Requirements
+
+The Laravel implementation must preserve existing equipment loan business rules.
+
+Particular attention must be given to:
+
+- Preventing duplicate active loans.
+- Preventing unauthorized checkout and return operations.
+- Maintaining accurate equipment availability.
+- Preserving historical loan relationships.
+- Maintaining consistent date calculations.
+- Recording return conditions and notes.
+- Preventing incomplete database updates.
+
+Related changes to equipment and loan records should be handled through appropriate database transactions to maintain consistency.
+
+Automated tests must verify checkout, return, overdue, and historical record behavior before the corresponding Express endpoints are retired.
 
 ## 11. Shared Utilities
 
-Shared utility functions reduce duplicated logic and inconsistent formatting.
+Shared utility functions reduce duplicated application logic and maintain consistent data presentation across frontend components.
 
-| Utility           | Responsibility                                     |
-| ----------------- | -------------------------------------------------- |
-| dates.mjs         | Consistent date and timestamp formatting           |
-| loanDisplay.mjs   | Equipment lookup and loan sorting                  |
-| formatDisplay.mjs | Human-readable values and missing-value formatting |
+Existing frontend utilities are maintained in:
 
-### Date Handling
+```text
+src/utils/
+```
 
-Sprint 5 standardized loan date handling.
+### 11.1 Frontend Utility Modules
 
-Loan due dates use the MySQL DATE type because they represent calendar dates rather than specific timestamps.
+| Utility             | Responsibility                                     |
+| ------------------- | -------------------------------------------------- |
+| `dates.mjs`         | Consistent date and timestamp formatting           |
+| `loanDisplay.mjs`   | Equipment lookup and loan sorting                  |
+| `formatDisplay.mjs` | Human-readable values and missing-value formatting |
 
-The database connection pool returns dates as strings to avoid automatic JavaScript timezone conversion.
+Shared utilities should be reused whenever equivalent functionality is required by multiple frontend components.
 
-Checkout and return timestamps retain their time information in the database.
+### 11.2 Date Handling
+
+The original application's final development sprint standardized loan date handling to prevent inconsistent date presentation and unintended timezone conversions.
+
+Loan due dates use the MySQL `DATE` type because they represent calendar dates.
+
+Checkout and return information retains the applicable timestamp information.
+
+The existing Express database connection pool returns dates as strings to avoid unintended automatic JavaScript timezone conversion.
 
 Shared frontend date utilities provide consistent presentation across application pages.
 
-## 12. Local Development Architecture
+### 11.3 Laravel Date Handling Requirements
 
-Docker provides a consistent local backend and database environment.
+Laravel date casting and API serialization must preserve the distinction between calendar dates and timestamps.
 
-```mermaid
-flowchart LR
-    A[Browser] --> B[Vite React Frontend]
-    A -->|HTTP API Requests| C[Express Container - Port 3000]
-    C --> D[MySQL Container - Port 3306]
-    D --> E[(mysql_data Volume)]
-```
+| Data Category       | Expected Behavior                   |
+| ------------------- | ----------------------------------- |
+| Loan due date       | Preserve the recorded calendar date |
+| Checkout timestamp  | Preserve checkout date and time     |
+| Return timestamp    | Preserve return date and time       |
+| Overdue calculation | Compare applicable calendar dates   |
 
-### Docker Services
+The Laravel implementation must be tested for:
 
-| Service | Responsibility                 |
-| ------- | ------------------------------ |
-| app     | Node.js 22 and Express backend |
-| db      | MySQL 8.0 database             |
+- Unintended timezone conversion.
+- Incorrect date serialization.
+- Off-by-one-day display errors.
+- Incorrect overdue status calculations.
+- Compatibility with existing React date utilities.
 
-The database service uses a health check to verify availability before the application starts.
+Date handling behavior must be verified before migrating loan management functionality.
 
-The application container automatically runs pending migrations before starting Express.
+### 11.4 Shared Display Formatting
 
-The `mysql_data` volume preserves database records between container restarts.
+Shared display utilities provide consistent formatting for application values.
 
-### Development Commands
+Responsibilities include:
 
-Start the backend and database:
+- Converting stored values into readable labels.
+- Formatting missing or unavailable values.
+- Maintaining consistent equipment status presentation.
+- Supporting consistent date presentation.
+- Reducing duplicated frontend formatting logic.
+
+Changes to API response formats must account for existing frontend display utilities.
+
+### 11.5 Utility Regression Testing
+
+Frontend utility regression tests are maintained separately from Laravel PHPUnit tests.
+
+The existing Node.js test runner verifies:
+
+- Date handling.
+- Loan display behavior.
+- Dashboard utility behavior.
+
+These tests can be executed from the repository root:
 
 ```bash
-docker compose up -d --build
+npm run test:dates
+npm run test:loan-display
+npm run test:dashboard
 ```
 
-Start the React development server:
+Utility regression tests are also executed through GitHub Actions.
+
+These tests will continue to support frontend verification throughout the backend migration.
+
+## 12. Local Development Architecture
+
+Equipment Rental uses Docker and Docker Compose to establish a consistent, reproducible local backend and database environment.
+
+The React frontend runs through the Vite development server, while Express, Laravel, and MySQL operate through dedicated Docker services.
+
+This architecture supports incremental backend migration without requiring separate local installations of each database or application runtime.
+
+### 12.1 Development Environment
+
+The primary development environment consists of:
+
+| Technology                | Development Configuration       |
+| ------------------------- | ------------------------------- |
+| Operating System          | Windows 11                      |
+| IDE                       | Visual Studio Code              |
+| Terminal                  | Git Bash                        |
+| Container Management      | Docker Desktop                  |
+| Service Orchestration     | Docker Compose                  |
+| PHP                       | 8.4.x                           |
+| Composer                  | 2.x                             |
+| Laravel                   | 13.x                            |
+| Local Node.js             | 24.x                            |
+| Express Container Runtime | Node.js 22                      |
+| npm                       | 11.x local development baseline |
+| MySQL                     | 8.0                             |
+| Version Control           | Git and GitHub                  |
+
+Local PHP and Composer installations support development operations outside Docker.
+
+Laravel Herd may be used to provide local PHP and Composer installations on Windows.
+
+Docker remains the primary backend application runtime during development.
+
+### 12.2 Local Development Topology
+
+```mermaid
+flowchart TD
+    A[Developer Workstation]
+    B[Visual Studio Code]
+    C[Git Bash]
+    D[React and Vite - Port 5173]
+
+    subgraph Docker Development Environment
+        E[Express - Port 3000]
+        F[Laravel - Port 8000]
+        G[(MySQL 8 - Port 3306)]
+        H[(mysql_data Volume)]
+        I[(laravel_vendor Volume)]
+    end
+
+    subgraph Laravel Testing Environment
+        J[Laravel PHPUnit Container]
+        K[(Testing MySQL 8)]
+        L[Temporary Memory Storage]
+    end
+
+    A --> B
+    A --> C
+    A --> D
+
+    D -->|Existing API Requests| E
+    D -->|Laravel API Proxy| F
+
+    E --> G
+    F --> G
+
+    G --> H
+    F --> I
+
+    J --> K
+    K --> L
+```
+
+The development and Laravel testing databases use independent MySQL services and storage configurations.
+
+### 12.3 Docker Configuration Files
+
+Docker configuration is maintained through multiple files within the repository.
+
+| File                    | Responsibility                                              |
+| ----------------------- | ----------------------------------------------------------- |
+| `Dockerfile`            | Existing Express application and testing images             |
+| `.dockerignore`         | Express Docker build exclusions                             |
+| `backend/Dockerfile`    | Laravel development and testing image                       |
+| `backend/.dockerignore` | Laravel Docker build exclusions                             |
+| `compose.yaml`          | Application services, networking, volumes, and dependencies |
+
+Separate Docker build contexts prevent unnecessary application files and dependencies from being included in unrelated container images.
+
+### 12.4 Docker Services
+
+The Docker Compose configuration defines six services.
+
+| Service        | Responsibility                        | Host Port     |
+| -------------- | ------------------------------------- | ------------- |
+| `app`          | Existing Express application          | 3000          |
+| `laravel`      | Laravel development application       | 8000          |
+| `db`           | Persistent development MySQL database | 3306          |
+| `db_test`      | Isolated Laravel testing database     | Internal only |
+| `laravel_test` | Automated Laravel PHPUnit testing     | Internal only |
+| `test`         | Existing Express automated testing    | Internal only |
+
+Testing services are organized under the Docker Compose `test` profile.
+
+#### Express Application Service
+
+The `app` service provides the existing Node.js and Express application.
+
+Responsibilities include:
+
+- Installing JavaScript production dependencies.
+- Connecting to the development MySQL database.
+- Executing pending SQL migrations.
+- Starting the Express application server.
+- Providing existing application API endpoints.
+
+The Express Dockerfile uses multiple build stages to separate testing dependencies from production runtime dependencies.
+
+#### Laravel Application Service
+
+The `laravel` service provides the PHP and Laravel development environment.
+
+Responsibilities include:
+
+- Providing PHP 8.4.
+- Installing required PHP extensions.
+- Providing Composer dependency management.
+- Installing locked PHP dependencies.
+- Connecting to the development MySQL database.
+- Serving Laravel HTTP requests.
+- Supporting source-code synchronization.
+
+Laravel runs through the Artisan development server inside the container.
+
+The Artisan development server is intended exclusively for development.
+
+#### Development Database Service
+
+The `db` service provides the persistent MySQL 8 development database.
+
+The service:
+
+- Stores application records.
+- Provides database access to Express and Laravel.
+- Uses a persistent Docker volume.
+- Performs an authenticated database health check.
+- Accepts connections through the internal Docker network.
+
+Application services depend on successful database health verification before starting.
+
+#### Laravel Testing Database Service
+
+The `db_test` service provides an independent MySQL 8 database for Laravel automated testing.
+
+The service:
+
+- Uses dedicated testing credentials.
+- Uses the `equipment_rental_test` database.
+- Stores database files in temporary memory-backed storage.
+- Does not expose a MySQL port to the host.
+- Performs an authenticated database health check.
+
+The testing database is disposable and must not contain persistent application records.
+
+#### Laravel Testing Service
+
+The `laravel_test` service executes Laravel automated tests using an independently configured container.
+
+The testing service uses the Laravel Dockerfile and committed Composer dependency configuration.
+
+Its responsibilities include:
+
+- Establishing the Laravel testing environment.
+- Connecting to the dedicated MySQL testing database.
+- Providing testing-specific environment variables.
+- Creating an empty temporary environment file.
+- Executing PHPUnit tests.
+- Supporting individual test execution.
+
+The testing service uses application files copied during the Docker image build. Source-code changes require rebuilding the testing image before verification.
+
+#### Existing Express Testing Service
+
+The `test` service executes the existing Express automated test suite.
+
+The service uses a dedicated Docker build stage containing JavaScript development dependencies.
+
+The current local Express testing configuration references the development MySQL database.
+
+Database isolation for local Express testing remains an outstanding infrastructure improvement.
+
+Database-modifying Express tests should be executed in an isolated environment until this configuration has been revised.
+
+### 12.5 Docker Networking
+
+Docker Compose establishes an internal network for communication between application services.
+
+Service names provide internal hostname resolution.
+
+| Source Service | Destination Host | Internal Port |
+| -------------- | ---------------- | ------------- |
+| `app`          | `db`             | 3306          |
+| `laravel`      | `db`             | 3306          |
+| `laravel_test` | `db_test`        | 3306          |
+| `test`         | `db`             | 3306          |
+
+Application containers use Docker service names when communicating with other containers.
+
+Host applications communicate with containers through published ports.
+
+The development MySQL and Laravel services publish their ports through the local loopback interface.
+
+The existing Express service publishes port 3000 on all host interfaces. Restricting this binding to the local loopback interface should be evaluated during infrastructure hardening.
+
+### 12.6 Docker Volumes and Storage
+
+Docker volumes separate persistent application data from disposable container instances.
+
+| Volume           | Container Location | Responsibility                          |
+| ---------------- | ------------------ | --------------------------------------- |
+| `mysql_data`     | `/var/lib/mysql`   | Persistent development database records |
+| `laravel_vendor` | `/app/vendor`      | Laravel Composer dependencies           |
+
+#### MySQL Persistence
+
+The `mysql_data` volume preserves development database records when containers are stopped, restarted, or recreated without removing their associated volumes.
+
+#### Laravel Dependency Storage
+
+The `laravel_vendor` volume separates Linux container dependencies from locally installed Windows Composer dependencies.
+
+This reduces compatibility issues between Windows and Linux development environments.
+
+Changes to Composer dependencies may require synchronizing the dependency volume through Composer inside the Laravel container.
+
+#### Testing Storage
+
+The `db_test` service uses temporary memory-backed storage through Docker's `tmpfs` configuration.
+
+Testing database contents are discarded when the container stops.
+
+### 12.7 Source-Code Synchronization
+
+The Laravel development service uses a bind mount between the local backend directory and the container application directory.
+
+| Host Directory | Container Directory |
+| -------------- | ------------------- |
+| `./backend`    | `/app`              |
+
+This allows developers to modify Laravel source files through Visual Studio Code and inspect changes without rebuilding the Docker image for every source-code modification.
+
+The following changes may require rebuilding or reconfiguring the container:
+
+- Dockerfile modifications.
+- PHP extension changes.
+- System dependency changes.
+- Composer dependency changes.
+- Environment configuration changes.
+- Docker Compose service configuration changes.
+
+The Express runtime currently uses application files copied during the Docker image build and may require rebuilding after source-code modifications.
+
+### 12.8 Local Application Startup
+
+Start Docker Desktop and wait for the Docker engine to become available.
+
+From the repository root, start the development application services:
+
+```bash
+docker compose up -d --build app laravel
+```
+
+The development database starts automatically through service dependencies.
+
+Verify container status:
+
+```bash
+docker compose ps
+```
+
+Start the React development server in a separate terminal:
 
 ```bash
 npm run dev
 ```
 
-Local application endpoints:
-
-| Endpoint        | URL                          |
-| --------------- | ---------------------------- |
-| React frontend  | http://localhost:5173        |
-| Express backend | http://localhost:3000        |
-| Health check    | http://localhost:3000/health |
-
-Stop the Docker environment:
+Start the isolated testing database when required:
 
 ```bash
-docker compose down
+docker compose up -d --wait db_test
 ```
+
+Inspect development and testing services:
+
+```bash
+docker compose --profile test ps
+```
+
+### 12.9 Local Application Endpoints
+
+| Endpoint                       | URL                              |
+| ------------------------------ | -------------------------------- |
+| React Frontend                 | http://localhost:5173            |
+| Express Backend                | http://127.0.0.1:3000            |
+| Express Health Check           | http://127.0.0.1:3000/health     |
+| Laravel Backend                | http://127.0.0.1:8000            |
+| Laravel Framework Health Check | http://127.0.0.1:8000/up         |
+| Laravel API Health Check       | http://127.0.0.1:8000/api/health |
+| Vite Laravel API Proxy         | http://localhost:5173/api/health |
+
+### 12.10 Environment Verification
+
+Verify Express application and database availability:
+
+```bash
+curl -i http://127.0.0.1:3000/health
+```
+
+Verify Laravel framework availability:
+
+```bash
+curl -i http://127.0.0.1:8000/up
+```
+
+Verify Laravel API availability:
+
+```bash
+curl -i http://127.0.0.1:8000/api/health
+```
+
+Verify Laravel database connectivity:
+
+```bash
+docker compose exec laravel php artisan db:show
+```
+
+Verify Laravel platform requirements:
+
+```bash
+docker compose exec laravel composer check-platform-reqs
+```
+
+Inspect registered Laravel routes:
+
+```bash
+docker compose exec laravel php artisan route:list
+```
+
+### 12.11 Container Diagnostics
+
+Container logs assist with identifying startup failures, application errors, dependency problems, and database connectivity issues.
+
+```bash
+docker compose logs --tail=30 app
+docker compose logs --tail=30 laravel
+docker compose logs --tail=30 db
+docker compose logs --tail=30 db_test
+```
+
+Validate the complete Docker Compose configuration:
+
+```bash
+docker compose --profile test config --quiet
+```
+
+A successful validation completes without displaying configuration errors.
+
+### 12.12 Windows and Git Bash Considerations
+
+Git Bash may automatically convert Linux-style absolute paths into Windows filesystem paths when executing Docker commands.
+
+When passing absolute container paths, automatic path conversion can be disabled for an individual command.
+
+```bash
+MSYS_NO_PATHCONV=1 docker compose exec laravel ls -la /app
+```
+
+This setting applies only to the associated command.
+
+### 12.13 Application Shutdown
+
+Stop the React development server using `Ctrl+C`.
+
+Stop and remove development and testing containers:
+
+```bash
+docker compose --profile test down
+```
+
+Persistent named volumes are retained by default.
+
+Removing named volumes will permanently delete the associated development database and stored container dependencies.
+
+Database volume removal must be treated as a destructive maintenance operation.
 
 ## 13. Production Architecture
 
-The production application is hosted on an OVHcloud VPS running Ubuntu Linux.
+Production deployment is planned for Sprint 4 following completion of the Laravel migration, application hardening, and release verification.
 
-The documented production environment consists of:
+DreamHost is the intended production hosting provider.
 
-- Node.js 24.
-- Express.
-- MySQL 8.0.
-- Production React build.
-- Forever process manager.
-- Public domain.
+The target production environment will use PHP, Laravel, MySQL, and compiled React frontend assets.
 
-Unlike the local development environment, the documented production environment runs directly on the VPS rather than inside Docker.
+### 13.1 Intended Production Topology
 
-### Production Endpoints
+```mermaid
+flowchart TD
+    A[User Browser]
+    B[HTTPS Web Server]
+    C[Compiled React Assets]
+    D[Laravel Public Entry Point]
+    E[Laravel Application]
+    F[Authentication and Authorization]
+    G[Application Services]
+    H[Eloquent Models]
+    I[(Production MySQL Database)]
 
-- Application: https://www.equipmentcheckout.online
-- Health check: https://www.equipmentcheckout.online/health
+    A -->|HTTPS| B
+    B -->|Frontend Requests| C
+    B -->|API Requests| D
+    D --> E
+    E --> F
+    F --> G
+    G --> H
+    H --> I
+```
 
-Production deployment and database migrations are coordinated with the team member responsible for the VPS.
+This diagram represents the proposed production architecture.
+
+Final web server configuration, document roots, API routing, and hosting compatibility must be verified before deployment.
+
+### 13.2 Production Hosting Objectives
+
+The production architecture is intended to:
+
+- Support PHP and Laravel application execution.
+- Deliver compiled React frontend assets.
+- Provide reliable MySQL database connectivity.
+- Support HTTPS communication.
+- Protect private application files.
+- Separate application configuration from source code.
+- Eliminate the requirement for a continuously running Express server.
+- Support repeatable deployment and recovery procedures.
+
+### 13.3 Frontend Production Build
+
+The React frontend is compiled through Vite.
+
+The production build is generated from the repository root:
+
+```bash
+npm ci
+npm run build
+```
+
+Compiled frontend assets are generated in:
+
+```text
+dist/
+```
+
+The production deployment process must account for:
+
+- Static asset delivery.
+- Client-side React Router navigation.
+- Direct navigation to application routes.
+- API base URL configuration.
+- Production caching behavior.
+- Correct asset paths.
+- Error page handling.
+
+The Vite development server and development proxy are not included in the production application runtime.
+
+Node.js remains available as a development and build dependency.
+
+### 13.4 Laravel Production Requirements
+
+The intended Laravel production environment requires verification of:
+
+- Compatible PHP runtime.
+- Required PHP extensions.
+- Composer dependency compatibility.
+- MySQL connectivity.
+- Application encryption key configuration.
+- Writable Laravel storage directories.
+- Writable framework cache directories.
+- Secure environment configuration.
+- Web server routing and rewrite support.
+- Production error handling.
+
+The Laravel public directory contains the application HTTP entry point.
+
+Private application directories and environment files must remain inaccessible through public web requests.
+
+The final document root arrangement will be determined during deployment planning.
+
+### 13.5 Production Environment Configuration
+
+Production configuration must be maintained separately from development and testing configuration.
+
+The following settings require explicit production configuration:
+
+| Setting               | Production Requirement                       |
+| --------------------- | -------------------------------------------- |
+| `APP_ENV`             | Production environment                       |
+| `APP_DEBUG`           | Disabled                                     |
+| `APP_KEY`             | Unique production application key            |
+| `APP_URL`             | Production HTTPS application URL             |
+| Database credentials  | Dedicated production credentials             |
+| Session configuration | Secure production configuration              |
+| Cache configuration   | Compatible production storage                |
+| Mail configuration    | Verified production mail delivery settings   |
+| Logging               | Appropriate production logging configuration |
+
+Development credentials, testing credentials, and demonstration accounts must not be reused in production.
+
+### 13.6 Production Database Management
+
+Production database deployment must include:
+
+- Verified database backups.
+- Controlled schema migration procedures.
+- Restricted database access.
+- Appropriate database account privileges.
+- Data integrity verification.
+- Recovery and rollback procedures.
+- Validation of existing application records.
+
+Production schema changes must be reviewed and tested before execution.
+
+### 13.7 Deployment Verification
+
+Production deployment verification will include:
+
+- Frontend asset availability.
+- Laravel application availability.
+- API endpoint availability.
+- Database connectivity.
+- Authentication and logout.
+- Role-based authorization.
+- Equipment management.
+- User management.
+- Equipment checkout and check-in.
+- Active and overdue loans.
+- Equipment and borrower history.
+- Responsive layouts.
+- HTTPS configuration.
+- Production error handling.
+
+### 13.8 Deployment Limitations and Pending Decisions
+
+The following hosting considerations require verification before release:
+
+- Available PHP versions and extensions.
+- Command-line PHP availability and configuration.
+- Composer execution and dependency deployment.
+- Hosting resource limitations.
+- Database service configuration.
+- Scheduled task support.
+- Background worker requirements.
+- Filesystem permissions.
+- Web server rewrite configuration.
+- Automated deployment capabilities.
+
+Production deployment procedures must be adapted to the capabilities of the selected DreamHost hosting plan.
+
+### 13.9 Historical Deployment Architecture
+
+The original CIS-272 Equipment Checkout application was deployed using:
+
+- OVHcloud VPS.
+- Ubuntu Linux.
+- Node.js and Express.
+- MySQL.
+- Compiled React frontend assets.
+- Forever process management.
+
+The original deployment configuration is preserved for historical reference.
+
+See the [Archived CIS-272 Deployment Guide](archive/cis-272/deployment.md).
 
 ## 14. Testing Architecture
 
-The application uses multiple testing approaches.
+Equipment Rental maintains multiple automated testing environments to verify application functionality throughout the backend migration.
 
-### Backend Testing
+Testing responsibilities are divided between Laravel, Express, frontend utilities, static analysis, production builds, and manual integration verification.
 
-Jest and Supertest verify application behavior, database operations, and HTTP endpoints.
+### 14.1 Testing Objectives
 
-| Test File                | Coverage Area                    |
-| ------------------------ | -------------------------------- |
-| app.test.js              | Application and health endpoints |
-| database.test.js         | Database schema and constraints  |
-| equipment.test.js        | Equipment operations             |
-| equipmentHistory.test.js | Equipment history                |
-| loans.test.js            | Loan operations                  |
-| myLoans.test.js          | Borrower loan access             |
-| overdue.test.js          | Overdue loan operations          |
-| roles.test.js            | Role-based authorization         |
-| users.test.js            | User account operations          |
+Automated testing is intended to:
 
-### Utility Regression Testing
+- Detect functional regressions.
+- Verify database connectivity.
+- Maintain database integrity.
+- Verify application health.
+- Validate API response behavior.
+- Protect authentication and authorization requirements.
+- Support incremental backend migration.
+- Prevent unintended changes to development and production data.
+
+### 14.2 Testing Frameworks
+
+| Technology           | Responsibility                               |
+| -------------------- | -------------------------------------------- |
+| PHPUnit              | Laravel automated testing                    |
+| Laravel HTTP Testing | Laravel endpoint and response verification   |
+| Jest                 | Express automated testing                    |
+| Supertest            | Existing Express HTTP endpoint verification  |
+| Node.js Test Runner  | Frontend utility regression testing          |
+| ESLint               | JavaScript static analysis                   |
+| Vite                 | Production build verification                |
+| Laravel Pint         | Optional PHP formatting verification         |
+| Prettier             | Optional source-code formatting verification |
+
+### 14.3 Laravel Testing Architecture
+
+Laravel automated testing is maintained within:
+
+```text
+backend/tests/
+├── Feature/
+│   ├── DatabaseConnectionTest.php
+│   └── HealthCheckTest.php
+├── Unit/
+│   └── .gitkeep
+└── TestCase.php
+```
+
+Laravel tests execute through a dedicated Docker Compose service using PHPUnit.
+
+```mermaid
+flowchart TD
+    A[Developer or GitHub Actions]
+    B[Laravel Testing Container]
+    C[PHPUnit Configuration]
+    D[Feature Tests]
+    E[Unit Tests]
+    F[Database Isolation Verification]
+    G[Application Health Verification]
+    H[(Dedicated Testing MySQL)]
+
+    A --> B
+    B --> C
+    C --> D
+    C --> E
+    D --> F
+    D --> G
+    F --> H
+```
+
+The testing environment is independent of the running Laravel development container.
+
+### 14.4 PHPUnit Configuration
+
+PHPUnit configuration is maintained in:
+
+```text
+backend/phpunit.xml
+```
+
+The configuration defines:
+
+- Unit and feature test suites.
+- Application source directories.
+- Testing environment identification.
+- Database connection settings.
+- Temporary session storage.
+- Temporary cache storage.
+- Synchronous queue operation.
+- Testing mail configuration.
+- Reduced password hashing overhead.
+
+The Docker testing service explicitly supplies testing environment variables to prevent inherited development database settings from taking precedence.
+
+The testing container creates an empty temporary `.env` file during initialization to prevent missing environment file warnings.
+
+Private development environment files are excluded from Docker image builds.
+
+### 14.5 Laravel Testing Environment
+
+| Configuration           | Value                   |
+| ----------------------- | ----------------------- |
+| Application Environment | `testing`               |
+| Database Driver         | `mysql`                 |
+| Database Host           | `db_test`               |
+| Database Port           | `3306`                  |
+| Database Name           | `equipment_rental_test` |
+| Session Driver          | `array`                 |
+| Cache Store             | `array`                 |
+| Queue Connection        | `sync`                  |
+| Mail Driver             | `array`                 |
+| Broadcast Connection    | `null`                  |
+
+Testing credentials are dedicated to the disposable testing environment.
+
+### 14.6 Database Connectivity Tests
+
+The database connectivity test suite is maintained in:
+
+```text
+backend/tests/Feature/DatabaseConnectionTest.php
+```
+
+Current automated tests verify:
+
+| Test                             | Responsibility                              |
+| -------------------------------- | ------------------------------------------- |
+| Application testing environment  | Confirms Laravel is running in testing mode |
+| Database configuration isolation | Confirms expected database configuration    |
+| Testing database selection       | Confirms the database selected by MySQL     |
+| Read-only query execution        | Confirms successful query execution         |
+
+These tests were established to detect incorrect test environment configuration and accidental connections to the development database.
+
+Database connectivity tests use read-only queries.
+
+### 14.7 Application Health Tests
+
+Application health tests are maintained in:
+
+```text
+backend/tests/Feature/HealthCheckTest.php
+```
+
+Current automated tests verify:
+
+| Endpoint      | Verification                                 |
+| ------------- | -------------------------------------------- |
+| `/`           | Successful application root response         |
+| `/up`         | Successful Laravel framework health response |
+| `/api/health` | Successful JSON response and content type    |
+| `/api/health` | Exact expected JSON response structure       |
+
+The API response structure is verified to preserve compatibility with the React development connectivity component.
+
+### 14.8 Laravel Test Execution
+
+Run all Laravel automated tests:
+
+```bash
+docker compose run --rm --build laravel_test
+```
+
+Run database connectivity tests independently:
+
+```bash
+docker compose run --rm --build laravel_test php artisan test --filter=DatabaseConnectionTest
+```
+
+Run application health tests independently:
+
+```bash
+docker compose run --rm --build laravel_test php artisan test --filter=HealthCheckTest
+```
+
+The `--build` option ensures that source-code changes are incorporated into the testing image.
+
+The `--rm` option removes the temporary testing container following execution.
+
+The Sprint 1 Laravel testing baseline consists of eight automated feature tests.
+
+Additional unit and feature tests will be introduced as application functionality is migrated.
+
+### 14.9 Existing Express Testing
+
+Existing JavaScript backend tests are maintained in the root `tests/` directory.
+
+Jest and Supertest verify application behavior, database operations, authentication, authorization, and HTTP endpoints.
+
+| Test File                  | Coverage Area                    |
+| -------------------------- | -------------------------------- |
+| `app.test.js`              | Application and health endpoints |
+| `database.test.js`         | Database schema and constraints  |
+| `equipment.test.js`        | Equipment management             |
+| `equipmentHistory.test.js` | Equipment history                |
+| `loans.test.js`            | Equipment loan operations        |
+| `myLoans.test.js`          | Borrower loan access             |
+| `overdue.test.js`          | Overdue loan operations          |
+| `roles.test.js`            | Role-based authorization         |
+| `sessionCookies.test.js`   | Session cookie behavior          |
+| `users.test.js`            | User account operations          |
+
+Jest tests are executed sequentially in GitHub Actions using:
+
+```bash
+npm test -- --runInBand
+```
+
+Sequential execution reduces concurrent access to the existing SQLite session database and mitigates database locking issues observed during automated testing.
+
+### 14.10 Frontend Utility Regression Testing
 
 The Node.js test runner verifies shared frontend utilities.
 
-- dates.node.mjs
-- loanDisplay.node.mjs
+| Test File              | Coverage Area              |
+| ---------------------- | -------------------------- |
+| `dates.node.mjs`       | Date handling              |
+| `loanDisplay.node.mjs` | Loan display and sorting   |
+| `dashboard.node.mjs`   | Dashboard utility behavior |
 
-### Manual Testing
+Execute these regression tests using:
+
+```bash
+npm run test:dates
+npm run test:loan-display
+npm run test:dashboard
+```
+
+### 14.11 Static Analysis and Code Formatting
+
+ESLint provides JavaScript code analysis.
+
+The ESLint configuration is maintained in:
+
+```text
+eslint.config.mjs
+```
+
+The configuration accounts for:
+
+- Existing Node.js and Express source files.
+- Browser-side JavaScript.
+- React JSX parsing.
+- Jest testing environments.
+- Laravel JavaScript resources.
+- Generated application assets.
+- Third-party Composer dependencies.
+
+Run JavaScript linting:
+
+```bash
+npm run lint
+```
+
+Prettier provides optional formatting:
+
+```bash
+npm run format
+npm run format:check
+```
+
+Laravel Pint provides PHP formatting:
+
+```bash
+cd backend
+php vendor/bin/pint
+php vendor/bin/pint --test
+cd ..
+```
+
+Formatting tools remain available for local development.
+
+Mandatory formatting enforcement is excluded from the current continuous integration workflow.
+
+### 14.12 Manual Integration Testing
 
 Manual application verification includes:
 
-- Authentication.
-- Role-based navigation.
+- Application startup.
+- Authentication and logout.
+- Session persistence.
+- Role-specific navigation.
 - Equipment management.
 - User management.
-- Checkout and check-in.
+- Equipment checkout and check-in.
 - Active and overdue loans.
 - Equipment and borrower history.
+- React and Laravel API communication.
+- Existing Express API compatibility.
 - Responsive layouts.
 - Keyboard navigation.
 - Application feedback and error handling.
 
+Manual verification supplements automated testing throughout the migration.
+
+### 14.13 Future Testing Requirements
+
+Future Laravel development will expand automated coverage to include:
+
+- Database migrations.
+- Eloquent model relationships.
+- Authentication.
+- Authorization policies.
+- Request validation.
+- User account management.
+- Equipment inventory management.
+- Equipment checkout and returns.
+- Overdue loan calculations.
+- Historical records.
+- Transaction integrity.
+- API error responses.
+- Unauthorized access prevention.
+
+Equivalent automated coverage must be established before existing Express functionality and its associated tests are retired.
+
 ## 15. Continuous Integration
 
-GitHub Actions executes the CI workflow on pushes and pull requests targeting `main` and `develop`.
+Equipment Rental uses GitHub Actions to automatically verify application changes and support reliable development throughout the Laravel migration.
 
-The CI environment uses Ubuntu, Node.js 22, and MySQL 8.0.
+The continuous integration workflow is maintained in:
+
+```text
+.github/workflows/ci.yml
+```
+
+The current workflow executes two independent jobs.
+
+### 15.1 Workflow Triggers
+
+| Trigger                          | Purpose                               |
+| -------------------------------- | ------------------------------------- |
+| Push to `develop`                | Verify integrated development changes |
+| Push to `main`                   | Verify release baseline changes       |
+| Pull request targeting `develop` | Verify proposed development changes   |
+| Pull request targeting `main`    | Verify proposed release changes       |
+| Manual workflow dispatch         | Allow manually initiated verification |
+
+### 15.2 Continuous Integration Architecture
 
 ```mermaid
 flowchart TD
-    A[Push or Pull Request] --> B[Initialize CI Environment]
-    B --> C[Install Dependencies]
-    C --> D[Run Database Migrations]
-    D --> E[Run Jest Tests]
-    E --> F[Run Date Regression Tests]
-    F --> G[Run Loan Display Tests]
-    G --> H[Run ESLint]
-    H --> I[Check Prettier Formatting]
-    I --> J[Build React Frontend]
-    J --> K[CI Verification Complete]
+    A[Push, Pull Request or Manual Dispatch]
+    B[GitHub Actions CI Workflow]
+
+    subgraph JavaScript Verification
+        C[Initialize Node.js Environment]
+        D[Install npm Dependencies]
+        E[Initialize MySQL Service]
+        F[Execute SQL Migrations]
+        G[Execute Jest Tests]
+        H[Execute Utility Regression Tests]
+        I[Run ESLint]
+        J[Build React Frontend]
+    end
+
+    subgraph Laravel Verification
+        K[Prepare Laravel Environment]
+        L[Validate Docker Compose]
+        M[Build Laravel Testing Image]
+        N[Start Isolated MySQL Database]
+        O[Execute PHPUnit Tests]
+        P[Clean Up Testing Containers]
+    end
+
+    Q[Required Status Checks]
+
+    A --> B
+    B --> C
+    B --> K
+
+    C --> D
+    C --> E
+    D --> F
+    E --> F
+    F --> G
+    G --> H
+    H --> I
+    I --> J
+
+    K --> L
+    L --> M
+    M --> N
+    N --> O
+    O --> P
+
+    J --> Q
+    P --> Q
 ```
 
-The CI workflow is located at `.github/workflows/ci.yml`.
+The two jobs execute independently and may run concurrently.
+
+Each job uses its own temporary GitHub Actions runner environment.
+
+### 15.3 Node.js and React Verification
+
+The existing JavaScript verification job is identified as:
+
+```text
+test
+```
+
+The job uses:
+
+- Ubuntu GitHub Actions runner.
+- Node.js 22.
+- npm dependency caching.
+- MySQL 8.0 service.
+- Temporary CI database configuration.
+- Dedicated CI session configuration.
+
+The job performs the following operations:
+
+1. Checks out the repository.
+2. Configures Node.js.
+3. Installs dependencies using `npm ci`.
+4. Executes existing SQL database migrations.
+5. Executes Jest tests sequentially.
+6. Executes date regression tests.
+7. Executes loan display regression tests.
+8. Executes dashboard regression tests.
+9. Executes ESLint.
+10. Generates the React production build.
+
+The MySQL service exists independently of local development and production databases.
+
+### 15.4 Laravel Verification
+
+The Laravel verification job is identified as:
+
+```text
+laravel_test
+```
+
+The Laravel job uses the same Docker configuration established for local automated testing.
+
+The job performs the following operations:
+
+1. Checks out the repository.
+2. Creates a temporary Laravel environment file from the tracked template.
+3. Validates Docker Compose configuration.
+4. Builds the Laravel testing image.
+5. Installs required PHP extensions and Composer dependencies.
+6. Starts the isolated MySQL testing database.
+7. Waits for successful database health verification.
+8. Executes the Laravel PHPUnit test suite.
+9. Removes temporary testing containers and network resources.
+
+The workflow executes the automated Laravel test suite using:
+
+```bash
+docker compose run --rm -T laravel_test
+```
+
+The `-T` option disables interactive terminal allocation for automated execution.
+
+The Laravel job has a configured timeout of 15 minutes to prevent stalled testing infrastructure from consuming excessive runner resources.
+
+Cleanup is configured to run following earlier step failures.
+
+### 15.5 CI Environment Isolation
+
+GitHub Actions uses temporary execution environments for automated verification.
+
+The JavaScript and Laravel jobs operate independently from:
+
+- Local development containers.
+- Persistent development databases.
+- Production databases.
+- Local application environment files.
+- Production credentials.
+
+Laravel automated tests use the dedicated `equipment_rental_test` database.
+
+Existing Express tests use a separate MySQL service created within the JavaScript CI job.
+
+### 15.6 Required Status Checks
+
+The following GitHub Actions status checks are intended to protect the `develop` and `main` branches.
+
+| Status Check   | Verification                                                               |
+| -------------- | -------------------------------------------------------------------------- |
+| `test`         | Express, React, JavaScript regression tests, linting, and production build |
+| `laravel_test` | Laravel Docker environment, isolated database, and PHPUnit tests           |
+
+Required checks must complete successfully before protected changes are merged, subject to the configured repository rulesets and any authorized bypass permissions.
+
+### 15.7 CI Failure Management
+
+When a continuous integration check fails, the associated workflow logs should be reviewed before modifying application code or infrastructure.
+
+Common failure categories include:
+
+- Dependency installation errors.
+- Database startup failures.
+- Database connectivity errors.
+- SQL migration failures.
+- Automated test failures.
+- JavaScript linting errors.
+- React production build failures.
+- PHP extension compatibility issues.
+- Docker configuration errors.
+- Incorrect testing environment configuration.
+
+Corrections should be committed to the associated development branch and verified through the existing pull request.
+
+Automated tests should not be disabled solely to obtain a successful CI result.
+
+### 15.8 Continuous Delivery and Deployment
+
+The current GitHub Actions workflow provides continuous integration.
+
+Automated production deployment has not been implemented.
+
+Continuous delivery and deployment capabilities will be evaluated during Sprint 4 after production hosting requirements have been verified.
+
+Future deployment automation may include:
+
+- Production frontend build artifacts.
+- PHP production dependency installation.
+- Deployment package preparation.
+- Production environment verification.
+- Controlled database migrations.
+- Automated post-deployment health checks.
+- Deployment rollback and recovery procedures.
+
+Production deployment automation must preserve application data and protect production credentials.
 
 ## 16. Version Control and Development Workflow
 
-The project uses Git and GitHub for collaborative development.
+Equipment Rental uses Git and GitHub to manage source code, development activities, documentation, automated verification, and release preparation.
 
-### Branch Structure
+The project follows an Agile development methodology organized around incremental development, defined acceptance criteria, dedicated development branches, and automated testing.
 
-| Branch        | Purpose                                      |
-| ------------- | -------------------------------------------- |
-| main          | Production and release branch                |
-| develop       | Shared development and integration branch    |
-| Task branches | Individual stories, fixes, and documentation |
+### 16.1 Repository Information
 
-### Development Process
+| Property                | Configuration      |
+| ----------------------- | ------------------ |
+| Repository              | Equipment-Rental   |
+| Repository Owner        | James Theodorson   |
+| Version Control         | Git                |
+| Repository Hosting      | GitHub             |
+| Default Branch          | `develop`          |
+| Release Branch          | `main`             |
+| Development Environment | Visual Studio Code |
+| Terminal                | Git Bash           |
+| Continuous Integration  | GitHub Actions     |
+| Project Management      | GitHub Projects    |
 
-1. Update the local development branch.
-2. Create a branch for the assigned issue.
-3. Implement and test the assigned work.
-4. Create meaningful Git commits.
-5. Push the branch to GitHub.
-6. Open a pull request targeting develop.
-7. Complete peer review and CI verification.
-8. Merge approved changes into develop.
-9. Complete integration and release verification.
-10. Merge release-ready changes into main.
+Repository:
 
-GitHub Issues, pull requests, sprint planning, and retrospectives support the team's Agile development process.
+https://github.com/jetheodorson/Equipment-Rental
+
+### 16.2 Branching Strategy
+
+The repository maintains separate branches for active development, application integration, and stable releases.
+
+| Branch       | Responsibility                                          |
+| ------------ | ------------------------------------------------------- |
+| `main`       | Stable application release baseline                     |
+| `develop`    | Development and integration                             |
+| `feature/*`  | New application functionality                           |
+| `fix/*`      | Defect corrections                                      |
+| `refactor/*` | Application restructuring and code quality improvements |
+| `chore/*`    | Maintenance, dependencies, and configuration            |
+| `ci/*`       | Continuous integration and automation                   |
+| `docs/*`     | Documentation development and maintenance               |
+
+Development branches are created from the latest verified version of `develop`.
+
+Completed development work is submitted through pull requests targeting `develop`.
+
+Verified release candidates are subsequently promoted from `develop` to `main`.
+
+```mermaid
+flowchart TD
+    A[GitHub Issue]
+    B[Update develop]
+    C[Create Dedicated Branch]
+    D[Implement Changes]
+    E[Local Testing]
+    F[Meaningful Git Commits]
+    G[Push Development Branch]
+    H[Pull Request into develop]
+    I[GitHub Actions Verification]
+    J{Required Checks Pass?}
+    K[Merge into develop]
+    L[Integration and Release Verification]
+    M[Pull Request into main]
+    N[Stable Release Baseline]
+
+    A --> B
+    B --> C
+    C --> D
+    D --> E
+    E --> F
+    F --> G
+    G --> H
+    H --> I
+    I --> J
+    J -->|No| D
+    J -->|Yes| K
+    K --> L
+    L --> M
+    M --> N
+```
+
+### 16.3 Branch Naming Conventions
+
+Branch names should clearly identify their development purpose.
+
+Examples include:
+
+```text
+feature/laravel-foundation
+feature/laravel-database-connectivity
+feature/react-laravel-integration
+chore/php-development-environment
+chore/laravel-docker
+ci/laravel-testing
+docs/laravel-architecture
+```
+
+Branch names should use lowercase characters and hyphens to maintain consistent naming conventions.
+
+### 16.4 Development Branch Initialization
+
+Before beginning an assigned development story, verify that the current working tree is clean.
+
+```bash
+git status
+```
+
+Update the local development branch:
+
+```bash
+git checkout develop
+git pull --ff-only origin develop
+```
+
+Create a dedicated development branch:
+
+```bash
+git checkout -b feature/example-feature
+```
+
+Verify the active branch:
+
+```bash
+git branch --show-current
+git status
+```
+
+Development work should remain isolated within the associated branch until verification is complete.
+
+### 16.5 Commit Management
+
+Development changes should be organized into meaningful, incremental commits.
+
+Each commit should represent an identifiable unit of completed work.
+
+Examples include:
+
+```text
+Initialize Laravel 13 backend foundation
+Configure Laravel environment for Equipment Rental
+Add isolated MySQL 8 testing container
+Implement automated Laravel health checks
+Configure Laravel testing through GitHub Actions
+Document application architecture and development workflow
+```
+
+Commit guidelines include:
+
+- Use clear and descriptive commit messages.
+- Group logically related changes.
+- Separate unrelated maintenance changes.
+- Avoid committing generated dependencies.
+- Avoid committing temporary testing files.
+- Exclude sensitive environment configuration.
+- Review changes before committing.
+- Preserve useful development history.
+
+Review pending modifications using:
+
+```bash
+git status
+git --no-pager diff --stat
+git --no-pager diff --check
+```
+
+Review staged modifications using:
+
+```bash
+git --no-pager diff --cached
+```
+
+Review development branch commits using:
+
+```bash
+git --no-pager log --oneline develop..HEAD
+```
+
+### 16.6 GitHub Issues
+
+GitHub Issues provide the primary mechanism for managing development requirements.
+
+Each development issue should include:
+
+- Descriptive issue title.
+- User story or technical objective.
+- Acceptance criteria.
+- Definition of Done.
+- Dependencies.
+- Applicable labels.
+- Sprint milestone.
+- Project assignment.
+- Priority and estimated effort where applicable.
+
+Issues may represent:
+
+- Application features.
+- Infrastructure configuration.
+- Database development.
+- Defect corrections.
+- Security improvements.
+- Automated testing.
+- Documentation.
+- Technical debt.
+- Deployment preparation.
+
+Development work should remain traceable to its associated GitHub Issue.
+
+### 16.7 Sprint Management
+
+GitHub Milestones organize development work into defined sprints.
+
+Each sprint establishes:
+
+- A primary development objective.
+- A collection of related GitHub Issues.
+- Defined acceptance criteria.
+- Estimated development effort.
+- Completion objectives.
+- Verification requirements.
+
+The initial Laravel migration roadmap consists of four development sprints.
+
+| Sprint   | Primary Objective                          |
+| -------- | ------------------------------------------ |
+| Sprint 1 | Environment Setup and Laravel Foundation   |
+| Sprint 2 | Database, Authentication and Authorization |
+| Sprint 3 | Core Application Migration                 |
+| Sprint 4 | Hardening, Verification and Deployment     |
+
+Additional development sprints may be established following completion of the migration.
+
+### 16.8 GitHub Project Management
+
+GitHub Projects provides centralized development progress tracking.
+
+Project views organize development issues and sprint activities.
+
+The project uses the following development statuses:
+
+| Status      | Definition                                  |
+| ----------- | ------------------------------------------- |
+| Backlog     | Identified work awaiting implementation     |
+| In Progress | Work currently being developed or verified  |
+| Merged      | Changes integrated into `develop`           |
+| Deployed    | Changes released and verified in production |
+
+```mermaid
+flowchart LR
+    A[Backlog] --> B[In Progress]
+    B --> C[Merged]
+    C --> D[Deployed]
+```
+
+The distinction between merged and deployed work allows development progress to be tracked independently from production releases.
+
+### 16.9 Pull Request Workflow
+
+Completed development work is submitted through GitHub pull requests.
+
+A pull request should include:
+
+- A descriptive title.
+- An explanation of the changes.
+- The related GitHub Issue.
+- Applicable change categories.
+- Instructions for testing.
+- Testing and verification results.
+- Known limitations or outstanding concerns.
+- Screenshots when applicable.
+
+Pull requests should identify related issues using supported GitHub issue references.
+
+Example:
+
+```text
+Closes #13
+```
+
+Before merging, verify:
+
+- The correct base branch is selected.
+- Changes remain within the intended development scope.
+- Required automated checks have passed.
+- Merge conflicts have been resolved.
+- Sensitive configuration is excluded.
+- Applicable acceptance criteria are satisfied.
+- Documentation reflects relevant changes.
+
+### 16.10 Branch Protection
+
+The repository uses GitHub rulesets to protect development and production branches.
+
+| Ruleset                       | Target Branch |
+| ----------------------------- | ------------- |
+| Development Branch Protection | `develop`     |
+| Production Branch Protection  | `main`        |
+
+The intended protection configuration requires pull request-based development and successful automated verification.
+
+Required status checks include:
+
+| Status Check   | Responsibility                                                |
+| -------------- | ------------------------------------------------------------- |
+| `test`         | Existing Express, React, and JavaScript verification          |
+| `laravel_test` | Laravel automated testing and database isolation verification |
+
+Development branches should remain up to date with their target branches before merging where required by repository rules.
+
+Repository protection settings should be reviewed whenever automated workflows or required status checks are modified.
+
+### 16.11 Release Management
+
+The `main` branch serves as the stable release baseline.
+
+During the Laravel migration, completed development work is integrated into `develop` while the existing release baseline is preserved.
+
+Release preparation includes:
+
+1. Completing applicable sprint requirements.
+2. Verifying automated testing results.
+3. Performing application integration testing.
+4. Reviewing database migration requirements.
+5. Reviewing security and production configuration.
+6. Updating application documentation.
+7. Preparing release notes.
+8. Creating a pull request from `develop` into `main`.
+9. Verifying required status checks.
+10. Merging the approved release.
+11. Deploying the application.
+12. Completing production verification.
+
+A successful merge into `main` does not independently confirm successful production deployment.
+
+Deployment status must be verified separately.
+
+### 16.12 Dependency Management
+
+JavaScript dependencies are managed through npm.
+
+PHP dependencies are managed through Composer.
+
+Dependency manifests and lock files are maintained in version control.
+
+| File                    | Responsibility                                  |
+| ----------------------- | ----------------------------------------------- |
+| `package.json`          | JavaScript dependency definitions               |
+| `package-lock.json`     | Reproducible JavaScript dependency installation |
+| `backend/composer.json` | PHP dependency definitions                      |
+| `backend/composer.lock` | Reproducible PHP dependency installation        |
+
+Dependency updates are reviewed and performed manually through dedicated development branches.
+
+Dependency changes should include:
+
+- Compatibility verification.
+- Security advisory review.
+- Dependency lock file updates.
+- Automated regression testing.
+- Production build verification.
+- Review of applicable breaking changes.
+
+Automated dependency update pull requests are not currently enabled.
 
 ## 17. Architectural Decision Records
 
-Major architectural decisions are documented through ADRs.
+Architectural Decision Records (ADRs) document significant technical decisions, their supporting context, alternatives, and long-term consequences.
 
-- [ADR 0001 – Web Framework](adr/0001-web-framework.md)
-- [ADR 0002 – Database](adr/0002-database.md)
-- [ADR 0003 – Testing Framework](adr/0003-testing-framework.md)
-- [ADR 0004 – Deployment Platform](adr/0004-deployment-platform.md)
+ADRs provide a historical record of application architecture and help explain why specific technologies and implementation strategies were selected.
 
-These records preserve the reasoning behind major technology and infrastructure decisions.
+### 17.1 Decision Record Location
+
+Architectural Decision Records are maintained in:
+
+```text
+docs/adr/
+```
+
+Each decision is stored in a separate Markdown document using a sequential identifier and descriptive filename.
+
+### 17.2 Existing Architectural Decisions
+
+The following decisions originated during the original CIS-272 Equipment Checkout project.
+
+| ADR                                     | Decision            | Current Relevance                              |
+| --------------------------------------- | ------------------- | ---------------------------------------------- |
+| [0001](adr/0001-web-framework.md)       | Web Framework       | Original Express and React architecture        |
+| [0002](adr/0002-database.md)            | Database            | MySQL remains the selected relational database |
+| [0003](adr/0003-testing-framework.md)   | Testing Framework   | Jest remains operational for Express testing   |
+| [0004](adr/0004-deployment-platform.md) | Deployment Platform | Historical OVHcloud deployment architecture    |
+
+These records are preserved to maintain the original architectural reasoning and development history.
+
+Subsequent architectural decisions should document changes to the application's technical direction without removing the original decision history.
+
+### 17.3 Independent Application Decisions
+
+The independent Equipment Rental application introduces additional architectural decisions that require documentation.
+
+Planned decision records include:
+
+| Proposed ADR | Architectural Decision                             |
+| ------------ | -------------------------------------------------- |
+| 0005         | Transition from Express to PHP and Laravel         |
+| 0006         | Transitional dual-backend application architecture |
+| 0007         | Docker-based Laravel development environment       |
+| 0008         | Isolated MySQL automated testing architecture      |
+| 0009         | PHPUnit and GitHub Actions integration             |
+| 0010         | DreamHost production hosting strategy              |
+
+Additional ADRs may be introduced during future sprints for authentication, authorization, database migration management, deployment automation, and other significant architectural decisions.
+
+### 17.4 Decision Record Structure
+
+New architectural decisions should include the following sections:
+
+- Title.
+- Status.
+- Date.
+- Context.
+- Decision.
+- Alternatives Considered.
+- Consequences.
+- Implementation Considerations.
+- Related Decisions.
+
+### 17.5 Decision Statuses
+
+| Status     | Meaning                                        |
+| ---------- | ---------------------------------------------- |
+| Proposed   | Decision remains under consideration           |
+| Accepted   | Decision has been approved for implementation  |
+| Deprecated | Decision is no longer recommended              |
+| Superseded | Decision has been replaced by a subsequent ADR |
+| Rejected   | Decision was considered but not adopted        |
+
+Accepted decisions should remain available for historical reference.
+
+When a decision is superseded, the replacement decision should reference the original record.
+
+### 17.6 Architectural Review Criteria
+
+Significant architectural decisions should consider:
+
+- Application maintainability.
+- Development complexity.
+- Existing application compatibility.
+- Database integrity.
+- Security implications.
+- Testing requirements.
+- Deployment compatibility.
+- Infrastructure costs.
+- Long-term support requirements.
+- Future application scalability.
+
+Architectural decisions should be based on documented application requirements and verified technical constraints.
 
 ## 18. Maintainability and Future Development
 
-The application architecture supports continued development through:
+Equipment Rental is designed to support continued development through incremental improvements, modular application architecture, automated testing, and documented technical decisions.
 
-- Separated resource routes and controllers.
-- Centralized authentication middleware.
-- Versioned database migrations.
-- Separate development seed data.
+### 18.1 Maintainability Principles
+
+The following principles guide application development:
+
+- Separation of application responsibilities.
+- Consistent directory organization.
 - Reusable frontend components.
-- Shared formatting utilities.
-- Automated regression tests.
-- Continuous integration.
-- Consistent code formatting.
-- Project documentation.
+- Centralized API communication.
+- Reusable backend services.
+- Consistent naming conventions.
+- Clear authentication and authorization boundaries.
+- Controlled database schema changes.
+- Automated regression testing.
+- Meaningful source-code documentation.
+- Incremental version control history.
 
-Future improvements can build upon these existing architectural foundations without requiring a complete application redesign.
+Application complexity should be introduced only when supported by functional or technical requirements.
+
+### 18.2 Source-Code Documentation
+
+Source-code comments should explain significant implementation decisions and behavior that may require additional context.
+
+Comments are particularly valuable when documenting:
+
+- Business rules.
+- Authentication requirements.
+- Authorization restrictions.
+- Database relationships.
+- Database transactions.
+- Date and timestamp handling.
+- Environment-specific configuration.
+- External service integrations.
+- Migration compatibility requirements.
+- Error handling and recovery behavior.
+
+Comments should remain consistent with the implementation and be updated when related functionality changes.
+
+### 18.3 Technical Debt Management
+
+Technical debt is tracked through GitHub Issues and prioritized according to application risk, development impact, and maintenance requirements.
+
+Identified technical debt includes:
+
+- Temporary coexistence of Express and Laravel.
+- Existing Express SQLite session dependencies.
+- Duplicate backend functionality during migration.
+- Legacy application configuration files.
+- Local Express testing database isolation.
+- Existing frontend references to Equipment Checkout.
+- Default Laravel scaffolding that may become unnecessary.
+- Development container dependency synchronization.
+- Production deployment configuration.
+
+Technical debt should be addressed through dedicated development work when practical.
+
+Unrelated application restructuring should be avoided during isolated feature development unless required for correctness or security.
+
+### 18.4 Security Considerations
+
+Application development must account for security throughout the software development lifecycle.
+
+Security objectives include:
+
+- Secure password hashing.
+- Authentication and session protection.
+- Server-side authorization.
+- Request validation.
+- Appropriate database access restrictions.
+- Protection against unauthorized data access.
+- Protection of application credentials.
+- Controlled production error reporting.
+- Secure production communication through HTTPS.
+- Dependency vulnerability assessment.
+- Database backup and recovery procedures.
+- Separation of development, testing, and production data.
+
+Sensitive configuration must remain outside version control.
+
+Development and testing credentials must remain separate from production credentials.
+
+Application security reviews should be performed before production releases and whenever significant authentication, authorization, database, or infrastructure changes are introduced.
+
+### 18.5 Database Maintainability
+
+Database development should preserve consistency between application models, database relationships, constraints, and migration history.
+
+Future database changes should include:
+
+- Documented schema changes.
+- Versioned migrations.
+- Database relationship verification.
+- Appropriate indexing.
+- Data integrity checks.
+- Automated regression testing.
+- Compatibility verification.
+- Recovery planning.
+
+Existing application records must be protected throughout the backend migration.
+
+### 18.6 Frontend Maintainability
+
+React development should continue to prioritize:
+
+- Reusable components.
+- Centralized API communication.
+- Shared application state where appropriate.
+- Consistent application feedback.
+- Responsive layouts.
+- Accessibility.
+- Consistent date and value presentation.
+- Separation of presentation and business logic.
+- Predictable error handling.
+
+Existing shared components and application utilities should be evaluated before introducing duplicate functionality.
+
+Frontend layout improvements and production asset delivery verification are planned for Sprint 4.
+
+### 18.7 Backend Maintainability
+
+Laravel backend development should prioritize clearly defined responsibilities across application layers.
+
+| Application Layer | Responsibility                                  |
+| ----------------- | ----------------------------------------------- |
+| Routes            | Endpoint registration                           |
+| Middleware        | Request filtering and authentication            |
+| Policies          | Resource authorization                          |
+| Form Requests     | Request validation and applicable authorization |
+| Controllers       | HTTP request coordination                       |
+| Services          | Reusable business operations                    |
+| Models            | Database relationships and persistence          |
+| API Resources     | Consistent response transformation              |
+| Tests             | Automated behavioral verification               |
+
+These responsibilities represent the intended Laravel architecture.
+
+Specific classes and application layers should be introduced according to implementation requirements.
+
+### 18.8 Performance Considerations
+
+Future performance evaluations should consider:
+
+- Database query efficiency.
+- Appropriate database indexes.
+- Unnecessary database queries.
+- Eloquent relationship loading.
+- API response size.
+- Pagination for large datasets.
+- Frontend asset optimization.
+- Component rendering behavior.
+- Application caching.
+- Production hosting resource limitations.
+
+Performance improvements should be supported by measurable application behavior and appropriate testing.
+
+### 18.9 Future Application Development
+
+Following completion of the Laravel migration, additional application enhancements may be evaluated through future product backlog planning.
+
+Potential improvements include:
+
+- Equipment reservation management.
+- Automated overdue notifications.
+- Barcode and QR code integration.
+- Equipment maintenance scheduling.
+- Expanded administrative reporting.
+- Equipment utilization analytics.
+- Application audit logging.
+- Additional authorization capabilities.
+- Enhanced search and filtering.
+- Improved mobile accessibility.
+- Automated production deployment.
+- Automated backup verification.
+
+These features represent potential future development opportunities and are outside the current four-sprint migration scope.
+
+### 18.10 Migration Completion Criteria
+
+The initial Laravel migration will be considered complete when the following objectives have been satisfied:
+
+- Laravel manages all required backend application functionality.
+- Authentication and authorization requirements are implemented.
+- Existing application records and relationships are preserved.
+- Database schema management is established through Laravel.
+- React communicates with the replacement Laravel endpoints.
+- Required automated tests pass.
+- Integration and regression testing are complete.
+- Application security requirements have been reviewed.
+- Obsolete Express dependencies have been removed where appropriate.
+- Production hosting compatibility has been verified.
+- Production deployment procedures have been documented.
+- The application has been successfully deployed and verified.
+- Application documentation reflects the released architecture.
 
 ## 19. Additional Documentation
 
-- [Project README](../README.md)
-- [User Guide](user-guide.md)
-- [Release Notes](archive/cis-272/release-notes.md)
-- [AI Usage Documentation](archive/cis-272/ai-usage.md)
-- [UI Design System](ui-design-system.md)
+Application documentation is maintained within the repository to support development, testing, maintenance, deployment, and future architectural decisions.
+
+### 19.1 Current Application Documentation
+
+| Document                                             | Responsibility                                               |
+| ---------------------------------------------------- | ------------------------------------------------------------ |
+| [Project README](../README.md)                       | Project overview, installation, and development instructions |
+| [Database Migration Strategy](database-migration.md) | Database transition and data preservation strategy           |
+| [User Guide](user-guide.md)                          | Application functionality and role-specific workflows        |
+| [UI Design System](ui-design-system.md)              | Shared frontend components and styling conventions           |
+| [Architectural Decision Records](adr/)               | Technical decisions and architectural history                |
+| [Application Screenshots](screenshots/)              | Application interface examples                               |
+
+### 19.2 Development Configuration References
+
+| File                                               | Responsibility                                   |
+| -------------------------------------------------- | ------------------------------------------------ |
+| [Docker Compose](../compose.yaml)                  | Application services and container orchestration |
+| [Express Dockerfile](../Dockerfile)                | Existing Express container configuration         |
+| [Laravel Dockerfile](../backend/Dockerfile)        | Laravel container configuration                  |
+| [GitHub Actions](../.github/workflows/ci.yml)      | Continuous integration workflow                  |
+| [PHPUnit Configuration](../backend/phpunit.xml)    | Laravel automated testing                        |
+| [Composer Configuration](../backend/composer.json) | Laravel PHP dependencies                         |
+| [JavaScript Dependencies](../package.json)         | JavaScript dependencies and development scripts  |
+| [Vite Configuration](../vite.config.mjs)           | Frontend development and API proxy configuration |
+| [ESLint Configuration](../eslint.config.mjs)       | JavaScript code analysis                         |
+| [VS Code Settings](../.vscode/settings.json)       | Development workspace configuration              |
+| [VS Code Extensions](../.vscode/extensions.json)   | Recommended development extensions               |
+
+### 19.3 Historical Project Documentation
+
+Equipment Rental originated from the Equipment Checkout application developed during CIS 272 – Agile Software Development at Spokane Community College in Fall 2026.
+
+Original academic project documentation is preserved separately from current application documentation.
+
+| Historical Document                                            | Description                                        |
+| -------------------------------------------------------------- | -------------------------------------------------- |
+| [CIS-272 Archive](archive/cis-272/)                            | Original academic project documentation            |
+| [Project Planning](archive/cis-272/planning/)                  | Product selection and statement of work            |
+| [Sprint Retrospectives](archive/cis-272/retro/)                | Original development sprint retrospectives         |
+| [Original Deployment Guide](archive/cis-272/deployment.md)     | Historical OVHcloud deployment procedures          |
+| [Original Release Notes](archive/cis-272/release-notes.md)     | Equipment Checkout version 1.0.0                   |
+| [Original AI Usage Documentation](archive/cis-272/ai-usage.md) | Original team's AI-assisted development disclosure |
+
+Historical deployment instructions and application configurations are retained for reference and may differ from current Equipment Rental development requirements.
+
+### 19.4 Documentation Maintenance
+
+Application documentation should be reviewed whenever significant changes are introduced to:
+
+- Application architecture.
+- Development environment requirements.
+- Database schema and relationships.
+- Authentication and authorization.
+- API endpoints.
+- Docker services.
+- Automated testing.
+- Continuous integration.
+- Production hosting.
+- Deployment procedures.
+- Application functionality.
+
+Documentation updates should accompany the associated development changes whenever practical.
+
+Architecture documentation must distinguish implemented functionality from proposed or planned functionality.
 
 ---
 
-Equipment Checkout Application
+## Project Information
 
-CIS 272 – Agile Software Development
+| Property                 | Information                              |
+| ------------------------ | ---------------------------------------- |
+| Application              | Equipment Rental                         |
+| Developer and Maintainer | James Theodorson                         |
+| Development Status       | Active Development                       |
+| Current Architecture     | Transitional Express and Laravel Backend |
+| Target Architecture      | React, Laravel, and MySQL                |
+| Planned Hosting          | DreamHost                                |
+| Original Project         | Equipment Checkout                       |
+| Original Institution     | Spokane Community College                |
+| Original Course          | CIS 272 – Agile Software Development     |
+| Original Academic Term   | Fall 2026                                |
 
-Spokane Community College – Fall 2026
+**Repository:** [Equipment-Rental](https://github.com/jetheodorson/Equipment-Rental)
+
+**Maintainer:** [James Theodorson](https://github.com/jetheodorson)
