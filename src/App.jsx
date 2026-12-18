@@ -30,6 +30,7 @@ import Checkout from "./Checkout";
 import Loans from "./Loans";
 import Footer from "./Footer";
 import Header from "./Header";
+import LaravelHealthCheck from "./components/LaravelHealthCheck";
 
 import "./App.css";
 
@@ -119,6 +120,9 @@ function BorrowerRoute({ children }) {
 export default function App() {
   return (
     <BrowserRouter>
+      {/* Verify Laravel connectivity only during local development. */}
+      {import.meta.env.DEV && <LaravelHealthCheck />}
+
       <PageTitle />
       <Header />
 
