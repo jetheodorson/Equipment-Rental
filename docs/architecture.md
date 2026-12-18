@@ -3374,20 +3374,44 @@ Subsequent architectural decisions should document changes to the application's 
 
 ### 17.3 Independent Application Decisions
 
-The independent Equipment Rental application introduces additional architectural decisions that require documentation.
+The following architectural decisions were established during independent development of Equipment Rental.
 
-Planned decision records include:
+These decisions document the transition toward Laravel, the development infrastructure, automated testing strategy, and intended production environment.
 
-| Proposed ADR | Architectural Decision                             |
-| ------------ | -------------------------------------------------- |
-| 0005         | Transition from Express to PHP and Laravel         |
-| 0006         | Transitional dual-backend application architecture |
-| 0007         | Docker-based Laravel development environment       |
-| 0008         | Isolated MySQL automated testing architecture      |
-| 0009         | PHPUnit and GitHub Actions integration             |
-| 0010         | DreamHost production hosting strategy              |
+| ADR                                                   | Architectural Decision                     | Status   |
+| ----------------------------------------------------- | ------------------------------------------ | -------- |
+| [0005](adr/0005-laravel-backend-migration.md)         | PHP and Laravel Backend Migration          | Accepted |
+| [0006](adr/0006-transitional-backend-architecture.md) | Transitional Dual-Backend Architecture     | Accepted |
+| [0007](adr/0007-docker-development-environment.md)    | Docker Development Environment             | Accepted |
+| [0008](adr/0008-isolated-mysql-testing.md)            | Isolated MySQL Testing Environment         | Accepted |
+| [0009](adr/0009-laravel-continuous-integration.md)    | PHPUnit and Laravel Continuous Integration | Accepted |
+| [0010](adr/0010-dreamhost-production-hosting.md)      | DreamHost Production Hosting Strategy      | Proposed |
 
-Additional ADRs may be introduced during future sprints for authentication, authorization, database migration management, deployment automation, and other significant architectural decisions.
+#### Decision Relationships
+
+The independent application architecture builds upon several original technical decisions.
+
+- ADR 0005 revises the backend technology direction established in ADR 0001.
+- ADR 0006 establishes the incremental migration strategy.
+- ADR 0007 expands the existing Docker development infrastructure.
+- ADR 0008 establishes isolated Laravel database testing.
+- ADR 0009 supplements the original Jest testing strategy established in ADR 0003.
+- ADR 0010 proposes replacing the historical deployment strategy established in ADR 0004.
+
+The original MySQL database decision established in ADR 0002 remains applicable.
+
+Additional architectural decisions will be documented during future development sprints.
+
+Anticipated decision areas include:
+
+- Database migration management.
+- Eloquent model architecture.
+- Authentication and session management.
+- Role-based authorization.
+- API response conventions.
+- Database transaction management.
+- Production deployment automation.
+- Backup and recovery procedures.
 
 ### 17.4 Decision Record Structure
 
