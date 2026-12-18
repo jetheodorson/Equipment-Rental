@@ -48,7 +48,7 @@ services:
         ]
       interval: 5s
       timeout: 5s
-      retries: 15    
+      retries: 15
 
   app:
     build: .
@@ -149,7 +149,7 @@ services:
       - --
 
     # Execute the complete Laravel test suite by default.
-    command: ["php", "artisan", "test"]  
+    command: ["php", "artisan", "test"]
 
   test:
     profiles: ["test"]
