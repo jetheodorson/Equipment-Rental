@@ -80,3 +80,55 @@ jobs:
 
       - name: Build React frontend
         run: npm run build
+
+  # Run Laravel tests independently from the existing Node.js CI job.
+  # Reuse the local Docker testing environment to maintain consistency
+  # between development and continuous integration.
+  laravel_test:
+    runs-on: ubuntu-latest
+
+    # Prevent a stalled Docker build or test from running indefinitely.
+    timeout-minutes: 15
+
+    # Required by Docker Compose when parsing the existing Express
+    # service configuration. Used only within this temporary CI runner.
+    env:
+      SESSION_SECRET: ci-test-session-secret
+
+    steps:
+      # Retrieve the repository using the same pinned action
+      # version as the existing Node.js workflow.
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # Docker Compose references the Laravel development environment
+      # file, which is intentionally excluded from version control.
+      # Create a temporary copy from the tracked environment template.
+      - name: Prepare Laravel environment
+        run: cp backend/.env.example backend/.env
+
+      # Verify Docker Compose configuration before building containers.
+      - name: Validate Docker Compose configuration
+        run: docker compose --profile test config --quiet
+
+      # Build the Laravel testing image using the existing Dockerfile.
+      # PHP extensions and Composer dependencies are installed during
+      # the image build using the committed Composer lock file.
+      - name: Build Laravel testing image
+        run: docker compose build laravel_test
+
+      # Start the isolated MySQL testing service.
+      # Wait until its health check confirms database availability.
+      - name: Start isolated MySQL testing database
+        run: docker compose up -d --wait db_test
+
+      # Execute all Laravel unit and feature tests.
+      # Remove the temporary testing container after execution.
+      - name: Run Laravel automated tests
+        run: docker compose run --rm -T laravel_test
+
+      # Release temporary CI containers and network resources,
+      # including when an earlier testing step fails.
+      - name: Clean up Laravel testing environment
+        if: always()
+        run: docker compose --profile test down
