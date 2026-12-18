@@ -724,8 +724,8 @@ Future improvements can build upon these existing architectural foundations with
 
 - [Project README](../README.md)
 - [User Guide](user-guide.md)
-- [Release Notes](release-notes.md)
-- [AI Usage Documentation](ai-usage.md)
+- [Release Notes](archive/cis-272/release-notes.md)
+- [AI Usage Documentation](archive/cis-272/ai-usage.md)
 - [UI Design System](ui-design-system.md)
 
 ---

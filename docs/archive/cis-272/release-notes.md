@@ -386,12 +386,12 @@ The application supports local development using Docker and production deploymen
 The documented production environment uses Node.js, Express, MySQL, React, and Forever.
 
 Local installation and testing instructions are provided in the
-[Project README](../README.md).
+[Project README](../../../README.md).
 
 Production server configuration and deployment instructions are
 provided in the [Deployment Guide](deployment.md).
 
-Additional architectural information is available in the [Application Architecture](architecture.md).
+Additional architectural information is available in the [Application Architecture](../../architecture.md).
 
 ## 12. Release Verification Checklist
 
@@ -417,14 +417,14 @@ Additional architectural information is available in the [Application Architectu
 
 ## 13. Additional Documentation
 
-- [Project README](../README.md)
-- [User Guide](user-guide.md)
-- [Application Architecture](architecture.md)
+- [Project README](../../../README.md)
+- [User Guide](../../user-guide.md)
+- [Application Architecture](../../architecture.md)
 - [AI Usage Documentation](ai-usage.md)
-- [UI Design System](ui-design-system.md)
+- [UI Design System](../../ui-design-system.md)
 - [Deployment Guide](deployment.md)
-- [Application Screenshots](screenshots/)
-- [Architectural Decision Records](adr/)
+- [Application Screenshots](../../screenshots/)
+- [Architectural Decision Records](../../adr/)
 - [Sprint Retrospectives](retro/)
 
 ---

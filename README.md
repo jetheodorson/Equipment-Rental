@@ -253,14 +253,14 @@ See the [Application Architecture](docs/architecture.md) for detailed technical 
 | -------------------------------------------- | ---------------------------------------------------- |
 | [User Guide](docs/user-guide.md)             | Application instructions and role-specific workflows |
 | [Architecture](docs/architecture.md)         | Technical design and application structure           |
-| [Release Notes](docs/release-notes.md)       | Release features, improvements, and known issues     |
-| [AI Usage](docs/ai-usage.md)                 | Team AI-assisted development disclosure              |
+| [Release Notes](docs/archive/cis-272/release-notes.md)       | Release features, improvements, and known issues     |
+| [AI Usage](docs/archive/cis-272/ai-usage.md)                 | Team AI-assisted development disclosure              |
 | [UI Design System](docs/ui-design-system.md) | Shared styling and reusable components               |
-| [Deployment Guide](docs/deployment.md)       | Production server configuration and deployment       |
+| [Deployment Guide](docs/archive/cis-272/deployment.md)       | Production server configuration and deployment       |
 | [Architectural Decision Records](docs/adr/)  | Technology and architectural decisions               |
-| [Sprint Retrospectives](docs/retro/)         | Sprint outcomes and team improvements                |
+| [Sprint Retrospectives](docs/archive/cis-272/retro/)         | Sprint outcomes and team improvements                |
 | [Application Screenshots](docs/screenshots/) | Application functionality and verification           |
-| [Sprint 0 Documents](docs/)                  | Project planning and statement of work               |
+| [Sprint 0 Documents](docs/archive/cis-272/planning/)                  | Project planning and statement of work               |
 
 ## Technology Stack
 
@@ -323,11 +323,11 @@ docker compose exec -e NODE_ENV=development app npm run seed
 
 The application is hosted on an Ubuntu VPS using Node.js, Express, MySQL, and Forever.
 
-See the [Deployment Guide](docs/deployment.md) for server setup, environment configuration, database migrations, and deployment instructions.
+See the [Deployment Guide](docs/archive/cis-272/deployment.md) for server setup, environment configuration, database migrations, and deployment instructions.
 
 ## Known Issues and Future Improvements
 
-See the [Release Notes](docs/release-notes.md) for known limitations, security issues, and potential future enhancements.
+See the [Release Notes](docs/archive/cis-272/release-notes.md) for known limitations, security issues, and potential future enhancements.
 
 ## Development Team
 

@@ -226,9 +226,9 @@ Verify the following application workflows:
 
 ## 8. Additional Documentation
 
-- [Project README](../README.md)
-- [Application Architecture](architecture.md)
-- [User Guide](user-guide.md)
+- [Project README](../../../README.md)
+- [Application Architecture](../../architecture.md)
+- [User Guide](../../user-guide.md)
 - [Release Notes](release-notes.md)
 
 ---

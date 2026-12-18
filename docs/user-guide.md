@@ -419,8 +419,8 @@ Status labels provide readable descriptions in addition to color indicators.
 
 - [Project README](../README.md)
 - [Application Architecture](architecture.md)
-- [Release Notes](release-notes.md)
-- [AI Usage Documentation](ai-usage.md)
+- [Release Notes](archive/cis-272/release-notes.md)
+- [AI Usage Documentation](archive/cis-272/ai-usage.md)
 - [UI Design System](ui-design-system.md)
 
 ---
