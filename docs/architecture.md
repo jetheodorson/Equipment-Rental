@@ -372,6 +372,7 @@ Equipment-Rental/
 │   ├── screenshots/
 │   ├── architecture.md
 │   ├── database-migration.md
+│   ├── deployment.md
 │   ├── ui-design-system.md
 │   └── user-guide.md
 ├── helpers/
@@ -2439,6 +2440,8 @@ The following hosting considerations require verification before release:
 
 Production deployment procedures must be adapted to the capabilities of the selected DreamHost hosting plan.
 
+Detailed production hosting requirements, deployment procedures, security considerations, and recovery strategies are documented in the [Production Deployment Guide](deployment.md).
+
 ### 13.9 Historical Deployment Architecture
 
 The original CIS-272 Equipment Checkout application was deployed using:
@@ -3661,14 +3664,15 @@ Application documentation is maintained within the repository to support develop
 
 ### 19.1 Current Application Documentation
 
-| Document                                             | Responsibility                                               |
-| ---------------------------------------------------- | ------------------------------------------------------------ |
-| [Project README](../README.md)                       | Project overview, installation, and development instructions |
-| [Database Migration Strategy](database-migration.md) | Database transition and data preservation strategy           |
-| [User Guide](user-guide.md)                          | Application functionality and role-specific workflows        |
-| [UI Design System](ui-design-system.md)              | Shared frontend components and styling conventions           |
-| [Architectural Decision Records](adr/)               | Technical decisions and architectural history                |
-| [Application Screenshots](screenshots/)              | Application interface examples                               |
+| Document                                             | Responsibility                                                       |
+| ---------------------------------------------------- | -------------------------------------------------------------------- |
+| [Project README](../README.md)                       | Project overview, installation, and development instructions         |
+| [Database Migration Strategy](database-migration.md) | Database transition and data preservation strategy                   |
+| [Production Deployment Guide](deployment.md)         | DreamHost hosting, production configuration, and recovery procedures |
+| [User Guide](user-guide.md)                          | Application functionality and role-specific workflows                |
+| [UI Design System](ui-design-system.md)              | Shared frontend components and styling conventions                   |
+| [Architectural Decision Records](adr/)               | Technical decisions and architectural history                        |
+| [Application Screenshots](screenshots/)              | Application interface examples                                       |
 
 ### 19.2 Development Configuration References
 

@@ -683,18 +683,30 @@ The intended production architecture consists of:
 
 Production hosting compatibility and deployment procedures will be verified before release.
 
+See the [Production Deployment Guide](docs/deployment.md) for detailed information regarding:
+
+- DreamHost hosting requirements and compatibility.
+- Production application architecture.
+- Laravel and PHP configuration.
+- React production builds.
+- Database deployment and migration procedures.
+- Security requirements.
+- Backup and recovery procedures.
+- Deployment and rollback verification.
+
 The original CIS-272 deployment environment is maintained separately from the independent Equipment Rental project.
 
 ## Documentation
 
-| Document                                                  | Description                                           |
-| --------------------------------------------------------- | ----------------------------------------------------- |
-| [Application Architecture](docs/architecture.md)          | Application architecture and technical design         |
-| [Database Migration Strategy](docs/database-migration.md) | Database transition and preservation strategy         |
-| [User Guide](docs/user-guide.md)                          | Application functionality and role-specific workflows |
-| [UI Design System](docs/ui-design-system.md)              | Shared interface components and styling               |
-| [Architectural Decision Records](docs/adr/)               | Historical and current architectural decisions        |
-| [Application Screenshots](docs/screenshots/)              | Application interface examples                        |
+| Document                                                  | Description                                            |
+| --------------------------------------------------------- | ------------------------------------------------------ |
+| [Application Architecture](docs/architecture.md)          | Application architecture and technical design          |
+| [Database Migration Strategy](docs/database-migration.md) | Database transition and preservation strategy          |
+| [Production Deployment Guide](docs/deployment.md)         | DreamHost hosting, deployment, and recovery procedures |
+| [User Guide](docs/user-guide.md)                          | Application functionality and role-specific workflows  |
+| [UI Design System](docs/ui-design-system.md)              | Shared interface components and styling                |
+| [Architectural Decision Records](docs/adr/)               | Historical and current architectural decisions         |
+| [Application Screenshots](docs/screenshots/)              | Application interface examples                         |
 
 ## Project History
 
