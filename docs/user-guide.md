@@ -1,12 +1,40 @@
-# Equipment Checkout – User Guide
+# Equipment Rental — User Guide
 
 ## 1. Introduction
 
-The Equipment Checkout application provides a centralized system for managing equipment inventory, tracking equipment loans, monitoring overdue equipment, and maintaining borrower records.
+Equipment Rental is a web-based application designed to simplify equipment inventory management, borrowing, returns, and equipment accountability.
 
-The application is designed for three user roles: Borrower, Lab Staff, and Department Lead.
+The application provides a centralized interface for managing equipment availability, tracking outstanding loans, monitoring overdue equipment, and maintaining historical records.
 
-**Live Application:** https://www.equipmentcheckout.online
+### 1.1 Purpose
+
+This guide provides instructions for completing common application tasks, understanding account permissions, and resolving common issues.
+
+### 1.2 Intended Audience
+
+Equipment Rental supports three user roles.
+
+| Role            | Primary Responsibilities                                      |
+| --------------- | ------------------------------------------------------------- |
+| Borrower        | View equipment availability and monitor personal loans        |
+| Lab Staff       | Manage equipment, borrower accounts, checkouts, and returns   |
+| Department Lead | Oversee equipment operations, user accounts, and staff access |
+
+### 1.3 Application Access
+
+An active user account is required to access protected application functionality.
+
+Contact an authorized staff member or application administrator if you require an account or assistance accessing the application.
+
+### 1.4 Documentation Scope
+
+This guide describes the application functionality available during the current development phase.
+
+Equipment Rental is undergoing continued development. Interface elements, navigation, and screenshots may change as improvements are introduced.
+
+Some screenshots may display the original Equipment Checkout branding.
+
+For local installation and development instructions, see the [Project README](../README.md).
 
 ## 2. User Roles and Permissions
 
@@ -26,17 +54,33 @@ The application is designed for three user roles: Borrower, Lab Staff, and Depar
 | Assign staff roles         | No       | No        | Yes             |
 | View borrower loan history | No       | Yes       | Yes             |
 
-Lab Staff can manage borrower accounts. Only Department Leads
-can create, edit, or delete staff accounts or assign staff roles.
-Users cannot delete their own accounts.
+### 2.1 Account Management Restrictions
+
+- Lab Staff can view registered users and manage borrower accounts.
+- Lab Staff cannot create, modify, or delete staff accounts.
+- Department Leads can manage borrower and staff accounts.
+- Only Department Leads can assign staff roles.
+- Users cannot delete their own accounts.
+
+### 2.2 Account Status
+
+Accounts may be activated or deactivated by authorized personnel.
+
+Deactivated accounts cannot access protected application functionality. Existing authenticated sessions are revoked when the application detects an inactive account during a protected request.
+
+### 2.3 Authorization
+
+Application permissions are determined by the authenticated user's assigned role.
+
+Access restrictions are enforced by the application server. Attempting to access restricted functionality may result in an access-denied message.
 
 ## 3. Getting Started
 
-### Logging In
+### 3.1 Logging In
 
 ![Application Login](screenshots/25-login.png)
 
-1. Open the Equipment Checkout application.
+1. Open the Equipment Rental application.
 2. Select Login.
 3. Enter your registered email address.
 4. Enter your password.
@@ -46,7 +90,7 @@ After successful authentication, the application displays navigation options app
 
 If you cannot log in, verify your credentials or contact an authorized staff member.
 
-### Logging Out
+### 3.2 Logging Out
 
 1. Open the user dropdown menu in the application header.
 2. Select Logout.
@@ -58,7 +102,7 @@ Always log out when finished, especially when using a shared computer.
 
 Borrowers can view equipment inventory and monitor their own active loans.
 
-### Viewing Equipment
+### 4.1 Viewing Equipment
 
 ![Equipment Inventory](screenshots/05-equipment-list.png)
 
@@ -73,7 +117,7 @@ Open the equipment inventory to review:
 
 Contact a staff member to borrow or return equipment.
 
-### Viewing My Loans
+### 4.2 Viewing My Loans
 
 ![Borrower My Loans](screenshots/24-my-loans.png)
 
@@ -92,7 +136,7 @@ Borrowers cannot access another borrower's loan records or perform administrativ
 
 Lab Staff and Department Lead are responsible for managing equipment, users, checkouts, returns, and loan records.
 
-### Dashboard
+### 5.1 Dashboard
 
 The administrative Dashboard provides an overview of equipment
 inventory and loan activity, including equipment availability,
@@ -101,7 +145,7 @@ outstanding loans, and overdue equipment.
 Use the application navigation to access Equipment, Loans,
 and Users according to your assigned permissions.
 
-### 5.1 Equipment Management
+### 5.2 Equipment Management
 
 #### Viewing Equipment
 
@@ -122,14 +166,14 @@ records from the consolidated Equipment interface.
 4. Submit the form.
 5. Verify that the equipment was added successfully.
 
-| Field               | Requirement                  |
-| ------------------- | ---------------------------- |
-| Equipment Name      | Required                     |
-| Asset Tag           | Required and unique          |
-| Description         | Optional                     |
-| Location            | Optional                     |
-| Status              | Select appropriate status    |
-| Equipment Condition | Select appropriate condition |
+| Field               | Requirement                              |
+| ------------------- | ---------------------------------------- |
+| Equipment Name      | Required, maximum 150 characters         |
+| Asset Tag           | Required, unique, maximum 100 characters |
+| Description         | Optional                                 |
+| Location            | Optional, maximum 150 characters         |
+| Status              | Defaults to Available                    |
+| Equipment Condition | Defaults to Good                         |
 
 New equipment defaults to Available status and Good condition.
 
@@ -150,11 +194,13 @@ Use checkout and check-in operations to manage equipment loans rather than manua
 3. Review the confirmation prompt.
 4. Confirm or cancel the deletion.
 
-Equipment referenced by existing loan records may be protected from deletion to preserve historical data.
+Equipment cannot be deleted when the database prevents removal because of related records.
 
-Consider marking equipment as Retired instead of deleting it.
+To remove equipment from active service while preserving its historical records, change its status to Retired.
 
-### 5.2 Equipment Statuses
+Always verify that an equipment item is no longer on loan before retiring it.
+
+### 5.3 Equipment Statuses
 
 | Status      | Description                                   |
 | ----------- | --------------------------------------------- |
@@ -163,7 +209,7 @@ Consider marking equipment as Retired instead of deleting it.
 | Maintenance | Equipment requires maintenance or inspection. |
 | Retired     | Equipment is no longer in active service.     |
 
-### 5.3 Equipment Conditions
+### 5.4 Equipment Conditions
 
 | Condition | Description                                        |
 | --------- | -------------------------------------------------- |
@@ -237,7 +283,7 @@ Use this information to prioritize follow-up with borrowers and recover outstand
 
 An overdue loan remains outstanding until its return is processed.
 
-### Viewing Loans
+### 6.5 Viewing Loans
 
 The Loans page provides three views:
 
@@ -311,7 +357,7 @@ Consider deactivating accounts instead of deleting them when historical records 
 
 Users cannot delete their own accounts.
 
-### Viewing Users
+### 7.5 Viewing Users
 
 1. Open Users from the navigation menu.
 2. Search or filter the registered users.
@@ -417,16 +463,32 @@ Status labels provide readable descriptions in addition to color indicators.
 
 ## 13. Additional Documentation
 
-- [Project README](../README.md)
-- [Application Architecture](architecture.md)
-- [Release Notes](release-notes.md)
-- [AI Usage Documentation](ai-usage.md)
-- [UI Design System](ui-design-system.md)
+### 13.1 Application Documentation
+
+| Document                                    | Description                                        |
+| ------------------------------------------- | -------------------------------------------------- |
+| [Project README](../README.md)              | Application overview and installation instructions |
+| [Application Architecture](architecture.md) | Technical architecture and application design      |
+| [UI Design System](ui-design-system.md)     | Interface components and visual conventions        |
+| [Application Screenshots](screenshots/)     | Application interface examples                     |
+
+### 13.2 Support
+
+For assistance with account access, equipment availability, loan discrepancies, or application errors, contact an authorized staff member or application administrator.
+
+When reporting an issue, include the following information when applicable.
+
+- A description of the problem.
+- The action being performed.
+- The affected equipment asset tag.
+- The displayed error message.
+- Steps to reproduce the issue.
+- A screenshot with sensitive information removed.
+
+Never include passwords, authentication credentials, or other confidential information in a support request.
 
 ---
 
-Equipment Checkout Application
+**Equipment Rental**
 
-CIS 272 – Agile Software Development
-
-Spokane Community College – Fall 2026
+User Guide
