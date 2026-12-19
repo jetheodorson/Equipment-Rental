@@ -153,7 +153,11 @@ The Express backend will be retired after replacement functionality has been imp
 
 The existing Express Docker image and Node.js CI workflow use Node.js 22.
 
-Local PHP and Composer installations support development outside Docker. Laravel Herd may optionally provide these tools on Windows.
+Local PHP and Composer installations are required for the installation procedure documented below.
+
+Laravel Herd may optionally provide these tools on Windows.
+
+The Laravel framework is installed through Composer using the project's existing dependency configuration. A separate global Laravel installation is not required.
 
 A separate local MySQL installation is not required.
 
@@ -253,6 +257,21 @@ The existing Express service automatically executes pending SQL migrations durin
 
 Laravel database migrations are not automatically executed.
 
+Verify that both backend services are responding before continuing.
+
+```bash
+curl -i http://127.0.0.1:3000/health
+curl -i http://127.0.0.1:8000/api/health
+```
+
+Both endpoints should return HTTP 200.
+
+The Express health endpoint also verifies development database connectivity.
+
+The Laravel API health endpoint verifies application availability and JSON response handling.
+
+If either service is unavailable, review the container logs before proceeding.
+
 ### 6. Populate Development Data
 
 For a new local development database, demonstration accounts and equipment records can be created using:
@@ -262,6 +281,12 @@ docker compose exec -e NODE_ENV=development app npm run seed
 ```
 
 The Express application container uses `NODE_ENV=production` by default. The command temporarily overrides this value for local database seeding.
+
+Database seeding is intended for initial development environment setup.
+
+Allow the Express startup migrations to complete successfully before executing the seed command.
+
+Existing development databases containing application records should be reviewed before re-running seed scripts to prevent duplicate records or unintended changes.
 
 Never execute development seed commands against a production database.
 
@@ -313,6 +338,24 @@ These accounts are exclusively intended for local development and demonstration 
 | `laravel_vendor` | Container-specific Composer dependencies |
 
 The Laravel testing database uses temporary memory-backed storage to separate test data from persistent development data.
+
+### Updating Laravel Dependencies
+
+The Laravel development container maintains Composer dependencies in the persistent `laravel_vendor` volume.
+
+When Laravel dependencies change, synchronize the installed container dependencies with the committed Composer lock file.
+
+```bash
+docker compose exec laravel composer install
+```
+
+Verify installed platform requirements.
+
+```bash
+docker compose exec laravel composer check-platform-reqs
+```
+
+The container's Composer dependencies are maintained separately from the local `backend/vendor` directory.
 
 ### Starting the Testing Database
 
