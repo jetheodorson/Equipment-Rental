@@ -1111,4 +1111,153 @@ class DatabaseBaselineTest extends TestCase
             }
         }
     }
+
+    /**
+     * Verify baseline rollback cannot remove application tables
+     * or destroy existing application records.
+     */
+    #[DataProvider('installationProvider')]
+    public function test_baseline_rollback_preserves_application_data(
+        string $installation
+    ): void {
+        $this->resetBaselineDatabase();
+
+        if ($installation === 'adopted') {
+            $this->createLegacyDatabase();
+            $this->createLegacyApplicationData();
+        }
+
+        $this->artisan('migrate')
+            ->assertExitCode(0);
+
+        if ($installation === 'fresh') {
+            $this->createLegacyApplicationData();
+        }
+
+        $migration = '2026_12_19_044708_establish_equipment_rental_baseline';
+
+        // Capture application data before attempting rollback.
+        $before = $this->captureLegacyDatabaseSnapshot();
+
+        $this->assertDatabaseHas('migrations', [
+            'migration' => $migration,
+        ]);
+
+        try {
+            $this->artisan('migrate:rollback', [
+                '--step' => 1,
+            ])->assertExitCode(0);
+
+            $this->fail(
+                'Baseline rollback unexpectedly completed.'
+            );
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString(
+                'Automatic baseline rollback is disabled to protect application data.',
+                $exception->getMessage()
+            );
+        }
+
+        // Verify Laravel retained the baseline registration.
+        $this->assertDatabaseHas('migrations', [
+            'migration' => $migration,
+        ]);
+
+        $this->assertDatabaseCount('migrations', 1);
+
+        // Verify all application tables remain intact.
+        foreach (array_keys($before) as $table) {
+            $this->assertTrue(
+                Schema::hasTable($table),
+                "Rollback removed application table: {$table}"
+            );
+        }
+
+        // Verify every application record remains unchanged.
+        $this->assertSame(
+            $before,
+            $this->captureLegacyDatabaseSnapshot(),
+            'Baseline rollback modified application data.'
+        );
+    }
+
+    /**
+     * Verify subsequent Laravel migrations can execute and
+     * roll back independently without damaging baseline data.
+     */
+    #[DataProvider('installationProvider')]
+    public function test_subsequent_migration_can_be_rolled_back(
+        string $installation
+    ): void {
+        $this->resetBaselineDatabase();
+
+        if ($installation === 'adopted') {
+            $this->createLegacyDatabase();
+            $this->createLegacyApplicationData();
+        }
+
+        $this->artisan('migrate')
+            ->assertExitCode(0);
+
+        if ($installation === 'fresh') {
+            $this->createLegacyApplicationData();
+        }
+
+        $baseline = '2026_12_19_044708_establish_equipment_rental_baseline';
+        $fixture = '2026_12_20_000001_add_rollback_test_column';
+        $path = 'tests/Fixtures/migrations';
+
+        // Capture the original application data.
+        $before = $this->captureLegacyDatabaseSnapshot();
+
+        $this->assertDatabaseCount('migrations', 1);
+
+        $this->assertFalse(
+            Schema::hasColumn('equipment', 'rollback_test_column')
+        );
+
+        // Apply the isolated reversible migration.
+        $this->artisan('migrate', [
+            '--path' => [$path],
+        ])->assertExitCode(0);
+
+        $this->assertTrue(
+            Schema::hasColumn('equipment', 'rollback_test_column')
+        );
+
+        $this->assertDatabaseHas('migrations', [
+            'migration' => $fixture,
+        ]);
+
+        $this->assertDatabaseCount('migrations', 2);
+
+        // Roll back only the test migration.
+        $this->artisan('migrate:rollback', [
+            '--path' => [$path],
+            '--step' => 1,
+        ])->assertExitCode(0);
+
+        // Verify the temporary column was removed.
+        $this->assertFalse(
+            Schema::hasColumn('equipment', 'rollback_test_column')
+        );
+
+        // Verify the original baseline remains registered.
+        $this->assertDatabaseHas('migrations', [
+            'migration' => $baseline,
+        ]);
+
+        $this->assertDatabaseMissing('migrations', [
+            'migration' => $fixture,
+        ]);
+
+        $this->assertDatabaseCount('migrations', 1);
+
+        // Verify all original application data remains unchanged.
+        $this->assertSame(
+            $before,
+            $this->captureLegacyDatabaseSnapshot(),
+            'Reversible migration modified historical application data.'
+        );
+    }
 }
