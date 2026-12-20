@@ -859,4 +859,223 @@ class EloquentModelsTest extends TestCase
             );
         }
     }
+
+    /**
+     * Verify borrowers with historical loans cannot be deleted.
+     */
+    public function test_borrower_with_loan_history_cannot_be_deleted(): void
+    {
+        $borrower = User::factory()->create();
+
+        $loan = Loan::factory()->create([
+            'borrower_id' => $borrower->id,
+            'checkout_date' => '2026-12-01 09:00:00',
+            'due_date' => '2026-12-08',
+            'return_date' => '2026-12-05 14:00:00',
+            'return_condition' => 'good',
+        ]);
+
+        try {
+            $borrower->delete();
+
+            $this->fail('Borrower with loan history was deleted.');
+        } catch (QueryException $exception) {
+            $this->assertSame('23000', $exception->errorInfo[0]);
+            $this->assertSame(1451, $exception->errorInfo[1]);
+
+            $this->assertStringContainsString(
+                'fk_loans_borrower',
+                $exception->getMessage()
+            );
+        }
+
+        $this->assertDatabaseHas('users', [
+            'id' => $borrower->id,
+        ]);
+
+        $this->assertDatabaseHas('loans', [
+            'id' => $loan->id,
+            'borrower_id' => $borrower->id,
+        ]);
+    }
+
+    /**
+     * Verify equipment with historical loans cannot be deleted.
+     */
+    public function test_equipment_with_loan_history_cannot_be_deleted(): void
+    {
+        $equipment = Equipment::factory()->create();
+
+        $loan = Loan::factory()->create([
+            'equipment_id' => $equipment->id,
+            'checkout_date' => '2026-12-01 09:00:00',
+            'due_date' => '2026-12-08',
+            'return_date' => '2026-12-05 14:00:00',
+            'return_condition' => 'good',
+        ]);
+
+        try {
+            $equipment->delete();
+
+            $this->fail('Equipment with loan history was deleted.');
+        } catch (QueryException $exception) {
+            $this->assertSame('23000', $exception->errorInfo[0]);
+            $this->assertSame(1451, $exception->errorInfo[1]);
+
+            $this->assertStringContainsString(
+                'fk_loans_equipment',
+                $exception->getMessage()
+            );
+        }
+
+        $this->assertDatabaseHas('equipment', [
+            'id' => $equipment->id,
+        ]);
+
+        $this->assertDatabaseHas('loans', [
+            'id' => $loan->id,
+            'equipment_id' => $equipment->id,
+        ]);
+    }
+
+    /**
+     * Verify loans cannot reference nonexistent borrowers.
+     */
+    public function test_loan_rejects_nonexistent_borrower(): void
+    {
+        $equipment = Equipment::factory()->create();
+
+        try {
+            Loan::factory()->create([
+                'borrower_id' => 999999,
+                'equipment_id' => $equipment->id,
+            ]);
+
+            $this->fail('Loan accepted a nonexistent borrower.');
+        } catch (QueryException $exception) {
+            $this->assertSame('23000', $exception->errorInfo[0]);
+            $this->assertSame(1452, $exception->errorInfo[1]);
+
+            $this->assertStringContainsString(
+                'fk_loans_borrower',
+                $exception->getMessage()
+            );
+        }
+
+        $this->assertDatabaseCount('loans', 0);
+
+        $this->assertDatabaseHas('equipment', [
+            'id' => $equipment->id,
+        ]);
+    }
+
+    /**
+     * Verify loans cannot reference nonexistent equipment.
+     */
+    public function test_loan_rejects_nonexistent_equipment(): void
+    {
+        $borrower = User::factory()->create();
+
+        try {
+            Loan::factory()->create([
+                'borrower_id' => $borrower->id,
+                'equipment_id' => 999999,
+            ]);
+
+            $this->fail('Loan accepted nonexistent equipment.');
+        } catch (QueryException $exception) {
+            $this->assertSame('23000', $exception->errorInfo[0]);
+            $this->assertSame(1452, $exception->errorInfo[1]);
+
+            $this->assertStringContainsString(
+                'fk_loans_equipment',
+                $exception->getMessage()
+            );
+        }
+
+        $this->assertDatabaseCount('loans', 0);
+
+        $this->assertDatabaseHas('users', [
+            'id' => $borrower->id,
+        ]);
+    }
+
+    /**
+     * Verify due dates cannot precede checkout dates.
+     */
+    public function test_loan_rejects_due_date_before_checkout(): void
+    {
+        $loan = Loan::factory()->create([
+            'checkout_date' => '2026-12-10 09:00:00',
+            'due_date' => '2026-12-17',
+        ]);
+
+        try {
+            $loan->update([
+                'due_date' => '2026-12-09',
+            ]);
+
+            $this->fail('Due date before checkout was accepted.');
+        } catch (QueryException $exception) {
+            $this->assertSame(3819, $exception->errorInfo[1]);
+
+            $this->assertStringContainsString(
+                'chk_loans_due_date',
+                $exception->getMessage()
+            );
+        }
+
+        $loan->refresh();
+
+        $this->assertSame(
+            '2026-12-17',
+            $loan->due_date->toDateString()
+        );
+
+        $this->assertNull($loan->return_date);
+
+        $this->assertSame(
+            $loan->equipment_id,
+            $loan->active_equipment_id
+        );
+    }
+
+    /**
+     * Verify return timestamps cannot precede checkout timestamps.
+     */
+    public function test_loan_rejects_return_date_before_checkout(): void
+    {
+        $loan = Loan::factory()->create([
+            'checkout_date' => '2026-12-10 09:00:00',
+            'due_date' => '2026-12-17',
+        ]);
+
+        try {
+            $loan->return_date = '2026-12-10 08:59:59';
+            $loan->save();
+
+            $this->fail('Return timestamp before checkout was accepted.');
+        } catch (QueryException $exception) {
+            $this->assertSame(3819, $exception->errorInfo[1]);
+
+            $this->assertStringContainsString(
+                'chk_loans_return_date',
+                $exception->getMessage()
+            );
+        }
+
+        $loan->refresh();
+
+        $this->assertNull($loan->return_date);
+
+        $this->assertSame(
+            $loan->equipment_id,
+            $loan->active_equipment_id
+        );
+
+        $this->assertSame(
+            '2026-12-10 09:00:00',
+            $loan->checkout_date->toDateTimeString()
+        );
+    }
 }
