@@ -3,14 +3,18 @@
 namespace Tests\Feature;
 
 use App\Models\Equipment;
+use App\Models\Loan;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\EquipmentSeeder;
+use Database\Seeders\LoanSeeder;
+use Database\Seeders\UserSeeder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
+use RuntimeException;
 use Tests\TestCase;
-use App\Models\Loan;
-use Illuminate\Support\Carbon;
 
 class DatabaseSeederTest extends TestCase
 {
@@ -681,5 +685,141 @@ class DatabaseSeederTest extends TestCase
 
         $this->assertCount(2, $borrower->loans);
         $this->assertCount(2, $equipment->loans);
+    }
+
+    /**
+     * Verify every development seeder rejects production execution.
+     */
+    public function test_all_development_seeders_reject_production(): void
+    {
+        $seeders = [
+            DatabaseSeeder::class,
+            UserSeeder::class,
+            EquipmentSeeder::class,
+            LoanSeeder::class,
+        ];
+
+        $originalEnvironment = app()->environment();
+        $originalData = $this->captureApplicationData();
+
+        try {
+            $this->app['env'] = 'production';
+
+            foreach ($seeders as $seeder) {
+                try {
+                    $this->app->make($seeder)->run();
+
+                    $this->fail(
+                        "{$seeder} unexpectedly allowed production seeding."
+                    );
+                } catch (RuntimeException $exception) {
+                    $this->assertSame(
+                        'Development seeding requires a local or testing environment.',
+                        $exception->getMessage()
+                    );
+                }
+            }
+        } finally {
+            $this->app['env'] = $originalEnvironment;
+        }
+
+        $this->assertIsolatedTestDatabase();
+
+        $this->assertSame(
+            $originalData,
+            $this->captureApplicationData()
+        );
+    }
+
+    /**
+     * Verify unapproved application environments cannot execute
+     * development database seeding.
+     */
+    public function test_database_seeder_rejects_unapproved_environments(): void
+    {
+        $environments = [
+            'staging',
+            'development',
+            'demo',
+            'preview',
+            'unknown',
+            '',
+        ];
+
+        $originalEnvironment = app()->environment();
+        $originalData = $this->captureApplicationData();
+
+        try {
+            foreach ($environments as $environment) {
+                $this->app['env'] = $environment;
+
+                try {
+                    $this->app->make(DatabaseSeeder::class)->run();
+
+                    $this->fail(
+                        "Unexpected seeding permission for environment: {$environment}"
+                    );
+                } catch (RuntimeException $exception) {
+                    $this->assertSame(
+                        'Development seeding requires a local or testing environment.',
+                        $exception->getMessage()
+                    );
+                }
+            }
+        } finally {
+            $this->app['env'] = $originalEnvironment;
+        }
+
+        $this->assertIsolatedTestDatabase();
+
+        $this->assertSame(
+            $originalData,
+            $this->captureApplicationData()
+        );
+    }
+
+    /**
+     * Verify unexpected default database connections are rejected
+     * before attempting to establish a database connection.
+     */
+    public function test_database_seeder_rejects_unapproved_default_connections(): void
+    {
+        $connections = [
+            'sqlite',
+            'pgsql',
+            'sqlsrv',
+            'unknown',
+        ];
+
+        $originalConnection = config('database.default');
+        $originalData = $this->captureApplicationData();
+
+        try {
+            foreach ($connections as $connection) {
+                config(['database.default' => $connection]);
+
+                try {
+                    $this->app->make(DatabaseSeeder::class)->run();
+
+                    $this->fail(
+                        "Unexpected seeding permission for connection: {$connection}"
+                    );
+                } catch (RuntimeException $exception) {
+                    $this->assertSame(
+                        'Development seeding requires the MySQL connection.',
+                        $exception->getMessage()
+                    );
+                }
+            }
+        } finally {
+            config(['database.default' => $originalConnection]);
+        }
+
+        $this->assertIsolatedTestDatabase();
+
+        $this->assertSame(
+            $originalData,
+            $this->captureApplicationData()
+        );
     }
 }
