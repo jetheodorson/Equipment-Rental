@@ -19,55 +19,111 @@ return new class extends Migration
     ];
 
     /**
-     * Expected application columns at the Laravel migration baseline.
+     * Expected MySQL column definitions at the Laravel migration baseline.
      */
     private const EXPECTED_COLUMNS = [
         'app_setup' => [
-            'id',
-            'created_at',
+            'id' => 'int',
+            'created_at' => 'timestamp',
         ],
 
         'schema_migrations' => [
-            'id',
-            'filename',
-            'applied_at',
+            'id' => 'int',
+            'filename' => 'varchar(255)',
+            'applied_at' => 'timestamp',
         ],
 
         'users' => [
-            'id',
-            'name',
-            'email',
-            'password_hash',
-            'role',
-            'is_active',
-            'created_at',
-            'updated_at',
+            'id' => 'int',
+            'name' => 'varchar(100)',
+            'email' => 'varchar(255)',
+            'password_hash' => 'varchar(255)',
+            'role' => "enum('borrower','lab_staff','department_lead')",
+            'is_active' => 'tinyint(1)',
+            'created_at' => 'timestamp',
+            'updated_at' => 'timestamp',
         ],
 
         'equipment' => [
-            'id',
-            'name',
-            'asset_tag',
-            'description',
-            'location',
-            'status',
-            'equipment_condition',
-            'created_at',
-            'updated_at',
+            'id' => 'int',
+            'name' => 'varchar(150)',
+            'asset_tag' => 'varchar(100)',
+            'description' => 'text',
+            'location' => 'varchar(150)',
+            'status' => "enum('available','checked_out','maintenance','retired')",
+            'equipment_condition' => "enum('excellent','good','fair','poor','damaged')",
+            'created_at' => 'timestamp',
+            'updated_at' => 'timestamp',
         ],
 
         'loans' => [
-            'id',
-            'borrower_id',
-            'equipment_id',
-            'checkout_date',
-            'due_date',
+            'id' => 'int',
+            'borrower_id' => 'int',
+            'equipment_id' => 'int',
+            'checkout_date' => 'datetime',
+            'due_date' => 'date',
+            'return_date' => 'datetime',
+            'return_condition' => "enum('excellent','good','fair','poor','damaged','working','missing_parts')",
+            'active_equipment_id' => 'int',
+            'created_at' => 'timestamp',
+            'updated_at' => 'timestamp',
+            'return_condition_notes' => 'text',
+        ],
+    ];
+
+    /**
+     * Columns permitted to contain NULL values.
+     * All other application columns must be NOT NULL.
+     */
+    private const NULLABLE_COLUMNS = [
+        'app_setup' => [
+            'created_at',
+        ],
+
+        'equipment' => [
+            'description',
+            'location',
+        ],
+
+        'loans' => [
             'return_date',
             'return_condition',
             'active_equipment_id',
-            'created_at',
-            'updated_at',
             'return_condition_notes',
+        ],
+    ];
+
+    /**
+     * Expected non-NULL database default values.
+     * All other columns must report a NULL default.
+     */
+    private const COLUMN_DEFAULTS = [
+        'app_setup' => [
+            'created_at' => 'CURRENT_TIMESTAMP',
+        ],
+
+        'schema_migrations' => [
+            'applied_at' => 'CURRENT_TIMESTAMP',
+        ],
+
+        'users' => [
+            'role' => 'borrower',
+            'is_active' => '1',
+            'created_at' => 'CURRENT_TIMESTAMP',
+            'updated_at' => 'CURRENT_TIMESTAMP',
+        ],
+
+        'equipment' => [
+            'status' => 'available',
+            'equipment_condition' => 'good',
+            'created_at' => 'CURRENT_TIMESTAMP',
+            'updated_at' => 'CURRENT_TIMESTAMP',
+        ],
+
+        'loans' => [
+            'checkout_date' => 'CURRENT_TIMESTAMP',
+            'created_at' => 'CURRENT_TIMESTAMP',
+            'updated_at' => 'CURRENT_TIMESTAMP',
         ],
     ];
 
@@ -134,7 +190,7 @@ return new class extends Migration
     {
         Schema::create('schema_migrations', function (Blueprint $table) {
             $table->integer('id', true);
-            $table->string('filename', 255)->unique();
+            $table->string('filename', 255)->unique('filename');
             $table->timestamp('applied_at')->useCurrent();
         });
     }
@@ -364,15 +420,30 @@ return new class extends Migration
     }
 
     /**
-     * Verify that existing tables contain exactly the expected
-     * baseline columns without requiring a specific column order.
+     * Verify application column names, data types,
+     * nullability, and database default values.
      */
     private function validateTableColumns(): void
     {
         $errors = [];
 
-        foreach (self::EXPECTED_COLUMNS as $table => $expectedColumns) {
-            $actualColumns = Schema::getColumnListing($table);
+        foreach (self::EXPECTED_COLUMNS as $table => $definitions) {
+            $actualDefinitions = DB::table('information_schema.COLUMNS')
+                ->where('TABLE_SCHEMA', DB::connection()->getDatabaseName())
+                ->where('TABLE_NAME', $table)
+                ->get([
+                    'COLUMN_NAME',
+                    'COLUMN_TYPE',
+                    'IS_NULLABLE',
+                    'COLUMN_DEFAULT',
+                    'EXTRA',
+                    'GENERATION_EXPRESSION',
+                ])
+                ->keyBy('COLUMN_NAME')
+                ->all();
+
+            $expectedColumns = array_keys($definitions);
+            $actualColumns = array_keys($actualDefinitions);
 
             $missingColumns = array_diff(
                 $expectedColumns,
@@ -392,6 +463,116 @@ return new class extends Migration
             if (!empty($unexpectedColumns)) {
                 $errors[] = "Unexpected columns in {$table}: "
                     . implode(', ', $unexpectedColumns);
+            }
+
+            foreach ($definitions as $column => $expectedType) {
+                if (!array_key_exists($column, $actualDefinitions)) {
+                    continue;
+                }
+
+                $metadata = $actualDefinitions[$column];
+
+                // Validate MySQL column types and definitions.
+                if ($metadata->COLUMN_TYPE !== $expectedType) {
+                    $errors[] = "Column type mismatch for {$table}.{$column}: "
+                        . "expected {$expectedType}, found {$metadata->COLUMN_TYPE}";
+                }
+
+                // Validate whether the column permits NULL values.
+                $expectedNullable = in_array(
+                    $column,
+                    self::NULLABLE_COLUMNS[$table] ?? [],
+                    true
+                ) ? 'YES' : 'NO';
+
+                if ($metadata->IS_NULLABLE !== $expectedNullable) {
+                    $errors[] = "Nullability mismatch for {$table}.{$column}: "
+                        . "expected {$expectedNullable}, found {$metadata->IS_NULLABLE}";
+                }
+
+                // Validate database-managed default values.
+                $expectedDefault = self::COLUMN_DEFAULTS[$table][$column] ?? null;
+                $actualDefault = $metadata->COLUMN_DEFAULT;
+
+                // Normalize equivalent timestamp default representations.
+                if (
+                    $expectedDefault === 'CURRENT_TIMESTAMP'
+                    && is_string($actualDefault)
+                    && in_array(strtoupper($actualDefault), [
+                        'CURRENT_TIMESTAMP',
+                        'CURRENT_TIMESTAMP()',
+                    ], true)
+                ) {
+                    $actualDefault = 'CURRENT_TIMESTAMP';
+                }
+
+                if ($actualDefault !== $expectedDefault) {
+                    $errors[] = "Default value mismatch for {$table}.{$column}: "
+                        . 'expected ' . var_export($expectedDefault, true)
+                        . ', found ' . var_export($actualDefault, true);
+                }
+                // Normalize additional MySQL column attributes.
+                $extra = strtolower($metadata->EXTRA);
+
+                // Every baseline table uses an auto-incrementing id.
+                $expectedAutoIncrement = $column === 'id';
+                $actualAutoIncrement = str_contains($extra, 'auto_increment');
+
+                if ($actualAutoIncrement !== $expectedAutoIncrement) {
+                    $errors[] = "AUTO_INCREMENT mismatch for {$table}.{$column}: "
+                        . 'expected ' . var_export($expectedAutoIncrement, true)
+                        . ', found ' . var_export($actualAutoIncrement, true);
+                }
+
+                // Only application updated_at columns update automatically.
+                $expectedAutoUpdate = $column === 'updated_at';
+                $actualAutoUpdate = str_contains(
+                    $extra,
+                    'on update current_timestamp'
+                );
+
+                if ($actualAutoUpdate !== $expectedAutoUpdate) {
+                    $errors[] = "Automatic timestamp update mismatch for {$table}.{$column}: "
+                        . 'expected ' . var_export($expectedAutoUpdate, true)
+                        . ', found ' . var_export($actualAutoUpdate, true);
+                }
+                // Validate generated column properties.
+                $expectedGenerated = $table === 'loans'
+                    && $column === 'active_equipment_id';
+
+                $isStored = str_contains($extra, 'stored generated');
+                $isVirtual = str_contains($extra, 'virtual generated');
+
+                if ($expectedGenerated) {
+                    if (!$isStored || $isVirtual) {
+                        $errors[] = "Expected STORED generated column: "
+                            . "{$table}.{$column}";
+                    }
+
+                    // Normalize MySQL expression formatting.
+                    $expression = strtolower(
+                        trim($metadata->GENERATION_EXPRESSION ?? '')
+                    );
+
+                    $expression = str_replace('`', '', $expression);
+
+                    $expression = preg_replace(
+                        '/\s+/',
+                        ' ',
+                        $expression
+                    );
+
+                    // Verify the active equipment checkout expression.
+                    $pattern = '/^\(?\s*case\s+when\s+\(?\s*return_date\s+is\s+null'
+                        . '\s*\)?\s+then\s+equipment_id\s+else\s+null\s+end\s*\)?$/';
+
+                    if (preg_match($pattern, $expression) !== 1) {
+                        $errors[] = "Generated expression mismatch for {$table}.{$column}: "
+                            . "found {$expression}";
+                    }
+                } elseif ($isStored || $isVirtual) {
+                    $errors[] = "Unexpected generated column: {$table}.{$column}";
+                }
             }
         }
 
