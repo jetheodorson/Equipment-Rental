@@ -12,9 +12,9 @@ Equipment Rental is independently developed and maintained by [James Theodorson]
 
 **Active Development — Laravel Migration**
 
-The application is undergoing an incremental backend migration from Node.js and Express to PHP and Laravel while retaining the React frontend and MySQL database.
+Express serves the rental workflows while the backend moves to PHP and Laravel. React and MySQL remain in place.
 
-The existing Express backend remains operational throughout the transition to preserve application functionality.
+The [Laravel database baseline](#database-management) passed isolated tests on both a clean MySQL 8 database and a populated schema built from the original Express migrations. Adoption of the persistent development database and deployment to DreamHost are still pending.
 
 ## Features
 
@@ -113,14 +113,14 @@ flowchart TD
 - React provides the application interface.
 - Vite provides frontend development and production builds.
 - Express handles existing application business functionality.
-- Laravel provides the foundation for the replacement backend.
+- Laravel provides health endpoints and manages schema changes after baseline registration.
 - MySQL stores persistent application records.
 - Docker Compose manages local backend and database services.
 - GitHub Actions performs automated verification.
 
 ### Target Architecture
 
-Following completion of the backend migration, Laravel will assume responsibility for application business logic, authentication, authorization, database management, and API endpoints.
+Once the migration is complete, Laravel will handle business logic, authentication, authorization and all API endpoints. Express can then be retired.
 
 ```mermaid
 flowchart TD
@@ -210,52 +210,63 @@ npm ci
 
 ### 3. Configure Environment Files
 
-Create the Express and Docker Compose environment file:
+For a new checkout, create both environment files from the repository root. **Skip any file that already exists.**
 
 ```bash
-cp .env.example .env
+cp -n .env.example .env
+cp -n backend/.env.example backend/.env
 ```
 
-Create the Laravel environment file:
-
-```bash
-cp backend/.env.example backend/.env
-```
-
-These commands are intended for initial installation. Do not overwrite existing environment files.
+Set a private, nonempty `SESSION_SECRET` in the root `.env` before running Compose. Keep both environment files out of Git.
 
 ### 4. Install Laravel Dependencies
 
 ```bash
 cd backend
 composer install
-php artisan key:generate
 cd ..
 ```
 
-The generated application key must remain private.
+Only if this is a new installation with an empty `APP_KEY`, generate a private key from the repository root. Keep the existing key for an established installation.
+
+```bash
+(cd backend && php artisan key:generate)
+```
 
 ### 5. Start Docker Services
 
-Start Docker Desktop and wait for the Docker engine to become available.
+Start Docker Desktop. Run the following commands from the repository root. **Neither backend runs migrations automatically at startup.** Choose the path that matches your database.
 
-From the repository root, run:
+#### New installation with an empty database
+
+Start Laravel and its MySQL dependency first.
+
+```bash
+docker compose up -d --build laravel
+docker compose exec laravel php artisan db:show
+```
+
+Confirm that the connection points to the local `db` service, the database is `equipment_checkout` and it contains no tables. If the volume already contains tables or the target is uncertain, stop here and follow the existing installation instructions.
+
+On the confirmed empty database, create the schema and verify that the baseline is listed as applied.
+
+```bash
+docker compose exec laravel php artisan migrate
+docker compose exec laravel php artisan migrate:status
+```
+
+#### Existing installation
+
+If the application schema is already in place, skip initialization and seeding. Starting the services leaves migration ownership unchanged. To adopt an Express database, first back it up and rehearse on a restored copy using the [adoption procedure](docs/database-migration.md#5-installation-and-adoption).
+
+#### Start both backends and verify connectivity
+
+For either installation path, run the following once the schema is ready.
 
 ```bash
 docker compose up -d --build app laravel
-```
-
-Verify container status:
-
-```bash
 docker compose ps
 ```
-
-Docker Compose starts the Express backend, Laravel backend, and MySQL database.
-
-The existing Express service automatically executes pending SQL migrations during startup.
-
-Laravel database migrations are not automatically executed.
 
 Verify that both backend services are responding before continuing.
 
@@ -282,11 +293,7 @@ docker compose exec -e NODE_ENV=development app npm run seed
 
 The Express application container uses `NODE_ENV=production` by default. The command temporarily overrides this value for local database seeding.
 
-Database seeding is intended for initial development environment setup.
-
-Allow the Express startup migrations to complete successfully before executing the seed command.
-
-Existing development databases containing application records should be reviewed before re-running seed scripts to prevent duplicate records or unintended changes.
+Seed only an empty local application after the baseline succeeds. Skip this step when using existing records. The baseline itself does not create accounts.
 
 Never execute development seed commands against a production database.
 
@@ -321,14 +328,15 @@ These accounts are exclusively intended for local development and demonstration 
 
 ## Docker Services
 
-| Service        | Responsibility                     | Host Port     |
-| -------------- | ---------------------------------- | ------------- |
-| `app`          | Express application                | 3000          |
-| `laravel`      | Laravel application                | 8000          |
-| `db`           | Development MySQL database         | 3306          |
-| `db_test`      | Temporary Laravel testing database | Internal only |
-| `laravel_test` | Laravel automated testing          | Internal only |
-| `test`         | Existing Express automated testing | Internal only |
+| Service           | Responsibility                     | Host Port     |
+| ----------------- | ---------------------------------- | ------------- |
+| `app`             | Express application                | 3000          |
+| `laravel`         | Laravel application                | 8000          |
+| `db`              | Development MySQL database         | 3306          |
+| `db_test`         | Temporary Laravel testing database | Internal only |
+| `laravel_test`    | Laravel automated testing          | Internal only |
+| `db_express_test` | Temporary Express testing database | Internal only |
+| `test`            | Express automated testing          | Internal only |
 
 ### Persistent Volumes
 
@@ -337,7 +345,7 @@ These accounts are exclusively intended for local development and demonstration 
 | `mysql_data`     | Persistent development database storage  |
 | `laravel_vendor` | Container-specific Composer dependencies |
 
-The Laravel testing database uses temporary memory-backed storage to separate test data from persistent development data.
+The test services use separate MySQL containers on internal port 3306. Each stores its data in `tmpfs` and discards it when stopped. The development database retains its records in `mysql_data`.
 
 ### Updating Laravel Dependencies
 
@@ -357,10 +365,10 @@ docker compose exec laravel composer check-platform-reqs
 
 The container's Composer dependencies are maintained separately from the local `backend/vendor` directory.
 
-### Starting the Testing Database
+### Starting the Testing Databases
 
 ```bash
-docker compose up -d --wait db_test
+docker compose --profile test up -d --wait db_test db_express_test
 ```
 
 ### Viewing Container Status
@@ -446,11 +454,22 @@ Never commit private credentials, application keys, production secrets, or popul
 
 ## Automated Testing
 
+Run these commands from the repository root after configuring both environment files. Compose starts the required test database for each suite. The development services can stay stopped.
+
+### Sprint 2 local verification
+
+| Check                            | Result                                                |
+| -------------------------------- | ----------------------------------------------------- |
+| Laravel / PHPUnit                | 51 tests passed with 2,634 assertions                 |
+| Express / Jest                   | 114 tests across 10 suites passed on each schema path |
+| Node.js utilities                | 5 date, 2 loan display and 2 dashboard tests passed   |
+| ESLint and Vite production build | Both passed                                           |
+
+The Express suite ran once against the historical SQL schema and once against a Laravel-created schema. These results cover local test runs. See the [compatibility procedure](docs/database-migration.md#6-verification-and-recovery) to repeat the second run.
+
 ### Laravel Testing
 
-Laravel uses PHPUnit and a dedicated Docker testing environment.
-
-The testing service connects to an isolated MySQL database named `equipment_rental_test`.
+The `laravel_test` container connects to `db_test` and selects `equipment_rental_test`. Its baseline tests verify the testing environment and database connection before dropping and recreating known tables. Keep persistent data out of both test databases.
 
 Run the complete Laravel test suite:
 
@@ -470,24 +489,27 @@ Run application health-check tests:
 docker compose run --rm --build laravel_test php artisan test --filter=HealthCheckTest
 ```
 
-Current Laravel automated testing covers:
+Run only the [baseline tests](backend/tests/Feature/DatabaseBaselineTest.php) to check installation, adoption, rejected schemas, concurrent checkout and rollback behavior.
 
-- Application environment verification.
-- Database configuration isolation.
-- MySQL database connectivity.
-- Read-only database queries.
-- Laravel application availability.
-- Laravel health-check availability.
-- API response content type.
-- API JSON response structure.
+```bash
+docker compose run --rm --build laravel_test php artisan test --filter=DatabaseBaselineTest
+```
+
+The test container mounts the eight original SQL migrations read-only. The adoption tests compare all fixture records before and after migration. They do not use a copy of the persistent development database.
 
 ### Express Testing
 
-The existing Express application uses Jest and Supertest.
+The `test` service waits for `db_express_test` to become healthy, checks its environment, applies the historical SQL migrations to `equipment_express_test` and runs Jest sequentially.
 
-GitHub Actions executes Express tests against a temporary MySQL service using sequential test execution.
+```bash
+docker compose run --rm --build test
+```
 
-The existing local Express testing container currently shares the development database configuration. Database-modifying Express tests should be executed against an isolated database.
+GitHub Actions runs Express tests against a separate temporary MySQL service. To stop both local test databases and discard their temporary data, run the following after testing.
+
+```bash
+docker compose stop db_test db_express_test
+```
 
 ### Frontend Regression Testing
 
@@ -538,7 +560,7 @@ The CI workflow supports manual execution and maintains two independent testing 
 
 - Install Node.js dependencies.
 - Configure an independent MySQL service.
-- Execute existing SQL migrations.
+- Execute the historical SQL migrations on the temporary CI database.
 - Run Jest and Supertest tests.
 - Run frontend utility regression tests.
 - Execute ESLint.
@@ -606,25 +628,29 @@ Equipment-Rental/
 
 ## Database Management
 
-Equipment Rental uses MySQL 8 for persistent application data.
+Both backends connect to the local `equipment_checkout` database through the `db` service. The [Laravel baseline](backend/database/migrations/2026_12_19_044708_establish_equipment_rental_baseline.php) supports two installation paths.
 
-Both application backends currently connect to the existing `equipment_checkout` development database.
+- **Fresh installation.** Laravel creates the five application tables without seed data. The Express ledger stays empty because no historical SQL files ran.
+- **Existing Express installation.** Laravel checks all eight migration records and validates the existing structure before registering the baseline. An incomplete or incompatible schema stops adoption.
+
+Both paths validate table properties, column definitions, generated values, indexes, foreign keys and CHECK constraints. Laravel records the successful baseline and future migrations in its own ledger.
+
+**Do not run `npm run migrate` on a Laravel-created database.** The Express runner would interpret the empty historical ledger as pending work.
 
 ### Existing Database Tables
 
-| Table               | Purpose                               |
-| ------------------- | ------------------------------------- |
-| `app_setup`         | Application initialization data       |
-| `equipment`         | Equipment inventory                   |
-| `loans`             | Equipment checkout and return records |
-| `schema_migrations` | Existing SQL migration tracking       |
-| `users`             | User accounts and roles               |
+| Table               | Purpose                                  |
+| ------------------- | ---------------------------------------- |
+| `app_setup`         | Application initialization data          |
+| `equipment`         | Equipment inventory                      |
+| `loans`             | Equipment checkout and return records    |
+| `schema_migrations` | Historical Express SQL migration records |
+| `migrations`        | Laravel baseline and subsequent changes  |
+| `users`             | User accounts and roles                  |
 
-Laravel database schema management and Eloquent model development are planned for Sprint 2.
+### Rollback and recovery
 
-Existing application data and database relationships must be preserved throughout the migration.
-
-See the [Database Migration Strategy](docs/database-migration.md) for additional information.
+The baseline blocks rollback to protect all five application tables. A test-only migration verified that a later change can be applied and reversed independently on both installation paths. If a migration fails, inspect the physical schema and both ledgers before retrying. Preserve the database and follow the [recovery procedure](docs/database-migration.md#6-verification-and-recovery).
 
 ## Development Workflow
 
@@ -686,7 +712,7 @@ Branch protection rules are intended to preserve application stability throughou
 
 ### Sprint 2 — Database, Authentication & Authorization
 
-- Transition database management to Laravel.
+- Establish Laravel schema management and verify the baseline on isolated MySQL databases.
 - Implement Eloquent models and relationships.
 - Migrate authentication functionality.
 - Implement role-based authorization.
