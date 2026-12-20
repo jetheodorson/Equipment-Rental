@@ -7,6 +7,25 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
+
+/**
+ * Represents an equipment loan.
+ *
+ * @property int $id
+ * @property int $borrower_id
+ * @property int $equipment_id
+ * @property Carbon $checkout_date
+ * @property Carbon $due_date
+ * @property Carbon|null $return_date
+ * @property string|null $return_condition
+ * @property string|null $return_condition_notes
+ * @property-read int|null $active_equipment_id
+ * @property-read Carbon $created_at
+ * @property-read Carbon $updated_at
+ * @property-read User $borrower
+ * @property-read Equipment $equipment
+ */
 
 #[Fillable([
     'due_date',

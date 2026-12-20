@@ -9,6 +9,22 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Carbon;
+
+/**
+ * Represents an application user.
+ *
+ * @property int $id
+ * @property string $name
+ * @property string $email
+ * @property string $password_hash
+ * @property string $role
+ * @property bool $is_active
+ * @property-read Carbon $created_at
+ * @property-read Carbon $updated_at
+ * @property-read Collection<int, Loan> $loans
+ */
 
 #[Fillable(['name', 'email'])]
 #[Hidden(['password_hash'])]

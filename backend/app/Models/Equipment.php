@@ -7,6 +7,23 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Carbon;
+
+/**
+ * Represents an equipment inventory item.
+ *
+ * @property int $id
+ * @property string $name
+ * @property string $asset_tag
+ * @property string|null $description
+ * @property string|null $location
+ * @property string $status
+ * @property string $equipment_condition
+ * @property-read Carbon $created_at
+ * @property-read Carbon $updated_at
+ * @property-read Collection<int, Loan> $loans
+ */
 
 #[Fillable([
     'name',
