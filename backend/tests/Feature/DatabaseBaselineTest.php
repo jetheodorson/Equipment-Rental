@@ -20,6 +20,30 @@ class DatabaseBaselineTest extends TestCase
     }
 
     /**
+     * Remove known baseline tables from the isolated testing
+     * database before preparing a new installation scenario.
+     */
+    private function resetBaselineDatabase(): void
+    {
+        // Reconfirm isolation immediately before destructive operations.
+        $this->assertIsolatedTestDatabase();
+
+        // Drop dependent tables before their referenced tables.
+        $tables = [
+            'loans',
+            'equipment',
+            'users',
+            'schema_migrations',
+            'app_setup',
+            'migrations',
+        ];
+
+        foreach ($tables as $table) {
+            Schema::dropIfExists($table);
+        }
+    }
+
+    /**
      * Confirm that baseline testing is restricted to
      * the dedicated MySQL testing environment.
      */
@@ -37,6 +61,8 @@ class DatabaseBaselineTest extends TestCase
      */
     public function test_fresh_installation_creates_baseline_schema(): void
     {
+        $this->resetBaselineDatabase();
+
         $tables = [
             'app_setup',
             'schema_migrations',
