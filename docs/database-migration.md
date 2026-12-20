@@ -1,18 +1,21 @@
 # Equipment Rental — Database Migration Strategy
 
-**Sprint 1 status:** Laravel can read the existing MySQL database. The Express migration runner still owns the schema. The Laravel adoption procedure below is proposed for Sprint 2.
+**Sprint 2 · Issue #22** — The [Laravel baseline](../backend/database/migrations/2026_12_19_044708_establish_equipment_rental_baseline.php) passed fresh installation and adoption tests on isolated MySQL 8 databases. Adoption of the persistent development database, a backup restoration rehearsal and DreamHost deployment remain pending.
+
+**Starting Express no longer runs migrations.** Provision the schema explicitly before serving requests. Never run the Express SQL runner against a Laravel-created database.
 
 ## 1. Current environments
 
-| Environment       | Compose services             | MySQL database          | Purpose                             |
-| ----------------- | ---------------------------- | ----------------------- | ----------------------------------- |
-| Local development | `app`, `laravel`, `db`       | `equipment_checkout`    | Shared application data             |
-| Laravel tests     | `laravel_test`, `db_test`    | `equipment_rental_test` | Isolated automated checks           |
-| Express CI        | GitHub Actions MySQL service | `equipment_checkout`    | Temporary database on the CI runner |
+| Environment       | Compose services             | MySQL database           | Purpose                                 |
+| ----------------- | ---------------------------- | ------------------------ | --------------------------------------- |
+| Local development | `app`, `laravel`, `db`       | `equipment_checkout`     | Shared application data                 |
+| Laravel tests     | `laravel_test`, `db_test`    | `equipment_rental_test`  | Isolated automated checks               |
+| Express tests     | `test`, `db_express_test`    | `equipment_express_test` | Isolated historical SQL and Jest checks |
+| Express CI        | GitHub Actions MySQL service | `equipment_checkout`     | Temporary database on the CI runner     |
 
-The development database uses the Compose volume `mysql_data`. Both local database services use internal port 3306. Laravel connects through PDO MySQL. A database name alone cannot identify the environment. Check the host and database together.
+The development database uses the Compose volume `mysql_data`. All three local database services use internal port 3306. Laravel connects through PDO MySQL. A database name alone cannot identify the environment. Check the host and database together.
 
-### Sprint 1 evidence
+### Sprint 1 evidence before the handoff
 
 - The development server reported MySQL 8.0.46. All five tables use InnoDB and `utf8mb4_0900_ai_ci`.
 - Laravel listed the existing tables through `db:show` after the PHP `intl` extension was enabled.
@@ -21,20 +24,22 @@ The development database uses the Compose volume `mysql_data`. Both local databa
 
 ## 2. Migration ownership
 
-The Express service runs `npm run migrate` before starting the server. The root [migration runner](../migrate.js) creates `schema_migrations` if needed, sorts SQL filenames alphabetically and skips recorded filenames. It records each filename after the SQL succeeds.
+Laravel records successful baselines and later changes in `migrations`. Preserve the separate Express ledger, `schema_migrations`. Compose starts the application with `npm start`. The isolated Express test service and Express CI still execute `npm run migrate` to reproduce the legacy schema.
 
-| Recorded SQL file                    | Purpose                        |
-| ------------------------------------ | ------------------------------ |
-| `001_initial.sql`                    | Initial setup                  |
-| `002_create_users.sql`               | Accounts                       |
-| `003_create_equipment.sql`           | Inventory                      |
-| `004_create_loans.sql`               | Loan records and relationships |
-| `005_add_admin_user.sql`             | Historical account setup       |
-| `009_add_return_condition_notes.sql` | Return notes                   |
-| `010_add_equipment_location.sql`     | Equipment location             |
-| `011_change_loan_due_date.sql`       | Calendar due dates             |
+The root [migration runner](../migrate.js) creates `schema_migrations` if needed, sorts SQL filenames alphabetically and skips recorded filenames. It records each filename after the SQL succeeds.
 
-Files 006–008 are development fixtures under [seed](../seed/). Their absence from the migration ledger is expected. Review the actual contents of 005 before provisioning accounts on a fresh installation.
+| Recorded SQL file                    | Purpose                           |
+| ------------------------------------ | --------------------------------- |
+| `001_initial.sql`                    | Initial setup                     |
+| `002_create_users.sql`               | Accounts                          |
+| `003_create_equipment.sql`           | Inventory                         |
+| `004_create_loans.sql`               | Loan records and relationships    |
+| `005_add_admin_user.sql`             | Historical placeholder (SELECT 1) |
+| `009_add_return_condition_notes.sql` | Return notes                      |
+| `010_add_equipment_location.sql`     | Equipment location                |
+| `011_change_loan_due_date.sql`       | Calendar due dates                |
+
+Files 006–008 are development fixtures under [seed](../seed/). Their absence from the migration ledger is expected. Migration 005 now executes only `SELECT 1`. Provision accounts separately.
 
 Keep applied SQL files and filenames unchanged. The runner does not verify checksums. If execution stops before completion is recorded, inspect the actual schema and data before retrying. Earlier statements may already have taken effect.
 
@@ -72,13 +77,13 @@ Retain nullable `return_condition_notes` and all existing return condition value
 
 Preserve `app_setup` until its dependencies have been reviewed. Retain `schema_migrations` as the historical SQL ledger with its unique filename and application timestamp.
 
-## 4. Laravel conflicts to resolve before migration
+## 4. Laravel scaffold and authentication
 
-**Do not run the shipped Laravel migrations on the shared development database.** The default users migration unconditionally creates an existing table. Its reversal includes a drop of that table. Skipping creation alone would leave an unsafe reversal.
+The application baseline replaces the conflicting default Laravel migrations. The original scaffold would create an incompatible users table and drop it during rollback. Keep the following decisions in mind when introducing framework services.
 
 | Laravel scaffold                     | Sprint 2 decision                                                                                                                                   |
 | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `users`                              | Replace the conflicting creation path. Preserve signed IDs, name length, roles, account status and timestamps.                                      |
+| `users`                              | Use the application baseline. Preserve signed IDs, name length, roles, account status and timestamps.                                               |
 | `password_reset_tokens`, `sessions`  | Decide separately whether reset functionality or database sessions require these tables. Align session user IDs with the existing key type if used. |
 | `cache`, `cache_locks`               | Evaluate against the selected cache and lock stores.                                                                                                |
 | `jobs`, `job_batches`, `failed_jobs` | Evaluate queue, batching and failed-job storage needs separately.                                                                                   |
@@ -93,52 +98,89 @@ Before exposing Laravel user endpoints:
 4. Review factories and fixtures for references to `password`, `email_verified_at` and `remember_token`. The latter two columns are absent. Decide whether the associated features are needed.
 5. Plan the session transition. Verify logout, expiry and revocation for inactive accounts. Do not assume Express sessions transfer to Laravel.
 
-## 5. Proposed Sprint 2 adoption procedure
+## 5. Installation and adoption
 
-Use one schema owner for each change. Keep Express responsible for the eight historical migrations while preparing the Laravel baseline. Use Laravel's separate migration ledger for future Laravel changes.
+Run `php artisan migrate` from the Laravel application directory only after confirming the target host and selected database. Review all pending migrations first. The command applies every pending migration. The baseline follows these rules when it first runs.
 
-### Existing installation
+| Application tables found | Baseline behavior                                                       | Express ledger                       |
+| ------------------------ | ----------------------------------------------------------------------- | ------------------------------------ |
+| None of the five         | Creates and validates all five tables without accounts or seed data     | Empty                                |
+| Some of the five         | Stops before creating missing application tables                        | Unchanged                            |
+| All five                 | Validates historical filenames and schema before accepting the database | Exactly the eight files in section 2 |
 
-1. Pause schema changes and capture a backup of schema and data. Restore it into a separate, access-controlled rehearsal database. Use sanitized fixtures in CI.
-2. Compare the restored database with the expected schema, including all eight ledger entries, signed key types, defaults, generated expressions, indexes, checks and foreign keys. Stop on unexplained differences.
-3. Prepare an adoption step that validates the existing schema without recreating tables or replaying account setup. Record baseline acceptance only after validation succeeds. Its reversal must never drop inherited tables.
-4. Apply subsequent Laravel migrations to the rehearsal copy. Verify the data and both backends before scheduling the same procedure for development.
+Both paths verify InnoDB, table default collation `utf8mb4_0900_ai_ci`, columns, defaults, generated expressions, indexes, foreign keys and enforced checks. Laravel records the baseline only after success. A failed adoption can leave an empty Laravel ledger. An empty Express ledger on a fresh Laravel installation is intentional. Running the old runner there would replay historical SQL.
 
 ### Fresh installation
 
-1. Build the equivalent schema in a separate empty MySQL 8 database using a reviewed baseline without account data.
-2. Compare its schema with the adopted copy and apply the same subsequent Laravel migrations to both.
-3. Provision test accounts separately. Verify that a second migration run has no pending work or duplicate records.
+1. Select a dedicated empty MySQL 8 database. The baseline checks only the five application table names, so verify the database identity independently.
+2. Run the migration, then inspect `php artisan migrate:status`. Confirm the five application tables and Laravel ledger exist. At baseline, the application tables should be empty.
+3. Run the migration again before provisioning accounts. Confirm there are no pending changes or duplicate records.
 
-### Ownership handoff
+### Existing installation
 
-Before starting Express against a Laravel-created schema, remove or disable its automatic SQL migration step for that installation. Otherwise an empty SQL ledger could trigger a replay. Coordinate this change with Compose, fresh-install instructions and the Express CI job.
-
-Keep the existing Express setup reproducible until the replacement passes both installation paths. Record the accepted baseline revision and the first Laravel-owned change in the pull request.
+1. Pause schema changes and writes. Back up schema and data, then restore to a separate access-controlled rehearsal database. Keep credentials and backups outside Git.
+2. Confirm the rehearsal connection and compare row counts, IDs, roles, historical loans, open loans and the eight ledger records against the source. Review the pending migration list.
+3. Run the baseline on the rehearsal copy. Compare all original records before and after adoption. Verify both backends and confirm a second run leaves records unchanged.
+4. Resolve discrepancies before scheduling the same procedure for development. Record the accepted baseline revision and the first subsequent Laravel-owned change when introduced.
 
 ## 6. Verification and recovery
 
-With Docker running, use the dedicated Laravel test service from the repository root for the existing read-only check.
+### Repeat the isolated checks
+
+From the repository root, provide the Compose session secret and backend environment file. Rebuild after source changes. The Laravel suite drops and recreates known tables on `db_test`. The Express suite provisions `db_express_test` from historical SQL. Both use temporary storage.
 
 ```bash
-docker compose run --rm laravel_test php artisan test --filter=DatabaseConnectionTest
+docker compose --profile test config --quiet
+docker compose build laravel_test test
+docker compose run --rm laravel_test
+docker compose run --rm test
+npm run test:dates
+npm run test:loan-display
+npm run test:dashboard
+npm run lint
+npm run build
 ```
 
-The development `laravel` service previously resolved to `db` and `equipment_checkout`. Before any test that writes or resets data, require a preflight check of the testing environment, intended host and actual selected database. Abort on mismatch.
+The [baseline tests](../backend/tests/Feature/DatabaseBaselineTest.php) check the testing environment, MySQL host, port, user and selected write database before resetting tables. The Laravel test service reads the eight original SQL files through a read-only mount. Keep the development database out of all reset operations.
 
-### Sprint 2 acceptance checks
+### Check Express against a fresh Laravel schema
 
-- [ ] Restore a backup successfully and compare row counts, IDs, role values, historical loans and open loans with the source snapshot.
-- [ ] Confirm both installation paths produce equivalent business schemas and repeatable migrations.
-- [ ] Verify duplicate emails and asset tags fail, referenced records cannot be deleted and invalid dates are rejected.
-- [ ] Attempt concurrent checkouts of one item. Verify one succeeds, the other fails cleanly and a new checkout succeeds after return.
-- [ ] Verify login, deactivation, role restrictions and credential exclusion from responses.
-- [ ] Confirm due dates survive a browser round trip without shifting days. Check dashboard loan flags and equipment field names against the React helpers.
-- [ ] Run Express and Laravel regression checks with isolated data. Record the results and recovery procedure.
+Run these commands in order. Continue only if the fresh installation test passes. The second command overrides the normal Express test startup to skip the SQL runner.
+
+```bash
+docker compose run --rm laravel_test php artisan test --filter=test_fresh_installation_creates_baseline_schema
+docker compose run --rm --no-deps \
+  -e DB_HOST=db_test -e DB_NAME=equipment_rental_test \
+  -e DB_USER=laravel_test -e DB_PASSWORD=laravel_test_password \
+  test npm test -- --runInBand
+```
+
+Stop the disposable databases with `docker compose stop db_test db_express_test` after reviewing results. Stopping them discards their test data.
+
+### Issue #22 local verification
+
+| Check                                    | Result                                                |
+| ---------------------------------------- | ----------------------------------------------------- |
+| Laravel                                  | 51 tests passed with 2,634 assertions                 |
+| Express / Jest                           | 114 tests passed on each schema path across 10 suites |
+| Date, loan display and dashboard helpers | 5, 2 and 2 tests passed respectively                  |
+| ESLint and Vite production build         | Passed                                                |
+
+The suite compared every fixture row across all five tables before and after adoption. It verified repeat execution, rejected incomplete schemas, invalid ledgers and 12 structural differences, and exercised uniqueness, restricted deletion and loan date rules. Competing inserts produced one active loan. Returning equipment permitted a new checkout while retaining the earlier loan.
+
+### Rollback and recovery
+
+The baseline deliberately refuses rollback on both installation paths. Tests confirmed that the ledger entry and application data survived. A [test-only migration](../backend/tests/Fixtures/migrations/2026_12_20_000001_add_rollback_test_column.php) added and removed a temporary equipment column on both paths. Future migrations should reverse only their own changes.
+
+If execution stops, inspect both ledgers and the physical schema before retrying. Table creation may have partially completed. Never insert fabricated historical filenames or remove the baseline registration to bypass validation.
 
 If a rehearsal fails, stop writes and compare the schema with both migration ledgers. Preserve diagnostics without credentials. Rebuild the disposable rehearsal copy from the verified backup before repeating the test. Resolve any divergence before touching shared data.
 
 Never run a fresh migration, reset, development seed or volume deletion against a database containing data to preserve. Keep backups and secrets outside Git. Before a production restore, account for writes made since the backup.
+
+### Outstanding verification
+
+A synthetic fixture does not establish backup recoverability. Rehearse restoration before shared adoption. Verify login, deactivation, permissions and credential exclusion during authentication work. Check due dates, dashboard loan flags and equipment field mappings in the browser during the React transition.
 
 ## 7. Later sprints
 
