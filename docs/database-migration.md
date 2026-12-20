@@ -2,6 +2,8 @@
 
 **Sprint 2 · Issue #22** — The [Laravel baseline](../backend/database/migrations/2026_12_19_044708_establish_equipment_rental_baseline.php) passed fresh installation and adoption tests on isolated MySQL 8 databases. Adoption of the persistent development database, a backup restoration rehearsal and DreamHost deployment remain pending.
 
+**Sprint 2 · Issue #23** — Eloquent models, factories and relationships are implemented for users, equipment and loans. Model compatibility, attribute protection, serialization, CRUD operations and database constraint enforcement passed isolated MySQL testing. No additional schema migrations were required.
+
 **Starting Express no longer runs migrations.** Provision the schema explicitly before serving requests. Never run the Express SQL runner against a Laravel-created database.
 
 ## 1. Current environments
@@ -45,7 +47,7 @@ Keep applied SQL files and filenames unchanged. The runner does not verify check
 
 ## 3. Schema to preserve
 
-The three business tables use signed, auto-incrementing integer primary keys. MySQL supplies creation timestamps and updates `updated_at` on changes. Preserve key types on both sides of each relationship and test timestamp behavior if Eloquent also writes these fields.
+The three business tables use signed, auto-incrementing integer primary keys. MySQL supplies creation timestamps and updates `updated_at` on changes. All three Eloquent models explicitly configure their existing tables and primary keys, disable Eloquent timestamp management and cast database-managed timestamps to datetime values. Preserve these conventions during subsequent development.
 
 ### Users
 
@@ -88,15 +90,34 @@ The application baseline replaces the conflicting default Laravel migrations. Th
 | `cache`, `cache_locks`               | Evaluate against the selected cache and lock stores.                                                                                                |
 | `jobs`, `job_batches`, `failed_jobs` | Evaluate queue, batching and failed-job storage needs separately.                                                                                   |
 
-The supplied [User model](../backend/app/Models/User.php) fills and hashes `password`. Its hidden list omits `password_hash`. Returning a full model could expose the stored hash.
+### Implemented Eloquent compatibility
+
+The [User model](../backend/app/Models/User.php) now maps Laravel authentication password retrieval to `password_hash`, applies the hashed attribute cast and excludes the stored hash from array and JSON serialization.
+
+Remember-token support is disabled because the existing schema does not contain a `remember_token` column.
+
+The [Equipment model](../backend/app/Models/Equipment.php) explicitly maps inventory records to the existing `equipment` table.
+
+The [Loan model](../backend/app/Models/Loan.php) defines borrower and equipment relationships through `borrower_id` and `equipment_id`. Both parent models provide corresponding loan relationships.
+
+All three models use explicit mass-assignment allowlists. Privileged account attributes, equipment status, loan associations and lifecycle timestamps are excluded from bulk assignment.
+
+Loan due dates use date-only casting and serialization. Checkout and return dates use datetime casting. The generated `active_equipment_id` column remains controlled by MySQL.
+
+The model factories use the existing application schema without introducing unsupported scaffold attributes.
+
+See [Eloquent Models and Relationships](architecture.md#810-eloquent-models-and-relationships) for model configuration, relationships, attribute casts and mass-assignment allowlists.
+
+### Outstanding authentication requirements
 
 Before exposing Laravel user endpoints:
 
-1. Map authentication and password writes to `password_hash`. Verify an existing bcrypt test account and a password change without double hashing.
-2. Hide `password_hash` and return only approved account fields. Test that credentials never appear in JSON.
-3. Authorize role and activation changes explicitly. Keep privileged fields out of unrestricted mass assignment.
-4. Review factories and fixtures for references to `password`, `email_verified_at` and `remember_token`. The latter two columns are absent. Decide whether the associated features are needed.
+1. Verify authentication using existing bcrypt credentials and test password changes through the implemented authentication workflow.
+2. Return only approved account fields and verify credential exclusion at the API response level.
+3. Authorize role and activation changes explicitly. Mass-assignment protection does not replace authorization.
+4. Evaluate password reset, email verification and remember-me functionality separately before introducing supporting schema changes.
 5. Plan the session transition. Verify logout, expiry and revocation for inactive accounts. Do not assume Express sessions transfer to Laravel.
+6. Enforce account activation and role-based permissions throughout authenticated application workflows.
 
 ## 5. Installation and adoption
 
@@ -143,6 +164,16 @@ npm run build
 
 The [baseline tests](../backend/tests/Feature/DatabaseBaselineTest.php) check the testing environment, MySQL host, port, user and selected write database before resetting tables. The Laravel test service reads the eight original SQL files through a read-only mount. Keep the development database out of all reset operations.
 
+The [Eloquent model tests](../backend/tests/Feature/EloquentModelsTest.php) use the same isolated MySQL safeguards before resetting application tables and applying the Laravel baseline.
+
+Run the Eloquent tests independently:
+
+```bash
+docker compose run --rm --build laravel_test php artisan test --filter=EloquentModelsTest
+```
+
+The suite explicitly prepares the application schema instead of using Laravel's automatic database refresh mechanism. This preserves compatibility with the baseline's intentional rollback protection.
+
 ### Check Express against a fresh Laravel schema
 
 Run these commands in order. Continue only if the fresh installation test passes. The second command overrides the normal Express test startup to skip the SQL runner.
@@ -168,6 +199,27 @@ Stop the disposable databases with `docker compose stop db_test db_express_test`
 
 The suite compared every fixture row across all five tables before and after adoption. It verified repeat execution, rejected incomplete schemas, invalid ledgers and 12 structural differences, and exercised uniqueness, restricted deletion and loan date rules. Competing inserts produced one active loan. Returning equipment permitted a new checkout while retaining the earlier loan.
 
+### Issue #23 local verification
+
+| Check                                    | Result                                |
+| ---------------------------------------- | ------------------------------------- |
+| Eloquent model tests                     | 30 tests passed with 749 assertions   |
+| Complete Laravel suite                   | 81 tests passed with 3,383 assertions |
+| Express / Jest                           | 114 tests across 10 suites passed     |
+| Date, loan display and dashboard helpers | 9 tests passed                        |
+| Total distinct automated tests           | 204 tests passed                      |
+| ESLint and Vite production build         | Passed                                |
+
+The Eloquent tests and assertions are included in the complete Laravel totals.
+
+Model-level verification covers CRUD operations, password hashing, authentication field mapping, sensitive attribute serialization, mass-assignment restrictions, attribute casting, database defaults, timestamps, relationships and eager loading.
+
+The suite also verifies unique asset tags, generated active-equipment values, duplicate active loan prevention, restricted deletion of referenced records, invalid foreign key rejection and loan date constraints.
+
+All previously implemented automated tests continued to pass. No schema changes or additional migrations were required.
+
+Issue #23 verifies Eloquent compatibility with the isolated Laravel-created schema. Issue #22 separately established fresh installation and historical schema adoption compatibility. Persistent database adoption and backup restoration remain unverified.
+
 ### Rollback and recovery
 
 The baseline deliberately refuses rollback on both installation paths. Tests confirmed that the ledger entry and application data survived. A [test-only migration](../backend/tests/Fixtures/migrations/2026_12_20_000001_add_rollback_test_column.php) added and removed a temporary equipment column on both paths. Future migrations should reverse only their own changes.
@@ -180,7 +232,13 @@ Never run a fresh migration, reset, development seed or volume deletion against 
 
 ### Outstanding verification
 
-A synthetic fixture does not establish backup recoverability. Rehearse restoration before shared adoption. Verify login, deactivation, permissions and credential exclusion during authentication work. Check due dates, dashboard loan flags and equipment field mappings in the browser during the React transition.
+A synthetic fixture does not establish backup recoverability. Rehearse restoration before shared adoption.
+
+Eloquent model configuration, password hashing, sensitive attribute serialization, relationships and database constraint enforcement have been verified against isolated MySQL.
+
+Authentication workflows, login, logout, account deactivation, session revocation, permissions and API-level credential exclusion remain subject to subsequent implementation and verification.
+
+Check due dates, dashboard loan flags and equipment field mappings in the browser during the React transition.
 
 ## 7. Later sprints
 
