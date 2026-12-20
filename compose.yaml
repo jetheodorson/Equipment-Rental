@@ -20,7 +20,7 @@ services:
       timeout: 5s
       retries: 10
 
-    # Dedicated MySQL database for automated Laravel tests.
+  # Dedicated MySQL database for automated Laravel tests.
   # This service is isolated from the development database.
   db_test:
     image: mysql:8.0
@@ -50,6 +50,35 @@ services:
       timeout: 5s
       retries: 15
 
+  # Dedicated MySQL database for automated Express tests.
+  # Isolated from both development and Laravel testing databases.
+  db_express_test:
+    image: mysql:8.0
+
+    # Only start this container when explicitly requested.
+    profiles: ["test"]
+
+    environment:
+      MYSQL_DATABASE: equipment_express_test
+      MYSQL_USER: express_test
+      MYSQL_PASSWORD: express_test_password
+      MYSQL_ROOT_PASSWORD: express_test_root_password
+
+    # Keep test data in memory and discard it when stopped.
+    tmpfs:
+      - /var/lib/mysql
+
+    # Verify authenticated database connectivity before testing.
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'MYSQL_PWD="$$MYSQL_PASSWORD" mysql --protocol=TCP -h 127.0.0.1 -u "$$MYSQL_USER" "$$MYSQL_DATABASE" -e ''SELECT 1'' > /dev/null 2>&1',
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
   app:
     build: .
     ports:
@@ -66,7 +95,9 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    command: sh -c "npm run migrate && npm start"
+    # Database migrations are executed explicitly during
+    # the transitional Laravel migration period.
+    command: ["npm", "start"]
 
   laravel:
     build:
@@ -151,23 +182,49 @@ services:
     # Execute the complete Laravel test suite by default.
     command: ["php", "artisan", "test"]
 
+  # Dedicated Express automated testing environment.
   test:
     profiles: ["test"]
+
     build:
       context: .
       target: test
+
     environment:
-      DB_HOST: db
+      NODE_ENV: test
+
+      # Connect exclusively to the isolated Express testing database.
+      DB_HOST: db_express_test
       DB_PORT: 3306
-      DB_USER: testuser
-      DB_PASSWORD: testpassword
-      DB_NAME: equipment_checkout
-      SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET must be set}
-      SECURE_COOKIES: ${SECURE_COOKIES:-false}
+      DB_USER: express_test
+      DB_PASSWORD: express_test_password
+      DB_NAME: equipment_express_test
+
+      # Disposable session configuration for automated tests.
+      SESSION_SECRET: express-test-session-secret
+      SECURE_COOKIES: "false"
+
     depends_on:
-      db:
+      db_express_test:
         condition: service_healthy
-    command: sh -c "npm run migrate && npm test -- --runInBand"
+
+    # Verify database configuration before migrations or tests.
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+
+        if [ "$$NODE_ENV" != "test" ] ||
+           [ "$$DB_HOST" != "db_express_test" ] ||
+           [ "$$DB_NAME" != "equipment_express_test" ] ||
+           [ "$$DB_USER" != "express_test" ]; then
+          echo "Unsafe Express testing database configuration detected."
+          exit 1
+        fi
+
+        npm run migrate
+        npm test -- --runInBand
 
 volumes:
   mysql_data:
