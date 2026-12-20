@@ -480,11 +480,6 @@ return new class extends Migration
     {
         $this->validateMigrationHistory();
         $this->validateBaselineStructure();
-
-        // Remove this guard after baseline validation is finalized.
-        throw new RuntimeException(
-            'Existing schema validation is not yet complete.'
-        );
     }
 
     /**

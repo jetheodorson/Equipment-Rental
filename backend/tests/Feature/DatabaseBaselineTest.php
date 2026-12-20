@@ -146,6 +146,133 @@ class DatabaseBaselineTest extends TestCase
     }
 
     /**
+     * Populate the historical Express schema with representative
+     * application records for data preservation testing.
+     */
+    private function createLegacyApplicationData(): void
+    {
+        $this->assertIsolatedTestDatabase();
+
+        // Preserve representative user roles and account states.
+        DB::table('users')->insert([
+            [
+                'id' => 101,
+                'name' => 'Test Borrower',
+                'email' => 'borrower@example.test',
+                'password_hash' => password_hash('test-password', PASSWORD_BCRYPT),
+                'role' => 'borrower',
+                'is_active' => true,
+            ],
+            [
+                'id' => 102,
+                'name' => 'Test Lab Staff',
+                'email' => 'staff@example.test',
+                'password_hash' => password_hash('test-password', PASSWORD_BCRYPT),
+                'role' => 'lab_staff',
+                'is_active' => true,
+            ],
+            [
+                'id' => 103,
+                'name' => 'Test Department Lead',
+                'email' => 'lead@example.test',
+                'password_hash' => password_hash('test-password', PASSWORD_BCRYPT),
+                'role' => 'department_lead',
+                'is_active' => true,
+            ],
+            [
+                'id' => 104,
+                'name' => 'Inactive Borrower',
+                'email' => 'inactive@example.test',
+                'password_hash' => password_hash('test-password', PASSWORD_BCRYPT),
+                'role' => 'borrower',
+                'is_active' => false,
+            ],
+        ]);
+
+        // Preserve equipment inventory and availability states.
+        DB::table('equipment')->insert([
+            [
+                'id' => 201,
+                'name' => 'Cordless Drill',
+                'asset_tag' => 'TEST-DRILL-001',
+                'description' => 'Historical active loan equipment.',
+                'location' => 'Storage Room A',
+                'status' => 'checked_out',
+                'equipment_condition' => 'good',
+            ],
+            [
+                'id' => 202,
+                'name' => 'Digital Multimeter',
+                'asset_tag' => 'TEST-METER-001',
+                'description' => 'Historical returned equipment.',
+                'location' => 'Storage Room B',
+                'status' => 'available',
+                'equipment_condition' => 'excellent',
+            ],
+            [
+                'id' => 203,
+                'name' => 'Circular Saw',
+                'asset_tag' => 'TEST-SAW-001',
+                'description' => null,
+                'location' => null,
+                'status' => 'maintenance',
+                'equipment_condition' => 'damaged',
+            ],
+        ]);
+
+        // Preserve active and completed loan transactions.
+        DB::table('loans')->insert([
+            [
+                'id' => 301,
+                'borrower_id' => 101,
+                'equipment_id' => 201,
+                'checkout_date' => '2026-01-10 09:30:00',
+                'due_date' => '2026-01-17',
+                'return_date' => null,
+                'return_condition' => null,
+                'return_condition_notes' => null,
+            ],
+            [
+                'id' => 302,
+                'borrower_id' => 101,
+                'equipment_id' => 202,
+                'checkout_date' => '2025-12-01 10:00:00',
+                'due_date' => '2025-12-08',
+                'return_date' => '2025-12-05 14:45:00',
+                'return_condition' => 'working',
+                'return_condition_notes' => 'Returned in working condition.',
+            ],
+        ]);
+    }
+
+    /**
+     * Capture historical application data for exact
+     * before-and-after migration comparisons.
+     */
+    private function captureLegacyDatabaseSnapshot(): array
+    {
+        $tables = [
+            'app_setup',
+            'schema_migrations',
+            'users',
+            'equipment',
+            'loans',
+        ];
+
+        $snapshot = [];
+
+        foreach ($tables as $table) {
+            $snapshot[$table] = DB::table($table)
+                ->orderBy('id')
+                ->get()
+                ->map(static fn (object $record): array => (array) $record)
+                ->all();
+        }
+
+        return $snapshot;
+    }
+
+    /**
      * Confirm that baseline testing is restricted to
      * the dedicated MySQL testing environment.
      */
@@ -266,6 +393,111 @@ class DatabaseBaselineTest extends TestCase
         $this->assertSame(
             'date',
             Schema::getColumnType('loans', 'due_date')
+        );
+    }
+
+    /**
+     * Verify representative historical application data
+     * before testing Laravel database adoption.
+     */
+    public function test_legacy_application_data_can_be_created(): void
+    {
+        $this->resetBaselineDatabase();
+        $this->createLegacyDatabase();
+        $this->createLegacyApplicationData();
+
+        $snapshot = $this->captureLegacyDatabaseSnapshot();
+
+        // Verify historical record counts.
+        $this->assertCount(0, $snapshot['app_setup']);
+        $this->assertCount(8, $snapshot['schema_migrations']);
+        $this->assertCount(4, $snapshot['users']);
+        $this->assertCount(3, $snapshot['equipment']);
+        $this->assertCount(2, $snapshot['loans']);
+
+        // Verify the active loan retains its generated equipment ID.
+        $this->assertDatabaseHas('loans', [
+            'id' => 301,
+            'borrower_id' => 101,
+            'equipment_id' => 201,
+            'active_equipment_id' => 201,
+            'return_date' => null,
+        ]);
+
+        // Verify returned equipment no longer has an active loan ID.
+        $this->assertDatabaseHas('loans', [
+            'id' => 302,
+            'equipment_id' => 202,
+            'active_equipment_id' => null,
+            'return_condition' => 'working',
+        ]);
+
+        // Verify inactive accounts retain their account state.
+        $this->assertDatabaseHas('users', [
+            'id' => 104,
+            'is_active' => false,
+        ]);
+
+        // Verify repeated snapshots produce identical results.
+        $this->assertSame(
+            $snapshot,
+            $this->captureLegacyDatabaseSnapshot()
+        );
+
+        // Confirm Laravel has not adopted the database.
+        $this->assertFalse(Schema::hasTable('migrations'));
+    }
+
+    /**
+     * Verify Laravel can adopt an existing Express database
+     * without modifying historical application records.
+     */
+    public function test_existing_database_is_adopted_without_data_loss(): void
+    {
+        $this->resetBaselineDatabase();
+        $this->createLegacyDatabase();
+        $this->createLegacyApplicationData();
+
+        $migration = '2026_12_19_044708_establish_equipment_rental_baseline';
+
+        // Confirm Laravel has not previously adopted the database.
+        $this->assertFalse(Schema::hasTable('migrations'));
+
+        // Capture every historical record before adoption.
+        $before = $this->captureLegacyDatabaseSnapshot();
+
+        // Execute the Laravel baseline adoption.
+        $this->artisan('migrate')
+            ->assertExitCode(0);
+
+        // Verify Laravel registered the baseline successfully.
+        $this->assertTrue(Schema::hasTable('migrations'));
+
+        $this->assertDatabaseHas('migrations', [
+            'migration' => $migration,
+        ]);
+
+        $this->assertDatabaseCount('migrations', 1);
+
+        // Verify every historical record remains unchanged.
+        $after = $this->captureLegacyDatabaseSnapshot();
+
+        $this->assertSame(
+            $before,
+            $after,
+            'Laravel adoption modified historical application data.'
+        );
+
+        // Verify repeated execution does not modify existing data.
+        $this->artisan('migrate')
+            ->assertExitCode(0);
+
+        $this->assertDatabaseCount('migrations', 1);
+
+        $this->assertSame(
+            $before,
+            $this->captureLegacyDatabaseSnapshot(),
+            'Repeated migration modified historical application data.'
         );
     }
 }
