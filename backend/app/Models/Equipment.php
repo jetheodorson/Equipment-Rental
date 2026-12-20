@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use Database\Factories\EquipmentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -15,6 +17,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 ])]
 class Equipment extends Model
 {
+    /** @use HasFactory<EquipmentFactory> */
+    use HasFactory;
+
     /**
      * The database table associated with the model.
      */
