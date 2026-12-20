@@ -253,6 +253,7 @@ return new class extends Migration
 
         if (count($existingTables) === 0) {
             $this->createFreshSchema();
+            $this->validateBaselineStructure();
 
             return;
         }
@@ -285,11 +286,24 @@ return new class extends Migration
     }
 
     /**
+     * Apply consistent MySQL storage and character settings
+     * to fresh application tables.
+     */
+    private function configureTable(Blueprint $table): void
+    {
+        $table->engine('InnoDB');
+        $table->charset('utf8mb4');
+        $table->collation('utf8mb4_0900_ai_ci');
+    }
+
+    /**
      * Preserve the original application initialization table.
      */
     private function createAppSetupTable(): void
     {
         Schema::create('app_setup', function (Blueprint $table) {
+            $this->configureTable($table);
+
             $table->integer('id', true);
             $table->timestamp('created_at')
                 ->nullable()
@@ -303,6 +317,8 @@ return new class extends Migration
     private function createSchemaMigrationsTable(): void
     {
         Schema::create('schema_migrations', function (Blueprint $table) {
+            $this->configureTable($table);
+
             $table->integer('id', true);
             $table->string('filename', 255)->unique('filename');
             $table->timestamp('applied_at')->useCurrent();
@@ -315,6 +331,8 @@ return new class extends Migration
     private function createUsersTable(): void
     {
         Schema::create('users', function (Blueprint $table) {
+            $this->configureTable($table);
+
             $table->integer('id', true);
             $table->string('name', 100);
             $table->string('email', 255)->unique('email');
@@ -341,6 +359,8 @@ return new class extends Migration
     private function createEquipmentTable(): void
     {
         Schema::create('equipment', function (Blueprint $table) {
+            $this->configureTable($table);
+
             $table->integer('id', true);
 
             // Equipment identification and description.
@@ -453,24 +473,36 @@ return new class extends Migration
                 -- Enforce one active loan per equipment item.
                 UNIQUE KEY uq_loans_active_equipment (active_equipment_id)
             ) ENGINE=InnoDB
+            DEFAULT CHARSET=utf8mb4
+            COLLATE=utf8mb4_0900_ai_ci
             SQL);
     }
 
     /**
-     * Validate an existing database before adopting it.
+     * Validate an existing Express database before Laravel adoption.
      */
     private function validateExistingSchema(): void
     {
         $this->validateMigrationHistory();
+        $this->validateBaselineStructure();
+
+        // Remove this guard after baseline validation is finalized.
+        throw new RuntimeException(
+            'Existing schema validation is not yet complete.'
+        );
+    }
+
+    /**
+     * Verify the application schema shared by fresh installations
+     * and existing database adoption.
+     */
+    private function validateBaselineStructure(): void
+    {
+        $this->validateTableProperties();
         $this->validateTableColumns();
         $this->validateIndexes();
         $this->validateForeignKeys();
         $this->validateCheckConstraints();
-
-        // Additional schema validation will be implemented next.
-        throw new RuntimeException(
-            'Existing schema validation is not yet complete.'
-        );
     }
 
     /**
@@ -532,6 +564,60 @@ return new class extends Migration
         if (count($appliedMigrations) !== count($expectedMigrations)) {
             throw new RuntimeException(
                 'Duplicate historical migration records detected.'
+            );
+        }
+    }
+
+    /**
+     * Verify baseline application table storage engines
+     * and default character collations.
+     */
+    private function validateTableProperties(): void
+    {
+        $errors = [];
+
+        $tables = DB::table('information_schema.TABLES')
+            ->where('TABLE_SCHEMA', DB::connection()->getDatabaseName())
+            ->whereIn('TABLE_NAME', self::APPLICATION_TABLES)
+            ->get([
+                'TABLE_NAME',
+                'TABLE_TYPE',
+                'ENGINE',
+                'TABLE_COLLATION',
+            ])
+            ->keyBy('TABLE_NAME');
+
+        foreach (self::APPLICATION_TABLES as $table) {
+            $metadata = $tables->get($table);
+
+            if ($metadata === null) {
+                $errors[] = "Missing application table: {$table}";
+
+                continue;
+            }
+
+            if ($metadata->TABLE_TYPE !== 'BASE TABLE') {
+                $errors[] = "Unexpected table type for {$table}: "
+                    . $metadata->TABLE_TYPE;
+            }
+
+            if ($metadata->ENGINE !== 'InnoDB') {
+                $errors[] = "Storage engine mismatch for {$table}: "
+                    . "expected InnoDB, found {$metadata->ENGINE}";
+            }
+
+            if ($metadata->TABLE_COLLATION !== 'utf8mb4_0900_ai_ci') {
+                $errors[] = "Collation mismatch for {$table}: "
+                    . "expected utf8mb4_0900_ai_ci, "
+                    . "found {$metadata->TABLE_COLLATION}";
+            }
+        }
+
+        if (!empty($errors)) {
+            throw new RuntimeException(
+                'Equipment Rental table property validation failed:'
+                . PHP_EOL
+                . implode(PHP_EOL, $errors)
             );
         }
     }
