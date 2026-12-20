@@ -15,6 +15,9 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 use Tests\TestCase;
+use Illuminate\Database\DatabaseManager;
+use Illuminate\Database\MySqlConnection;
+use Mockery;
 
 class DatabaseSeederTest extends TestCase
 {
@@ -813,6 +816,166 @@ class DatabaseSeederTest extends TestCase
             }
         } finally {
             config(['database.default' => $originalConnection]);
+        }
+
+        $this->assertIsolatedTestDatabase();
+
+        $this->assertSame(
+            $originalData,
+            $this->captureApplicationData()
+        );
+    }
+
+    /**
+     * Verify individual MySQL connection safeguards reject
+     * unexpected database configuration values.
+     */
+    public function test_database_seeder_rejects_unsafe_mysql_configuration(): void
+    {
+        $expectedConfiguration = [
+            'driver' => 'mysql',
+            'host' => 'db_test',
+            'port' => '3306',
+            'database' => 'equipment_rental_test',
+            'username' => 'laravel_test',
+        ];
+
+        $unsafeConfigurations = [
+            'driver' => 'pgsql',
+            'host' => 'unexpected_host',
+            'port' => '3307',
+            'database' => 'unexpected_database',
+            'username' => 'unexpected_user',
+        ];
+
+        $originalManager = DB::getFacadeRoot();
+        $originalData = $this->captureApplicationData();
+
+        try {
+            foreach ($unsafeConfigurations as $field => $value) {
+                $configuration = $expectedConfiguration;
+                $configuration[$field] = $value;
+
+                $connection = Mockery::mock(MySqlConnection::class);
+
+                $connection->shouldReceive('getDriverName')
+                    ->andReturn($configuration['driver']);
+
+                $connection->shouldReceive('getConfig')
+                    ->with('host')
+                    ->andReturn($configuration['host']);
+
+                $connection->shouldReceive('getConfig')
+                    ->with('port')
+                    ->andReturn($configuration['port']);
+
+                $connection->shouldReceive('getDatabaseName')
+                    ->andReturn($configuration['database']);
+
+                $connection->shouldReceive('getConfig')
+                    ->with('username')
+                    ->andReturn($configuration['username']);
+
+                // Unsafe configurations must be rejected before querying.
+                $connection->shouldNotReceive('selectOne');
+
+                $manager = Mockery::mock(DatabaseManager::class);
+
+                $manager->shouldReceive('connection')
+                    ->once()
+                    ->andReturn($connection);
+
+                $manager->shouldNotReceive('transaction');
+
+                DB::swap($manager);
+
+                try {
+                    $this->app->make(DatabaseSeeder::class)->run();
+
+                    $this->fail(
+                        "Unsafe MySQL {$field} configuration was accepted."
+                    );
+                } catch (RuntimeException $exception) {
+                    $this->assertSame(
+                        'Unsafe development seeding database configuration detected.',
+                        $exception->getMessage()
+                    );
+                }
+            }
+        } finally {
+            DB::swap($originalManager);
+        }
+
+        $this->assertIsolatedTestDatabase();
+
+        $this->assertSame(
+            $originalData,
+            $this->captureApplicationData()
+        );
+    }
+
+    /**
+     * Verify the actual database selected by the write connection
+     * must match the approved database configuration.
+     */
+    public function test_database_seeder_rejects_unexpected_write_database(): void
+    {
+        $originalManager = DB::getFacadeRoot();
+        $originalData = $this->captureApplicationData();
+
+        $connection = Mockery::mock(MySqlConnection::class);
+
+        $connection->shouldReceive('getDriverName')
+            ->andReturn('mysql');
+
+        $connection->shouldReceive('getConfig')
+            ->with('host')
+            ->andReturn('db_test');
+
+        $connection->shouldReceive('getConfig')
+            ->with('port')
+            ->andReturn('3306');
+
+        $connection->shouldReceive('getDatabaseName')
+            ->andReturn('equipment_rental_test');
+
+        $connection->shouldReceive('getConfig')
+            ->with('username')
+            ->andReturn('laravel_test');
+
+        // Simulate a write connection selecting an unexpected database.
+        $connection->shouldReceive('selectOne')
+            ->once()
+            ->with('SELECT DATABASE() AS database_name', [], false)
+            ->andReturn((object) [
+                'database_name' => 'unexpected_database',
+            ]);
+
+        $manager = Mockery::mock(DatabaseManager::class);
+
+        $manager->shouldReceive('connection')
+            ->once()
+            ->andReturn($connection);
+
+        $manager->shouldNotReceive('transaction');
+
+        try {
+            DB::swap($manager);
+
+            try {
+                $this->app->make(DatabaseSeeder::class)->run();
+
+                $this->fail(
+                    'Seeding was allowed against an unexpected write database.'
+                );
+            } catch (RuntimeException $exception) {
+                $this->assertSame(
+                    'Connected database does not match the approved seeding database.',
+                    $exception->getMessage()
+                );
+            }
+        } finally {
+            DB::swap($originalManager);
         }
 
         $this->assertIsolatedTestDatabase();
