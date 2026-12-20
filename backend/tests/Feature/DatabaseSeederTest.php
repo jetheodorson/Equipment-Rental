@@ -8,6 +8,8 @@ use Database\Seeders\DatabaseSeeder;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
+use App\Models\Loan;
+use Illuminate\Support\Carbon;
 
 class DatabaseSeederTest extends TestCase
 {
@@ -261,5 +263,238 @@ class DatabaseSeederTest extends TestCase
         $this->assertSame(4, Equipment::where('status', 'available')->count());
         $this->assertSame(1, Equipment::where('status', 'maintenance')->count());
         $this->assertSame(1, Equipment::where('status', 'retired')->count());
+    }
+
+    /**
+     * Verify both original overdue demonstration loans.
+     */
+    public function test_seeded_overdue_loans_have_expected_attributes(): void
+    {
+        $this->freezeTime();
+
+        $this->seed(DatabaseSeeder::class);
+
+        $expectedLoans = [
+            ['EQ-001', 30, 20],
+            ['EQ-002', 15, 7],
+        ];
+
+        $overdueLoans = Loan::query()
+            ->whereNull('return_date')
+            ->where('due_date', '<', now()->toDateString())
+            ->get();
+
+        $this->assertCount(2, $overdueLoans);
+
+        foreach ($expectedLoans as [$assetTag, $checkoutDays, $dueDays]) {
+            $equipment = Equipment::where('asset_tag', $assetTag)
+                ->firstOrFail();
+
+            $loan = Loan::where('equipment_id', $equipment->id)
+                ->firstOrFail();
+
+            $this->assertSame(
+                'borrower1@example.com',
+                $loan->borrower->email
+            );
+
+            $this->assertSame(
+                now()->subDays($checkoutDays)->toDateTimeString(),
+                $loan->checkout_date->toDateTimeString()
+            );
+
+            $this->assertSame(
+                now()->subDays($dueDays)->toDateString(),
+                $loan->due_date->toDateString()
+            );
+
+            $this->assertNull($loan->return_date);
+            $this->assertNull($loan->return_condition);
+            $this->assertNull($loan->return_condition_notes);
+            $this->assertSame('checked_out', $equipment->status);
+            $this->assertSame($equipment->id, $loan->active_equipment_id);
+        }
+    }
+
+    /**
+     * Verify active demonstration loans that are not overdue.
+     */
+    public function test_seeded_active_loans_have_expected_attributes(): void
+    {
+        $this->freezeTime();
+
+        $this->seed(DatabaseSeeder::class);
+
+        $expectedLoans = [
+            ['EQ-003', 'borrower2@example.com', 2, 5],
+            ['EQ-004', 'borrower3@example.com', 4, 3],
+        ];
+
+        $activeLoans = Loan::query()
+            ->whereNull('return_date')
+            ->where('due_date', '>=', now()->toDateString())
+            ->get();
+
+        $this->assertCount(2, $activeLoans);
+
+        foreach ($expectedLoans as [$assetTag, $email, $checkoutDays, $dueDays]) {
+            $equipment = Equipment::where('asset_tag', $assetTag)
+                ->firstOrFail();
+
+            $loan = Loan::where('equipment_id', $equipment->id)
+                ->firstOrFail();
+
+            $this->assertSame($email, $loan->borrower->email);
+
+            $this->assertSame(
+                now()->subDays($checkoutDays)->toDateTimeString(),
+                $loan->checkout_date->toDateTimeString()
+            );
+
+            $this->assertSame(
+                now()->addDays($dueDays)->toDateString(),
+                $loan->due_date->toDateString()
+            );
+
+            $this->assertNull($loan->return_date);
+            $this->assertNull($loan->return_condition);
+            $this->assertNull($loan->return_condition_notes);
+            $this->assertSame('checked_out', $equipment->status);
+            $this->assertSame($equipment->id, $loan->active_equipment_id);
+        }
+    }
+
+    /**
+     * Verify returned demonstration loans and historical return details.
+     */
+    public function test_seeded_returned_loans_have_expected_attributes(): void
+    {
+        $this->freezeTime();
+
+        $this->seed(DatabaseSeeder::class);
+
+        $expectedLoans = [
+            [
+                'EQ-005',
+                'borrower2@example.com',
+                21,
+                14,
+                16,
+                'working',
+                'Returned in working condition.',
+            ],
+            [
+                'EQ-006',
+                'borrower3@example.com',
+                14,
+                7,
+                8,
+                'good',
+                'All accessories included.',
+            ],
+        ];
+
+        $this->assertSame(
+            2,
+            Loan::whereNotNull('return_date')->count()
+        );
+
+        foreach ($expectedLoans as [
+            $assetTag,
+            $email,
+            $checkoutDays,
+            $dueDays,
+            $returnDays,
+            $condition,
+            $notes,
+        ]) {
+            $equipment = Equipment::where('asset_tag', $assetTag)
+                ->firstOrFail();
+
+            $loan = Loan::where('equipment_id', $equipment->id)
+                ->firstOrFail();
+
+            $this->assertSame($email, $loan->borrower->email);
+
+            $this->assertSame(
+                now()->subDays($checkoutDays)->toDateTimeString(),
+                $loan->checkout_date->toDateTimeString()
+            );
+
+            $this->assertSame(
+                now()->subDays($dueDays)->toDateString(),
+                $loan->due_date->toDateString()
+            );
+
+            $this->assertNotNull($loan->return_date);
+
+            $this->assertSame(
+                now()->subDays($returnDays)->toDateTimeString(),
+                $loan->return_date->toDateTimeString()
+            );
+
+            $this->assertSame($condition, $loan->return_condition);
+            $this->assertSame($notes, $loan->return_condition_notes);
+            $this->assertNull($loan->active_equipment_id);
+            $this->assertSame('available', $equipment->status);
+        }
+    }
+
+    /**
+     * Verify seeded relationships, foreign keys, and date integrity.
+     */
+    public function test_seeded_loans_preserve_relationships_and_date_integrity(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $loans = Loan::with(['borrower', 'equipment'])->get();
+
+        $this->assertCount(6, $loans);
+
+        foreach ($loans as $loan) {
+            $this->assertNotNull($loan->borrower);
+            $this->assertNotNull($loan->equipment);
+
+            $this->assertSame($loan->borrower_id, $loan->borrower->id);
+            $this->assertSame($loan->equipment_id, $loan->equipment->id);
+
+            $this->assertSame('borrower', $loan->borrower->role);
+            $this->assertTrue($loan->borrower->is_active);
+
+            $this->assertTrue(
+                $loan->borrower->loans->contains($loan)
+            );
+
+            $this->assertTrue(
+                $loan->equipment->loans->contains($loan)
+            );
+
+            $this->assertInstanceOf(Carbon::class, $loan->checkout_date);
+            $this->assertInstanceOf(Carbon::class, $loan->due_date);
+
+            $this->assertTrue(
+                $loan->due_date->greaterThanOrEqualTo(
+                    $loan->checkout_date->copy()->startOfDay()
+                )
+            );
+
+            if ($loan->return_date !== null) {
+                $this->assertInstanceOf(Carbon::class, $loan->return_date);
+
+                $this->assertTrue(
+                    $loan->return_date->greaterThanOrEqualTo(
+                        $loan->checkout_date
+                    )
+                );
+            }
+        }
+
+        $borrowers = User::where('role', 'borrower')->get();
+
+        $this->assertCount(3, $borrowers);
+
+        foreach ($borrowers as $borrower) {
+            $this->assertCount(2, $borrower->loans);
+        }
     }
 }
