@@ -18,7 +18,13 @@ The [Laravel database baseline](#database-management) passed isolated tests on b
 
 Laravel Eloquent models, factories, and relationships are implemented for users, equipment, and loans. Automated tests verify model configuration, CRUD operations, attribute casting, mass-assignment protection, sensitive attribute serialization, relationships, and database constraint enforcement.
 
-Adoption of the persistent development database, Laravel authentication and authorization, and deployment to DreamHost are still pending.
+Laravel development seeders now provide demonstration accounts, equipment inventory, and active, overdue, and returned loans. Environment restrictions, database connection safeguards, transactional rollback, duplicate prevention, and existing data preservation have been verified.
+
+Database backup, restoration, and Laravel adoption have been successfully rehearsed using separate, isolated MySQL environments. All original records, identifiers, relationships, password hashes, and historical migration records remained unchanged.
+
+Development seeding has also been verified using the Docker local application environment and a separate persistent database volume.
+
+Adoption of the original persistent development database, Laravel authentication and authorization, and deployment to DreamHost are still pending.
 
 ## Features
 
@@ -289,17 +295,36 @@ If either service is unavailable, review the container logs before proceeding.
 
 ### 6. Populate Development Data
 
-For a new local development database, demonstration accounts and equipment records can be created using:
+Laravel manages development data seeding through the application seeders located in `backend/database/seeders/`.
+
+For a new local development database, run the following command after successfully applying the Laravel baseline:
 
 ```bash
-docker compose exec -e NODE_ENV=development app npm run seed
+docker compose exec laravel php artisan db:seed
 ```
 
-The Express application container uses `NODE_ENV=production` by default. The command temporarily overrides this value for local database seeding.
+The development seeders create:
 
-Seed only an empty local application after the baseline succeeds. Skip this step when using existing records. The baseline itself does not create accounts.
+- Five demonstration user accounts covering all three application roles.
+- Ten equipment records with asset tags, locations, conditions, and availability statuses.
+- Six loan records, including two overdue, two active non-overdue, and two returned loans.
 
-Never execute development seed commands against a production database.
+The database seeder coordinates user, equipment, and loan creation in dependency order within a single database transaction. If any operation fails, the transaction rolls back to prevent partially seeded application data.
+
+Development seeding includes the following safeguards:
+
+- Execution is restricted to approved local and testing environments.
+- MySQL connection settings and the selected write database are validated.
+- Existing application records prevent seeding.
+- Repeated execution preserves existing records without creating duplicates.
+- Individual seeders require coordinated execution and an active transaction.
+- Demonstration passwords are securely hashed.
+
+Seed only an empty local application database after the baseline succeeds. Skip this step when using existing records or adopting a historical Express database.
+
+The original Express seed files remain available for historical reference. Do not run both Express and Laravel development seeders against the same database.
+
+**Never execute development seed commands against a production database.**
 
 ### 7. Start the React Frontend
 
@@ -321,14 +346,23 @@ npm run dev
 
 ### Local Demonstration Accounts
 
-The following accounts are available after successfully seeding the local development database.
+The following accounts are available after successfully running the Laravel development seeders against an empty local application database.
 
-| Role      | Email                 | Password |
-| --------- | --------------------- | -------- |
-| Borrower  | borrower1@example.com | password |
-| Lab Staff | staff@example.com     | password |
+| Role            | Email                 | Password |
+| --------------- | --------------------- | -------- |
+| Department Lead | admin@example.com     | password |
+| Lab Staff       | staff@example.com     | password |
+| Borrower        | borrower1@example.com | password |
+| Borrower        | borrower2@example.com | password |
+| Borrower        | borrower3@example.com | password |
 
-These accounts are exclusively intended for local development and demonstration purposes.
+All demonstration passwords are hashed before being stored in the database.
+
+These accounts support development and testing across all three application roles, including equipment management, administrative workflows, active loans, overdue loans, and rental history.
+
+The demonstration credentials remain compatible with the existing Express authentication implementation during the Laravel transition.
+
+These accounts are exclusively intended for local development and demonstration purposes. Never provision these accounts or reuse their credentials in production.
 
 ## Docker Services
 
@@ -464,18 +498,35 @@ Run these commands from the repository root after configuring both environment f
 
 | Check                            | Result                                              |
 | -------------------------------- | --------------------------------------------------- |
-| Laravel / PHPUnit                | 81 tests passed with 3,383 assertions               |
+| Laravel / PHPUnit                | 106 tests passed with 4,212 assertions              |
 | Eloquent model testing           | 30 tests passed with 749 assertions                 |
+| Development seeder testing       | 25 tests passed with 829 assertions                 |
 | Express / Jest                   | 114 tests across 10 suites passed                   |
 | Node.js utilities                | 5 date, 2 loan display and 2 dashboard tests passed |
-| Total distinct automated tests   | 204 tests passed                                    |
+| Total distinct automated tests   | 229 tests passed                                    |
 | ESLint and Vite production build | Both passed                                         |
 
-Eloquent tests are included in the Laravel test total.
+Eloquent model and development seeder tests are included in the complete Laravel test total.
 
-Issue #22 verified the Express suite against both the historical SQL schema and a Laravel-created schema. Issue #23 verified the complete Laravel suite, the existing Express suite, standalone Node.js regression tests, ESLint, and the production frontend build.
+Issue #22 verified the Express suite against both the historical SQL schema and a Laravel-created schema.
 
-See the [compatibility procedure](docs/database-migration.md#6-verification-and-recovery) to repeat the Express compatibility tests against a Laravel-created schema.
+Issue #23 established Eloquent model compatibility, relationships, attribute protection, serialization, and database constraint enforcement.
+
+Issue #24 verified development seeding, environment restrictions, database connection safeguards, transactional rollback, duplicate prevention, and existing data preservation.
+
+Manual database verification for Issue #24 also included:
+
+- Backup creation and SHA-256 checksum verification.
+- Restoration into a separate MySQL environment.
+- Laravel adoption of the restored historical database.
+- Exact record comparisons before and after restoration and adoption.
+- Preservation of primary keys, relationships, historical loans, and migration records.
+- Repeated migration execution without modifying existing records.
+- Development seeding through the Docker local application environment using a separate persistent database volume.
+
+All 229 automated tests, ESLint checks, and the Vite production build passed following the implementation of Issue #24.
+
+See the [compatibility and recovery procedures](docs/database-migration.md#6-verification-and-recovery) for database verification and recovery instructions.
 
 ### Laravel Testing
 
@@ -527,6 +578,28 @@ The Eloquent test suite verifies:
 - Foreign key restrictions, historical record preservation, and loan date constraints.
 
 Eloquent tests verify the isolated MySQL environment before recreating application tables. They do not modify the persistent development database.
+
+Run only the [development seeder tests](backend/tests/Feature/DatabaseSeederTest.php):
+
+```bash
+docker compose run --rm --build laravel_test php artisan test --filter=DatabaseSeederTest
+```
+
+The development seeder test suite verifies:
+
+- Isolated database initialization and expected demonstration record counts.
+- User accounts, role assignments, password hashing, and sensitive attribute protection.
+- Equipment inventory, asset tags, locations, conditions, and availability statuses.
+- Active, overdue, and returned loan records.
+- Loan relationships, generated identifiers, and date integrity.
+- Repeated seeding safety and duplicate prevention.
+- Existing application record, identifier, timestamp, and relationship preservation.
+- Production and unauthorized environment rejection.
+- MySQL connection configuration and selected write database validation.
+- Transactional rollback and recovery following a seeding failure.
+- Individual seeder execution restrictions and coordinated transaction requirements.
+
+The development seeder suite contains 25 automated tests. These tests execute against the isolated Laravel MySQL testing database and do not modify persistent development data.
 
 ### Express Testing
 
@@ -621,7 +694,10 @@ Equipment-Rental/
 │   ├── app/               Laravel application logic
 │   ├── bootstrap/         Framework initialization and routing
 │   ├── config/            Laravel configuration
-│   ├── database/          Laravel migrations, factories, and seeders
+│   ├── database/          Laravel database management
+│   │   ├── factories/     Eloquent model factories
+│   │   ├── migrations/    Laravel-owned schema migrations
+│   │   └── seeders/       Protected development data seeders
 │   ├── public/            Laravel public entry point
 │   ├── resources/         Laravel application resources
 │   ├── routes/            Laravel web and API routes
@@ -641,7 +717,7 @@ Equipment-Rental/
 ├── migrations/            Existing SQL database migrations
 ├── public/                Frontend public assets
 ├── routes/                Existing Express API routes
-├── seed/                  Development demonstration data
+├── seed/                  Historical Express demonstration data
 ├── src/                   React frontend
 │   ├── components/        Reusable React components
 │   ├── context/           React context providers
@@ -701,9 +777,117 @@ Model factories provide test data for users, equipment, and loans without requir
 
 The Eloquent models establish the Laravel data-access foundation. Authentication workflows, authorization policies, business logic, and replacement API endpoints remain separate migration tasks.
 
+### Development Database Seeders
+
+Laravel manages development data provisioning through `backend/database/seeders/`.
+
+| Seeder            | Responsibility                                         |
+| ----------------- | ------------------------------------------------------ |
+| DevelopmentSeeder | Shared environment, database, and execution safeguards |
+| DatabaseSeeder    | Coordinated execution and transactional data creation  |
+| UserSeeder        | Demonstration accounts and password hashing            |
+| EquipmentSeeder   | Demonstration equipment inventory and locations        |
+| LoanSeeder        | Demonstration loan records and equipment availability  |
+
+The database seeder executes individual seeders in dependency order:
+
+1. Users.
+2. Equipment.
+3. Loans.
+
+All application records are created within a single database transaction. A failure during any stage rolls back the entire seeding operation.
+
+#### Demonstration Data
+
+| Record category          | Quantity |
+| ------------------------ | -------- |
+| Department Lead accounts | 1        |
+| Lab Staff accounts       | 1        |
+| Borrower accounts        | 3        |
+| Available equipment      | 4        |
+| Checked-out equipment    | 4        |
+| Equipment in maintenance | 1        |
+| Retired equipment        | 1        |
+| Overdue loans            | 2        |
+| Active non-overdue loans | 2        |
+| Returned loans           | 2        |
+
+Demonstration loan dates are generated relative to the seeding date to support current rental workflows and overdue equipment verification.
+
+#### Seeding Safeguards
+
+Development seeding is restricted to the following approved database configurations:
+
+| Environment | Host    | Port | Database              | Username     |
+| ----------- | ------- | ---- | --------------------- | ------------ |
+| Local       | db      | 3306 | equipment_checkout    | testuser     |
+| Testing     | db_test | 3306 | equipment_rental_test | laravel_test |
+
+The seeders validate the application environment, default database connection, MySQL driver, configured connection properties, and actual selected write database.
+
+Individual seeders require explicit coordinated execution authorization and an active database transaction. These safeguards prevent accidental standalone execution but do not replace database access controls.
+
+If any application records already exist in the users, equipment, or loans tables, the database seeder skips data creation. Existing records are never intentionally deleted, replaced, or updated by the development seeders.
+
+Run development seeding only after successfully applying the Laravel baseline:
+
+```bash
+docker compose exec laravel php artisan db:seed
+```
+
+Repeated execution is safe and preserves existing application records.
+
+The original Express seed files remain available for historical reference during the backend transition. Laravel is the preferred development seeding mechanism.
+
+Development seeders must never be executed against production databases.
+
 ### Rollback and recovery
 
-The baseline blocks rollback to protect all five application tables. A test-only migration verified that a later change can be applied and reversed independently on both installation paths. If a migration fails, inspect the physical schema and both ledgers before retrying. Preserve the database and follow the [recovery procedure](docs/database-migration.md#6-verification-and-recovery).
+The baseline blocks rollback to protect all five application tables. A test-only migration verified that a later change can be applied and reversed independently on both installation paths.
+
+Development seeding uses transactional rollback to prevent partially created demonstration data. Automated tests verify that a seeding failure preserves database integrity and permits successful subsequent seeding.
+
+#### Backup and Restoration
+
+Before adopting an existing database:
+
+1. Suspend application writes and schema changes.
+2. Verify the source database identity and connection configuration.
+3. Create a consistent MySQL backup containing the application schema and records.
+4. Store the backup outside the repository.
+5. Generate and verify a SHA-256 backup checksum.
+6. Restore the backup into a separate, isolated MySQL database.
+7. Compare restored records against the original database.
+8. Apply the Laravel baseline to the restored database.
+9. Verify record preservation, identifiers, relationships, and migration ledgers.
+10. Repeat migration execution to confirm that no additional changes occur.
+
+#### Verified Recovery Rehearsal
+
+Issue #24 successfully rehearsed backup creation, restoration, and Laravel baseline adoption using representative historical Express application records in separate Docker Compose environments.
+
+The rehearsal verified:
+
+- Backup file integrity through SHA-256 checksums.
+- Independent source and recovery MySQL server identities.
+- Restoration of all five historical application tables.
+- Exact record preservation through deterministic table checksums.
+- Preservation of user accounts, password hashes, roles, and account states.
+- Preservation of equipment identifiers, locations, conditions, and availability.
+- Preservation of active and returned loans and their relationships.
+- Preservation of historical Express migration records.
+- Successful Laravel baseline registration.
+- Repeated migration execution without modifying historical records.
+
+Development seeding was also verified against a separate persistent Docker database volume without modifying the original development database.
+
+The original persistent development database and production databases were not modified during these rehearsals.
+
+If a migration fails, inspect the physical schema and both migration ledgers before retrying. Preserve the database and follow the [recovery procedure](docs/database-migration.md#6-verification-and-recovery).
+
+Never execute destructive migration commands, development seeders, or database volume deletion against data that must be preserved.
+
+Keep database backups, credentials, and recovery artifacts outside version control.
 
 ## Development Workflow
 
@@ -767,9 +951,9 @@ Branch protection rules are intended to preserve application stability throughou
 
 - [x] Establish Laravel schema management and verify the baseline on isolated MySQL databases.
 - [x] Implement Eloquent models and relationships.
+- [x] Implement protected development seeders and verify database backup, restoration, and data preservation through isolated adoption rehearsals.
 - [ ] Migrate authentication functionality.
 - [ ] Implement role-based authorization.
-- [ ] Preserve existing database records during persistent database adoption.
 - [ ] Verify authentication and database security.
 
 ### Sprint 3 — Core Application Migration
