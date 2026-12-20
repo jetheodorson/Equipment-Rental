@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Equipment;
 use App\Models\Loan;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
@@ -227,5 +228,165 @@ class EloquentModelsTest extends TestCase
 
         $this->assertIsBool($user->is_active);
         $this->assertFalse($user->is_active);
+    }
+
+    /**
+     * Verify equipment creation, retrieval, updating, and deletion.
+     */
+    public function test_equipment_supports_crud_operations(): void
+    {
+        $equipment = Equipment::factory()->create([
+            'name' => 'Dell Laptop',
+            'asset_tag' => 'EQ-1001',
+            'description' => 'Development laptop',
+            'location' => 'Room 101',
+        ]);
+
+        $this->assertTrue($equipment->exists);
+
+        $this->assertDatabaseHas('equipment', [
+            'id' => $equipment->id,
+            'name' => 'Dell Laptop',
+            'asset_tag' => 'EQ-1001',
+            'location' => 'Room 101',
+        ]);
+
+        $retrieved = Equipment::findOrFail($equipment->id);
+
+        $this->assertSame($equipment->id, $retrieved->id);
+        $this->assertSame('Dell Laptop', $retrieved->name);
+        $this->assertSame('EQ-1001', $retrieved->asset_tag);
+        $this->assertSame('Development laptop', $retrieved->description);
+
+        $retrieved->update([
+            'name' => 'Updated Laptop',
+            'location' => 'Room 202',
+            'equipment_condition' => 'fair',
+        ]);
+
+        $retrieved->refresh();
+
+        $this->assertSame('Updated Laptop', $retrieved->name);
+        $this->assertSame('Room 202', $retrieved->location);
+        $this->assertSame('fair', $retrieved->equipment_condition);
+
+        $retrieved->delete();
+
+        $this->assertDatabaseMissing('equipment', [
+            'id' => $equipment->id,
+        ]);
+    }
+
+    /**
+     * Verify database defaults and nullable equipment attributes.
+     */
+    public function test_equipment_uses_database_defaults(): void
+    {
+        $equipment = Equipment::create([
+            'name' => 'Test Projector',
+            'asset_tag' => 'EQ-2001',
+        ]);
+
+        $equipment->refresh();
+
+        $this->assertSame('available', $equipment->status);
+        $this->assertSame('good', $equipment->equipment_condition);
+        $this->assertNull($equipment->description);
+        $this->assertNull($equipment->location);
+        $this->assertNotNull($equipment->created_at);
+        $this->assertNotNull($equipment->updated_at);
+    }
+
+    /**
+     * Verify protected equipment attributes cannot be mass assigned.
+     */
+    public function test_equipment_mass_assignment_protection(): void
+    {
+        $equipment = Equipment::factory()->create()->refresh();
+
+        $originalId = $equipment->id;
+        $originalCreatedAt = $equipment->created_at->toDateTimeString();
+
+        $equipment->fill([
+            'id' => 999999,
+            'name' => 'Updated Camera',
+            'asset_tag' => 'EQ-3001',
+            'description' => 'Updated description',
+            'location' => 'Room 303',
+            'equipment_condition' => 'excellent',
+            'status' => 'retired',
+            'created_at' => '2000-01-01 00:00:00',
+            'updated_at' => '2000-01-01 00:00:00',
+        ]);
+
+        $equipment->save();
+        $equipment->refresh();
+
+        $this->assertSame($originalId, $equipment->id);
+        $this->assertSame('Updated Camera', $equipment->name);
+        $this->assertSame('EQ-3001', $equipment->asset_tag);
+        $this->assertSame('Updated description', $equipment->description);
+        $this->assertSame('Room 303', $equipment->location);
+        $this->assertSame('excellent', $equipment->equipment_condition);
+        $this->assertSame('available', $equipment->status);
+
+        $this->assertSame(
+            $originalCreatedAt,
+            $equipment->created_at->toDateTimeString()
+        );
+
+        $this->assertNotSame(
+            '2000-01-01 00:00:00',
+            $equipment->updated_at->toDateTimeString()
+        );
+    }
+
+    /**
+     * Verify timestamp casting and explicit inventory status updates.
+     */
+    public function test_equipment_attribute_casting_and_status_updates(): void
+    {
+        $equipment = Equipment::factory()->create()->refresh();
+
+        $this->assertInstanceOf(Carbon::class, $equipment->created_at);
+        $this->assertInstanceOf(Carbon::class, $equipment->updated_at);
+
+        $equipment->status = 'maintenance';
+        $equipment->save();
+        $equipment->refresh();
+
+        $this->assertSame('maintenance', $equipment->status);
+
+        $equipment->status = 'available';
+        $equipment->save();
+        $equipment->refresh();
+
+        $this->assertSame('available', $equipment->status);
+    }
+
+    /**
+     * Verify MySQL rejects duplicate equipment asset tags.
+     */
+    public function test_equipment_rejects_duplicate_asset_tags(): void
+    {
+        Equipment::factory()->create([
+            'asset_tag' => 'EQ-4001',
+        ]);
+
+        try {
+            Equipment::factory()->create([
+                'asset_tag' => 'EQ-4001',
+            ]);
+
+            $this->fail('Duplicate equipment asset tag was accepted.');
+        } catch (QueryException $exception) {
+            $this->assertSame('23000', $exception->errorInfo[0]);
+            $this->assertSame(1062, $exception->errorInfo[1]);
+        }
+
+        $this->assertSame(
+            1,
+            Equipment::where('asset_tag', 'EQ-4001')->count()
+        );
     }
 }
