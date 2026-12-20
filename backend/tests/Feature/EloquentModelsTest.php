@@ -655,4 +655,208 @@ class EloquentModelsTest extends TestCase
                 ->count()
         );
     }
+
+    /**
+     * Verify borrowers retrieve only their own loans.
+     */
+    public function test_user_retrieves_only_associated_loans(): void
+    {
+        $borrower = User::factory()->create();
+        $otherBorrower = User::factory()->create();
+
+        $firstLoan = Loan::factory()->create([
+            'borrower_id' => $borrower->id,
+        ]);
+
+        $secondLoan = Loan::factory()->create([
+            'borrower_id' => $borrower->id,
+        ]);
+
+        $unrelatedLoan = Loan::factory()->create([
+            'borrower_id' => $otherBorrower->id,
+        ]);
+
+        $loans = $borrower->loans;
+
+        $this->assertCount(2, $loans);
+        $this->assertTrue($loans->contains($firstLoan));
+        $this->assertTrue($loans->contains($secondLoan));
+        $this->assertFalse($loans->contains($unrelatedLoan));
+
+        foreach ($loans as $loan) {
+            $this->assertInstanceOf(Loan::class, $loan);
+            $this->assertSame($borrower->id, $loan->borrower_id);
+        }
+
+        $this->assertCount(1, $otherBorrower->loans);
+    }
+
+    /**
+     * Verify equipment retrieves its complete loan history.
+     */
+    public function test_equipment_retrieves_complete_loan_history(): void
+    {
+        $equipment = Equipment::factory()->create([
+            'status' => 'checked_out',
+        ]);
+
+        $returnedLoan = Loan::factory()->create([
+            'equipment_id' => $equipment->id,
+            'checkout_date' => '2026-12-01 09:00:00',
+            'due_date' => '2026-12-08',
+            'return_date' => '2026-12-05 14:00:00',
+            'return_condition' => 'good',
+        ]);
+
+        $activeLoan = Loan::factory()->create([
+            'equipment_id' => $equipment->id,
+            'checkout_date' => '2026-12-10 09:00:00',
+            'due_date' => '2026-12-17',
+        ]);
+
+        $unrelatedLoan = Loan::factory()->create();
+
+        $history = $equipment->loans;
+
+        $this->assertCount(2, $history);
+        $this->assertTrue($history->contains($returnedLoan));
+        $this->assertTrue($history->contains($activeLoan));
+        $this->assertFalse($history->contains($unrelatedLoan));
+
+        foreach ($history as $loan) {
+            $this->assertInstanceOf(Loan::class, $loan);
+            $this->assertSame($equipment->id, $loan->equipment_id);
+        }
+
+        $this->assertCount(1, $history->whereNull('return_date'));
+        $this->assertCount(1, $history->whereNotNull('return_date'));
+    }
+
+    /**
+     * Verify each loan belongs to the correct borrower.
+     */
+    public function test_loan_retrieves_correct_borrower(): void
+    {
+        $unrelatedUser = User::factory()->create();
+
+        $borrower = User::factory()->create([
+            'name' => 'Assigned Borrower',
+            'email' => 'assigned@example.com',
+        ]);
+
+        $loan = Loan::factory()->create([
+            'borrower_id' => $borrower->id,
+        ]);
+
+        $associatedBorrower = $loan->borrower;
+
+        $this->assertInstanceOf(User::class, $associatedBorrower);
+        $this->assertTrue($associatedBorrower->is($borrower));
+        $this->assertFalse($associatedBorrower->is($unrelatedUser));
+
+        $this->assertSame(
+            $loan->borrower_id,
+            $associatedBorrower->id
+        );
+
+        $this->assertSame('Assigned Borrower', $associatedBorrower->name);
+        $this->assertSame('assigned@example.com', $associatedBorrower->email);
+    }
+
+    /**
+     * Verify each loan belongs to the correct equipment item.
+     */
+    public function test_loan_retrieves_correct_equipment(): void
+    {
+        $unrelatedEquipment = Equipment::factory()->create();
+
+        $equipment = Equipment::factory()->create([
+            'name' => 'Assigned Laptop',
+            'asset_tag' => 'EQ-5001',
+            'status' => 'checked_out',
+        ]);
+
+        $loan = Loan::factory()->create([
+            'equipment_id' => $equipment->id,
+        ]);
+
+        $associatedEquipment = $loan->equipment;
+
+        $this->assertInstanceOf(Equipment::class, $associatedEquipment);
+        $this->assertTrue($associatedEquipment->is($equipment));
+        $this->assertFalse($associatedEquipment->is($unrelatedEquipment));
+
+        $this->assertSame(
+            $loan->equipment_id,
+            $associatedEquipment->id
+        );
+
+        $this->assertSame('Assigned Laptop', $associatedEquipment->name);
+        $this->assertSame('EQ-5001', $associatedEquipment->asset_tag);
+        $this->assertSame('checked_out', $associatedEquipment->status);
+    }
+
+    /**
+     * Verify users and equipment without loans return empty collections.
+     */
+    public function test_models_without_loans_return_empty_collections(): void
+    {
+        $borrower = User::factory()->create();
+        $equipment = Equipment::factory()->create();
+
+        $this->assertTrue($borrower->loans->isEmpty());
+        $this->assertTrue($equipment->loans->isEmpty());
+
+        $this->assertCount(0, $borrower->loans);
+        $this->assertCount(0, $equipment->loans);
+
+        $this->assertSame(0, $borrower->loans()->count());
+        $this->assertSame(0, $equipment->loans()->count());
+    }
+
+    /**
+     * Verify eager-loaded relationships resolve correctly
+     * without exposing sensitive borrower attributes.
+     */
+    public function test_loan_relationships_support_eager_loading(): void
+    {
+        Loan::factory()->count(3)->create();
+
+        $loans = Loan::with(['borrower', 'equipment'])->get();
+
+        $this->assertCount(3, $loans);
+
+        foreach ($loans as $loan) {
+            $this->assertTrue($loan->relationLoaded('borrower'));
+            $this->assertTrue($loan->relationLoaded('equipment'));
+
+            $this->assertInstanceOf(User::class, $loan->borrower);
+            $this->assertInstanceOf(Equipment::class, $loan->equipment);
+
+            $this->assertSame(
+                $loan->borrower_id,
+                $loan->borrower->id
+            );
+
+            $this->assertSame(
+                $loan->equipment_id,
+                $loan->equipment->id
+            );
+
+            $serialized = $loan->toArray();
+
+            $this->assertArrayHasKey('borrower', $serialized);
+            $this->assertArrayHasKey('equipment', $serialized);
+
+            $this->assertArrayNotHasKey(
+                'password_hash',
+                $serialized['borrower']
+            );
+
+            $this->assertStringNotContainsString(
+                'password_hash',
+                $loan->toJson()
+            );
+        }
+    }
 }
