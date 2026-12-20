@@ -128,6 +128,120 @@ return new class extends Migration
     ];
 
     /**
+     * Expected primary, unique, and secondary indexes.
+     * Column order is significant for composite indexes.
+     */
+    private const EXPECTED_INDEXES = [
+        'app_setup' => [
+            'PRIMARY' => [
+                'columns' => ['id'],
+                'unique' => true,
+            ],
+        ],
+
+        'schema_migrations' => [
+            'PRIMARY' => [
+                'columns' => ['id'],
+                'unique' => true,
+            ],
+            'filename' => [
+                'columns' => ['filename'],
+                'unique' => true,
+            ],
+        ],
+
+        'users' => [
+            'PRIMARY' => [
+                'columns' => ['id'],
+                'unique' => true,
+            ],
+            'email' => [
+                'columns' => ['email'],
+                'unique' => true,
+            ],
+        ],
+
+        'equipment' => [
+            'PRIMARY' => [
+                'columns' => ['id'],
+                'unique' => true,
+            ],
+            'asset_tag' => [
+                'columns' => ['asset_tag'],
+                'unique' => true,
+            ],
+            'idx_equipment_status' => [
+                'columns' => ['status'],
+                'unique' => false,
+            ],
+        ],
+
+        'loans' => [
+            'PRIMARY' => [
+                'columns' => ['id'],
+                'unique' => true,
+            ],
+            'idx_loans_borrower' => [
+                'columns' => ['borrower_id'],
+                'unique' => false,
+            ],
+            'idx_loans_equipment' => [
+                'columns' => ['equipment_id'],
+                'unique' => false,
+            ],
+            'idx_loans_due_date' => [
+                'columns' => ['due_date'],
+                'unique' => false,
+            ],
+            'uq_loans_active_equipment' => [
+                'columns' => ['active_equipment_id'],
+                'unique' => true,
+            ],
+        ],
+    ];
+
+    /**
+     * Expected foreign key relationships and referential actions.
+     */
+    private const EXPECTED_FOREIGN_KEYS = [
+        'loans' => [
+            'fk_loans_borrower' => [
+                'columns' => ['borrower_id'],
+                'referenced_table' => 'users',
+                'referenced_columns' => ['id'],
+                'on_delete' => 'RESTRICT',
+                'on_update' => 'NO ACTION',
+            ],
+
+            'fk_loans_equipment' => [
+                'columns' => ['equipment_id'],
+                'referenced_table' => 'equipment',
+                'referenced_columns' => ['id'],
+                'on_delete' => 'RESTRICT',
+                'on_update' => 'NO ACTION',
+            ],
+        ],
+    ];
+
+    /**
+     * Expected database-level CHECK constraints.
+     * Preserve the final loan date validation rules.
+     */
+    private const EXPECTED_CHECK_CONSTRAINTS = [
+        'loans' => [
+            'chk_loans_due_date' => [
+                'expression' => 'due_date >= DATE(checkout_date)',
+                'enforced' => 'YES',
+            ],
+
+            'chk_loans_return_date' => [
+                'expression' => 'return_date IS NULL OR return_date >= checkout_date',
+                'enforced' => 'YES',
+            ],
+        ],
+    ];
+
+    /**
      * Establish the Equipment Rental database baseline.
      */
     public function up(): void
@@ -349,6 +463,9 @@ return new class extends Migration
     {
         $this->validateMigrationHistory();
         $this->validateTableColumns();
+        $this->validateIndexes();
+        $this->validateForeignKeys();
+        $this->validateCheckConstraints();
 
         // Additional schema validation will be implemented next.
         throw new RuntimeException(
@@ -583,6 +700,373 @@ return new class extends Migration
                 . implode(PHP_EOL, $errors)
             );
         }
+    }
+
+    /**
+     * Verify primary keys, unique indexes, secondary indexes,
+     * and indexed column ordering.
+     */
+    private function validateIndexes(): void
+    {
+        $errors = [];
+
+        foreach (self::EXPECTED_INDEXES as $table => $expectedIndexes) {
+            $rows = DB::table('information_schema.STATISTICS')
+                ->where('TABLE_SCHEMA', DB::connection()->getDatabaseName())
+                ->where('TABLE_NAME', $table)
+                ->orderBy('INDEX_NAME')
+                ->orderBy('SEQ_IN_INDEX')
+                ->get([
+                    'INDEX_NAME',
+                    'COLUMN_NAME',
+                    'NON_UNIQUE',
+                    'SUB_PART',
+                    'INDEX_TYPE',
+                    'IS_VISIBLE',
+                    'COLLATION',
+                ]);
+
+            $actualIndexes = [];
+
+            foreach ($rows as $row) {
+                $name = $row->INDEX_NAME;
+
+                $actualIndexes[$name]['columns'][] = $row->COLUMN_NAME;
+                $actualIndexes[$name]['unique'] = (int) $row->NON_UNIQUE === 0;
+
+                // Baseline indexes use complete columns.
+                if ($row->SUB_PART !== null) {
+                    $errors[] = "Unexpected prefix index: {$table}.{$name}";
+                }
+
+                // All baseline indexes use BTREE.
+                if (strtoupper($row->INDEX_TYPE) !== 'BTREE') {
+                    $errors[] = "Unexpected index type for {$table}.{$name}: "
+                        . $row->INDEX_TYPE;
+                }
+
+                // Baseline indexes must remain visible.
+                if ($row->IS_VISIBLE !== 'YES') {
+                    $errors[] = "Invisible index detected: {$table}.{$name}";
+                }
+
+                // Baseline indexes use ascending column order.
+                if ($row->COLLATION !== 'A') {
+                    $errors[] = "Unexpected index ordering for {$table}.{$name}";
+                }
+            }
+
+            $missingIndexes = array_diff(
+                array_keys($expectedIndexes),
+                array_keys($actualIndexes)
+            );
+
+            $unexpectedIndexes = array_diff(
+                array_keys($actualIndexes),
+                array_keys($expectedIndexes)
+            );
+
+            if (!empty($missingIndexes)) {
+                $errors[] = "Missing indexes in {$table}: "
+                    . implode(', ', $missingIndexes);
+            }
+
+            if (!empty($unexpectedIndexes)) {
+                $errors[] = "Unexpected indexes in {$table}: "
+                    . implode(', ', $unexpectedIndexes);
+            }
+
+            foreach ($expectedIndexes as $name => $expected) {
+                if (!isset($actualIndexes[$name])) {
+                    continue;
+                }
+
+                $actual = $actualIndexes[$name];
+
+                if ($actual['columns'] !== $expected['columns']) {
+                    $errors[] = "Index column mismatch for {$table}.{$name}: "
+                        . 'expected ' . implode(', ', $expected['columns'])
+                        . ', found ' . implode(', ', $actual['columns']);
+                }
+
+                if ($actual['unique'] !== $expected['unique']) {
+                    $errors[] = "Index uniqueness mismatch for {$table}.{$name}: "
+                        . 'expected ' . var_export($expected['unique'], true)
+                        . ', found ' . var_export($actual['unique'], true);
+                }
+            }
+        }
+
+        if (!empty($errors)) {
+            throw new RuntimeException(
+                'Equipment Rental index validation failed:'
+                . PHP_EOL
+                . implode(PHP_EOL, $errors)
+            );
+        }
+    }
+
+    /**
+     * Verify foreign key relationships, referenced columns,
+     * and referential actions across all application tables.
+     */
+    private function validateForeignKeys(): void
+    {
+        $errors = [];
+        $database = DB::connection()->getDatabaseName();
+
+        $rows = DB::table('information_schema.KEY_COLUMN_USAGE as kcu')
+            ->join(
+                'information_schema.REFERENTIAL_CONSTRAINTS as rc',
+                function ($join) {
+                    $join->on('kcu.CONSTRAINT_SCHEMA', '=', 'rc.CONSTRAINT_SCHEMA')
+                        ->on('kcu.CONSTRAINT_NAME', '=', 'rc.CONSTRAINT_NAME')
+                        ->on('kcu.TABLE_NAME', '=', 'rc.TABLE_NAME');
+                }
+            )
+            ->where('kcu.TABLE_SCHEMA', $database)
+            ->whereIn('kcu.TABLE_NAME', self::APPLICATION_TABLES)
+            ->whereNotNull('kcu.REFERENCED_TABLE_NAME')
+            ->orderBy('kcu.TABLE_NAME')
+            ->orderBy('kcu.CONSTRAINT_NAME')
+            ->orderBy('kcu.ORDINAL_POSITION')
+            ->get([
+                'kcu.TABLE_NAME',
+                'kcu.CONSTRAINT_NAME',
+                'kcu.COLUMN_NAME',
+                'kcu.REFERENCED_TABLE_SCHEMA',
+                'kcu.REFERENCED_TABLE_NAME',
+                'kcu.REFERENCED_COLUMN_NAME',
+                'rc.DELETE_RULE',
+                'rc.UPDATE_RULE',
+            ]);
+
+        $actualForeignKeys = [];
+
+        foreach ($rows as $row) {
+            $table = $row->TABLE_NAME;
+            $name = $row->CONSTRAINT_NAME;
+
+            // Prevent unexpected cross-database relationships.
+            if ($row->REFERENCED_TABLE_SCHEMA !== $database) {
+                $errors[] = "Unexpected referenced database for {$table}.{$name}: "
+                    . $row->REFERENCED_TABLE_SCHEMA;
+            }
+
+            $actualForeignKeys[$table][$name]['columns'][] =
+                $row->COLUMN_NAME;
+
+            $actualForeignKeys[$table][$name]['referenced_table'] =
+                $row->REFERENCED_TABLE_NAME;
+
+            $actualForeignKeys[$table][$name]['referenced_columns'][] =
+                $row->REFERENCED_COLUMN_NAME;
+
+            $actualForeignKeys[$table][$name]['on_delete'] =
+                $row->DELETE_RULE;
+
+            $actualForeignKeys[$table][$name]['on_update'] =
+                $row->UPDATE_RULE;
+        }
+
+        foreach (self::APPLICATION_TABLES as $table) {
+            $expectedKeys = self::EXPECTED_FOREIGN_KEYS[$table] ?? [];
+            $actualKeys = $actualForeignKeys[$table] ?? [];
+
+            $missingKeys = array_diff(
+                array_keys($expectedKeys),
+                array_keys($actualKeys)
+            );
+
+            $unexpectedKeys = array_diff(
+                array_keys($actualKeys),
+                array_keys($expectedKeys)
+            );
+
+            if (!empty($missingKeys)) {
+                $errors[] = "Missing foreign keys in {$table}: "
+                    . implode(', ', $missingKeys);
+            }
+
+            if (!empty($unexpectedKeys)) {
+                $errors[] = "Unexpected foreign keys in {$table}: "
+                    . implode(', ', $unexpectedKeys);
+            }
+
+            foreach ($expectedKeys as $name => $expected) {
+                if (!isset($actualKeys[$name])) {
+                    continue;
+                }
+
+                $actual = $actualKeys[$name];
+
+                foreach ($expected as $property => $expectedValue) {
+                    $actualValue = $actual[$property];
+
+                    // InnoDB treats NO ACTION and RESTRICT equivalently.
+                    if (in_array($property, ['on_delete', 'on_update'], true)) {
+                        if ($expectedValue === 'NO ACTION') {
+                            $expectedValue = 'RESTRICT';
+                        }
+
+                        if ($actualValue === 'NO ACTION') {
+                            $actualValue = 'RESTRICT';
+                        }
+                    }
+
+                    if ($actualValue !== $expectedValue) {
+                        $errors[] = "Foreign key mismatch for {$table}.{$name} "
+                            . "({$property}): "
+                            . 'expected ' . var_export($expectedValue, true)
+                            . ', found ' . var_export($actualValue, true);
+                    }
+                }
+            }
+        }
+
+        if (!empty($errors)) {
+            throw new RuntimeException(
+                'Equipment Rental foreign key validation failed:'
+                . PHP_EOL
+                . implode(PHP_EOL, $errors)
+            );
+        }
+    }
+
+    /**
+     * Verify database CHECK constraints and enforcement status.
+     */
+    private function validateCheckConstraints(): void
+    {
+        $errors = [];
+        $database = DB::connection()->getDatabaseName();
+
+        $rows = DB::table('information_schema.TABLE_CONSTRAINTS as tc')
+            ->join(
+                'information_schema.CHECK_CONSTRAINTS as cc',
+                function ($join) {
+                    $join->on('tc.CONSTRAINT_SCHEMA', '=', 'cc.CONSTRAINT_SCHEMA')
+                        ->on('tc.CONSTRAINT_NAME', '=', 'cc.CONSTRAINT_NAME');
+                }
+            )
+            ->where('tc.TABLE_SCHEMA', $database)
+            ->where('tc.CONSTRAINT_TYPE', 'CHECK')
+            ->whereIn('tc.TABLE_NAME', self::APPLICATION_TABLES)
+            ->get([
+                'tc.TABLE_NAME',
+                'tc.CONSTRAINT_NAME',
+                'tc.ENFORCED',
+                'cc.CHECK_CLAUSE',
+            ]);
+
+        $actualConstraints = [];
+
+        foreach ($rows as $row) {
+            $actualConstraints[$row->TABLE_NAME][$row->CONSTRAINT_NAME] = [
+                'expression' => $row->CHECK_CLAUSE,
+                'enforced' => $row->ENFORCED,
+            ];
+        }
+
+        foreach (self::APPLICATION_TABLES as $table) {
+            $expectedChecks = self::EXPECTED_CHECK_CONSTRAINTS[$table] ?? [];
+            $actualChecks = $actualConstraints[$table] ?? [];
+
+            $missingChecks = array_diff(
+                array_keys($expectedChecks),
+                array_keys($actualChecks)
+            );
+
+            $unexpectedChecks = array_diff(
+                array_keys($actualChecks),
+                array_keys($expectedChecks)
+            );
+
+            if (!empty($missingChecks)) {
+                $errors[] = "Missing CHECK constraints in {$table}: "
+                    . implode(', ', $missingChecks);
+            }
+
+            if (!empty($unexpectedChecks)) {
+                $errors[] = "Unexpected CHECK constraints in {$table}: "
+                    . implode(', ', $unexpectedChecks);
+            }
+
+            foreach ($expectedChecks as $name => $expected) {
+                if (!isset($actualChecks[$name])) {
+                    continue;
+                }
+
+                $actual = $actualChecks[$name];
+
+                if ($actual['enforced'] !== $expected['enforced']) {
+                    $errors[] = "CHECK enforcement mismatch for {$table}.{$name}: "
+                        . "expected {$expected['enforced']}, "
+                        . "found {$actual['enforced']}";
+                }
+
+                $expectedExpression = $this->normalizeCheckExpression(
+                    $expected['expression']
+                );
+
+                $actualExpression = $this->normalizeCheckExpression(
+                    $actual['expression']
+                );
+
+                if ($actualExpression !== $expectedExpression) {
+                    $errors[] = "CHECK expression mismatch for {$table}.{$name}: "
+                        . "expected {$expected['expression']}, "
+                        . "found {$actual['expression']}";
+                }
+            }
+        }
+
+        if (!empty($errors)) {
+            throw new RuntimeException(
+                'Equipment Rental CHECK constraint validation failed:'
+                . PHP_EOL
+                . implode(PHP_EOL, $errors)
+            );
+        }
+    }
+
+    /**
+     * Normalize known MySQL formatting variations in baseline
+     * loan date CHECK expressions.
+     */
+    private function normalizeCheckExpression(string $expression): string
+    {
+        $expression = strtolower(trim($expression));
+        $expression = str_replace('`', '', $expression);
+        $expression = preg_replace('/\s+/', ' ', $expression);
+
+        // Normalize comparison operator spacing.
+        $expression = preg_replace('/\s*>=\s*/', ' >= ', $expression);
+
+        // Normalize equivalent calendar date conversions.
+        $expression = preg_replace(
+            '/cast\(\s*checkout_date\s+as\s+date\s*\)/',
+            'date(checkout_date)',
+            $expression
+        );
+
+        // Remove redundant parentheses around known predicates.
+        $predicates = [
+            'due_date >= date(checkout_date)',
+            'return_date is null',
+            'return_date >= checkout_date',
+            'return_date is null or return_date >= checkout_date',
+        ];
+
+        foreach ($predicates as $predicate) {
+            $expression = str_replace(
+                '(' . $predicate . ')',
+                $predicate,
+                $expression
+            );
+        }
+
+        return $expression;
     }
 
     /**
