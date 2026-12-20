@@ -5,7 +5,14 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
+      // Laravel API requests.
       "/api": {
+        target: "http://127.0.0.1:8000",
+        changeOrigin: true,
+      },
+
+      // Laravel Sanctum CSRF cookie initialization.
+      "/sanctum": {
         target: "http://127.0.0.1:8000",
         changeOrigin: true,
       },
