@@ -1,8 +1,10 @@
 # Equipment Rental — Database Migration Strategy
 
-**Sprint 2 · Issue #22** — The [Laravel baseline](../backend/database/migrations/2026_12_19_044708_establish_equipment_rental_baseline.php) passed fresh installation and adoption tests on isolated MySQL 8 databases. Adoption of the persistent development database, a backup restoration rehearsal and DreamHost deployment remain pending.
+**Sprint 2 · Issue #22** — The [Laravel baseline](../backend/database/migrations/2026_12_19_044708_establish_equipment_rental_baseline.php) passed fresh installation and adoption tests on isolated MySQL 8 databases. Issue #24 subsequently verified backup restoration and baseline adoption using representative historical records. Adoption of the persistent development database and DreamHost deployment remain pending.
 
 **Sprint 2 · Issue #23** — Eloquent models, factories and relationships are implemented for users, equipment and loans. Model compatibility, attribute protection, serialization, CRUD operations and database constraint enforcement passed isolated MySQL testing. No additional schema migrations were required.
+
+**Sprint 2 · Issue #24** — Protected Laravel development seeders are implemented for users, equipment and loans. Environment restrictions, database connection safeguards, coordinated execution, transactional rollback, duplicate prevention and existing record preservation passed automated testing. Independent MySQL backup, restoration, baseline adoption and local development seeding rehearsals were completed without modifying the original persistent development database.
 
 **Starting Express no longer runs migrations.** Provision the schema explicitly before serving requests. Never run the Express SQL runner against a Laravel-created database.
 
@@ -16,6 +18,24 @@
 | Express CI        | GitHub Actions MySQL service | `equipment_checkout`     | Temporary database on the CI runner     |
 
 The development database uses the Compose volume `mysql_data`. All three local database services use internal port 3306. Laravel connects through PDO MySQL. A database name alone cannot identify the environment. Check the host and database together.
+
+### Isolated recovery and seeding environments
+
+Issue #24 used independent Docker Compose projects for manual database verification.
+
+| Compose project             | Database service | Storage                          | Purpose                                    |
+| --------------------------- | ---------------- | -------------------------------- | ------------------------------------------ |
+| `equipment-rental`          | `db_test`        | Temporary                        | Historical database backup source          |
+| `equipment-rental-recovery` | `db_test`        | Temporary                        | Backup restoration and baseline adoption   |
+| `equipment-rental-seeding`  | `db`             | Project-scoped persistent volume | Fresh installation and development seeding |
+
+Each rehearsal environment used an independent MySQL server identity and Docker network.
+
+The local development seeding project used a separate named MySQL volume. The original persistent development database remained stopped during this rehearsal to avoid host port conflicts.
+
+Database names, service names and credentials may be identical across independent Compose projects. Verify the Compose project, selected database, server identity and storage configuration before performing database modification or recovery operations.
+
+Stopping a temporary MySQL testing service discards its database contents. Removing a persistent MySQL volume deletes its stored records.
 
 ### Sprint 1 evidence before the handoff
 
@@ -41,7 +61,13 @@ The root [migration runner](../migrate.js) creates `schema_migrations` if needed
 | `010_add_equipment_location.sql`     | Equipment location                |
 | `011_change_loan_due_date.sql`       | Calendar due dates                |
 
-Files 006–008 are development fixtures under [seed](../seed/). Their absence from the migration ledger is expected. Migration 005 now executes only `SELECT 1`. Provision accounts separately.
+Files 006–008 are historical Express development fixtures under [seed](../seed/). Their absence from the migration ledger is expected. Migration 005 now executes only `SELECT 1`.
+
+Laravel development seeders now provide demonstration accounts, equipment and loan records independently of schema migrations.
+
+The historical Express seed files and runner remain available for reference during the backend transition. Do not execute both seeding implementations against the same database.
+
+Production account provisioning requires a separately authorized procedure and must not use development demonstration seeders.
 
 Keep applied SQL files and filenames unchanged. The runner does not verify checksums. If execution stops before completion is recorded, inspect the actual schema and data before retrying. Earlier statements may already have taken effect.
 
@@ -134,15 +160,123 @@ Both paths verify InnoDB, table default collation `utf8mb4_0900_ai_ci`, columns,
 ### Fresh installation
 
 1. Select a dedicated empty MySQL 8 database. The baseline checks only the five application table names, so verify the database identity independently.
-2. Run the migration, then inspect `php artisan migrate:status`. Confirm the five application tables and Laravel ledger exist. At baseline, the application tables should be empty.
-3. Run the migration again before provisioning accounts. Confirm there are no pending changes or duplicate records.
+2. Review pending migrations and apply the Laravel baseline.
+3. Inspect migration status and confirm the five application tables and Laravel ledger exist.
+4. Confirm that the application tables are empty before development data provisioning.
+5. Run the migration again and confirm there are no pending changes or duplicate records.
+6. For an approved local development environment, execute the Laravel development seeders.
+7. Verify demonstration record counts, relationships and equipment availability.
+8. Confirm repeated seeding does not modify existing application records.
+
+For a verified local development database with the Laravel container running:
+
+```bash
+docker compose exec laravel php artisan migrate:status
+docker compose exec laravel php artisan migrate
+docker compose exec laravel php artisan migrate:status
+docker compose exec laravel php artisan db:seed
+```
+
+Review all pending migrations before execution. The migration command applies every pending migration, not only the baseline.
+
+Development seeding is optional and must never be used to provision production accounts or inventory.
 
 ### Existing installation
 
-1. Pause schema changes and writes. Back up schema and data, then restore to a separate access-controlled rehearsal database. Keep credentials and backups outside Git.
-2. Confirm the rehearsal connection and compare row counts, IDs, roles, historical loans, open loans and the eight ledger records against the source. Review the pending migration list.
-3. Run the baseline on the rehearsal copy. Compare all original records before and after adoption. Verify both backends and confirm a second run leaves records unchanged.
-4. Resolve discrepancies before scheduling the same procedure for development. Record the accepted baseline revision and the first subsequent Laravel-owned change when introduced.
+1. Pause schema changes and application writes. Verify the source database identity and create a consistent schema and data backup.
+2. Store the backup outside Git and generate a SHA-256 checksum.
+3. Provision a separate access-controlled rehearsal database. Verify its server identity and empty state before restoring the backup.
+4. Verify the backup checksum and restore the backup into the independent rehearsal database.
+5. Compare restored row counts, deterministic table checksums, primary keys, roles, historical loans, open loans and the eight historical migration records against the source.
+6. Review pending Laravel migrations and apply the baseline to the rehearsal copy.
+7. Compare all original records before and after adoption. Confirm Laravel registered the baseline without modifying the historical migration ledger.
+8. Repeat migration execution and verify that application records remain unchanged.
+9. Exercise both application backends against the adopted schema before approving persistent database adoption.
+10. Resolve discrepancies before scheduling the same procedure for the persistent development database. Record the accepted baseline revision and subsequent Laravel-owned schema changes.
+
+Development demonstration seeders must not be used to repair, supplement or replace existing application records.
+
+Issue #24 completed the backup, restoration and baseline adoption rehearsal using representative historical Express data. Adoption of the original persistent development database remains pending.
+
+### Development data provisioning
+
+Laravel development seeders are maintained under [backend/database/seeders](../backend/database/seeders/).
+
+| Seeder              | Responsibility                                                         |
+| ------------------- | ---------------------------------------------------------------------- |
+| `DevelopmentSeeder` | Shared environment, database and coordinated execution safeguards      |
+| `DatabaseSeeder`    | Transaction management, existing record checks and execution ordering  |
+| `UserSeeder`        | Demonstration accounts and password hashing                            |
+| `EquipmentSeeder`   | Demonstration equipment, locations and physical conditions             |
+| `LoanSeeder`        | Active, overdue and returned loans with equipment availability updates |
+
+The shared development seeder permits only the following configurations.
+
+| Environment | Driver | Host    | Port | Database              | Username     |
+| ----------- | ------ | ------- | ---- | --------------------- | ------------ |
+| Local       | mysql  | db      | 3306 | equipment_checkout    | testuser     |
+| Testing     | mysql  | db_test | 3306 | equipment_rental_test | laravel_test |
+
+The seeders validate the application environment, default database connection, configured driver, host, port, database, username and actual selected write database.
+
+The coordinated database seeder checks whether any users, equipment or loans already exist. If existing application records are detected, demonstration data creation is skipped.
+
+For an empty approved database, the seeders execute in the following dependency order:
+
+1. User accounts.
+2. Equipment inventory.
+3. Equipment loans and corresponding availability updates.
+
+All three operations execute within a single database transaction. A failure rolls back partially created demonstration records.
+
+Individual seeders require explicit coordinated execution authorization and an active transaction. These safeguards prevent accidental standalone execution but do not replace database access controls.
+
+#### Expected demonstration records
+
+| Record category          | Quantity |
+| ------------------------ | -------- |
+| Department Lead accounts | 1        |
+| Lab Staff accounts       | 1        |
+| Borrower accounts        | 3        |
+| Available equipment      | 4        |
+| Checked-out equipment    | 4        |
+| Equipment in maintenance | 1        |
+| Retired equipment        | 1        |
+| Overdue loans            | 2        |
+| Active non-overdue loans | 2        |
+| Returned loans           | 2        |
+
+The complete dataset contains five users, ten equipment records and six loans.
+
+The demonstration accounts are:
+
+| Email                   | Role              |
+| ----------------------- | ----------------- |
+| `admin@example.com`     | `department_lead` |
+| `staff@example.com`     | `lab_staff`       |
+| `borrower1@example.com` | `borrower`        |
+| `borrower2@example.com` | `borrower`        |
+| `borrower3@example.com` | `borrower`        |
+
+All demonstration accounts use the development-only password `password`. Passwords are hashed through the Eloquent User model.
+
+Loan dates are generated relative to the seeding date. Active loans maintain equipment checkout status, while returned loans retain historical relationships.
+
+#### Execute development seeders
+
+After verifying the local database connection and applying the Laravel baseline:
+
+```bash
+docker compose exec laravel php artisan db:seed
+```
+
+Repeating the command must not create duplicate records or intentionally modify existing application data.
+
+Do not use `migrate:fresh`, `migrate:refresh`, database resets or volume deletion to force demonstration data creation.
+
+Development seeding is not a database synchronization, recovery or historical data repair mechanism.
+
+Production databases must never receive demonstration accounts, shared development passwords or demonstration equipment and loan records.
 
 ## 6. Verification and recovery
 
@@ -173,6 +307,36 @@ docker compose run --rm --build laravel_test php artisan test --filter=EloquentM
 ```
 
 The suite explicitly prepares the application schema instead of using Laravel's automatic database refresh mechanism. This preserves compatibility with the baseline's intentional rollback protection.
+
+The [development seeder tests](../backend/tests/Feature/DatabaseSeederTest.php) use the same isolated MySQL testing infrastructure.
+
+Run the development seeder tests independently:
+
+```bash
+docker compose run --rm --build laravel_test php artisan test --filter=DatabaseSeederTest
+```
+
+The suite verifies:
+
+- Expected demonstration record counts and attributes.
+- User role assignments and password hashing.
+- Sensitive attribute serialization protection.
+- Equipment locations, conditions and availability.
+- Active, overdue and returned loan relationships.
+- Generated active-equipment identifiers.
+- Loan date integrity.
+- Repeated seeding and duplicate prevention.
+- Existing record, identifier and timestamp preservation.
+- Production and unauthorized environment rejection.
+- Default database connection restrictions.
+- MySQL driver, host, port, database and username validation.
+- Actual selected write database validation.
+- Transactional rollback following partial seeding failures.
+- Successful seeding following rollback.
+- Standalone seeder execution rejection.
+- Coordinated execution authorization and active transaction enforcement.
+
+The development seeder suite does not require additional application schema migrations.
 
 ### Check Express against a fresh Laravel schema
 
@@ -218,7 +382,408 @@ The suite also verifies unique asset tags, generated active-equipment values, du
 
 All previously implemented automated tests continued to pass. No schema changes or additional migrations were required.
 
-Issue #23 verifies Eloquent compatibility with the isolated Laravel-created schema. Issue #22 separately established fresh installation and historical schema adoption compatibility. Persistent database adoption and backup restoration remain unverified.
+Issue #23 verifies Eloquent compatibility with the isolated Laravel-created schema. Issue #22 separately established fresh installation and historical schema adoption compatibility.
+
+Issue #24 subsequently verified backup restoration and baseline adoption using representative historical application records in an independent recovery environment.
+
+Adoption of the original persistent development database remains pending.
+
+### Issue #24 local verification
+
+| Check                          | Result                                 |
+| ------------------------------ | -------------------------------------- |
+| Development seeder tests       | 25 tests passed                        |
+| Complete Laravel suite         | 106 tests passed with 4,212 assertions |
+| Express / Jest                 | 114 tests across 10 suites passed      |
+| Date utility tests             | 5 tests passed                         |
+| Loan display tests             | 2 tests passed                         |
+| Dashboard utility tests        | 2 tests passed                         |
+| Total distinct automated tests | 229 tests passed                       |
+| ESLint                         | Passed                                 |
+| Vite production build          | Passed                                 |
+
+The development seeder and Eloquent model tests are included in the complete Laravel totals.
+
+The Laravel suite increased by 25 tests and 829 assertions following Issue #24.
+
+All previously implemented automated tests continued to pass. No additional schema migrations were required.
+
+### Issue #24 manual database verification
+
+Manual verification supplemented automated testing through independent Docker Compose projects.
+
+| Verification                              | Result |
+| ----------------------------------------- | ------ |
+| Historical database backup creation       | Passed |
+| Backup SHA-256 verification               | Passed |
+| Independent recovery database identity    | Passed |
+| Backup restoration                        | Passed |
+| Restored table checksum comparison        | Passed |
+| Laravel baseline adoption                 | Passed |
+| Historical record preservation            | Passed |
+| Primary key and relationship preservation | Passed |
+| Historical migration ledger preservation  | Passed |
+| Repeated migration execution              | Passed |
+| Independent local development seeding     | Passed |
+| Demonstration record distribution         | Passed |
+
+The historical recovery rehearsal used four users, three equipment records, two loans and eight historical migration records.
+
+All five historical application tables remained unchanged following backup restoration, Laravel baseline adoption and repeated migration execution.
+
+Laravel registered its baseline in the separate `migrations` table without modifying historical application records.
+
+The independent local development seeding rehearsal verified five users, ten equipment records and six loans using a separate Docker database volume.
+
+The original persistent development database and production databases were not modified.
+
+### Database backup and restoration procedure
+
+The following procedure documents the isolated recovery workflow verified during Issue #24.
+
+These commands are intended for the disposable historical MySQL testing environment. They must not be applied to a persistent or production database without separately reviewing the target configuration, credentials, privileges and recovery requirements.
+
+#### Prepare the historical source database
+
+From the repository root, initialize the representative historical application dataset:
+
+```bash
+docker compose -p equipment-rental run --rm --build laravel_test php artisan test --filter=test_legacy_application_data_can_be_created
+```
+
+This automated test resets application tables in the isolated Laravel testing database. Do not execute it against a database containing records that must be preserved.
+
+Verify the source database identity and existing records:
+
+```bash
+docker compose -p equipment-rental exec -T db_test sh -ec '
+    MYSQL_PWD="$MYSQL_PASSWORD" mysql \
+        --user="$MYSQL_USER" \
+        --database="$MYSQL_DATABASE" \
+        --execute="
+            SELECT DATABASE(), @@server_uuid;
+            SELECT COUNT(*) FROM users;
+            SELECT COUNT(*) FROM equipment;
+            SELECT COUNT(*) FROM loans;
+            SELECT COUNT(*) FROM schema_migrations;
+            SELECT COUNT(*) FROM app_setup;
+        "
+'
+```
+
+The representative historical dataset contains four users, three equipment records, two loans, eight historical migration records and no application setup records.
+
+#### Create and verify the backup
+
+Create a backup directory outside the repository:
+
+```bash
+BACKUP_DIR="$HOME/Equipment-Rental-Backups"
+mkdir -p "$BACKUP_DIR"
+
+BACKUP_FILE="$BACKUP_DIR/legacy-$(date +%Y%m%d-%H%M%S).sql"
+```
+
+Suspend application writes and schema changes before creating a backup.
+
+Create a consistent MySQL schema and data backup:
+
+```bash
+docker compose -p equipment-rental exec -T db_test sh -ec '
+    MYSQL_PWD="$MYSQL_PASSWORD" mysqldump \
+        --user="$MYSQL_USER" \
+        --single-transaction \
+        --quick \
+        --no-tablespaces \
+        --set-gtid-purged=OFF \
+        --default-character-set=utf8mb4 \
+        "$MYSQL_DATABASE"
+' > "$BACKUP_FILE"
+```
+
+Continue only if the backup command succeeds and the backup file is not empty.
+
+Generate and verify the backup checksum:
+
+```bash
+test -s "$BACKUP_FILE" &&
+sha256sum "$BACKUP_FILE" > "$BACKUP_FILE.sha256" &&
+sha256sum -c "$BACKUP_FILE.sha256"
+```
+
+A successful checksum verifies file integrity. It does not independently establish that the backup can be restored.
+
+#### Capture historical table checksums
+
+Define the following Git Bash function:
+
+```bash
+capture_historical_checksums() (
+    set -eo pipefail
+
+    for table in app_setup schema_migrations users equipment loans; do
+        checksum=$(docker compose -p "$1" exec -T db_test sh -ec '
+            MYSQL_PWD="$MYSQL_PASSWORD" mysql \
+                --user="$MYSQL_USER" \
+                --database="$MYSQL_DATABASE" \
+                --default-character-set=utf8mb4 \
+                --batch \
+                --skip-column-names \
+                --execute="SELECT * FROM $1 ORDER BY id;"
+        ' sh "$table" | sha256sum)
+
+        printf '%s %s\n' "$table" "${checksum%% *}"
+    done
+)
+```
+
+Capture the source table checksums:
+
+```bash
+capture_historical_checksums equipment-rental > "$BACKUP_FILE.before"
+```
+
+Continue only if checksum generation succeeds for all five historical tables.
+
+These deterministic checksums compare complete ordered table records, including identifiers, timestamps and historical relationships.
+
+#### Provision an independent recovery database
+
+Create the separate recovery environment:
+
+```bash
+docker compose -p equipment-rental-recovery up -d --wait db_test
+```
+
+Verify the recovery database identity and empty state:
+
+```bash
+docker compose -p equipment-rental-recovery exec -T db_test sh -ec '
+    MYSQL_PWD="$MYSQL_PASSWORD" mysql \
+        --user="$MYSQL_USER" \
+        --database="$MYSQL_DATABASE" \
+        --execute="
+            SELECT DATABASE(), @@server_uuid;
+            SHOW TABLES;
+        "
+'
+```
+
+The recovery database must:
+
+- Use the expected `equipment_rental_test` database.
+- Have a different MySQL server UUID from the historical source.
+- Contain no existing tables.
+- Belong to the independent recovery Compose project.
+
+Stop if any verification fails.
+
+#### Restore the verified backup
+
+Verify the backup checksum again immediately before restoration:
+
+```bash
+sha256sum -c "$BACKUP_FILE.sha256"
+```
+
+Continue only if the checksum passes and the independent recovery database identity and empty state have been verified.
+
+Restore the backup:
+
+```bash
+docker compose -p equipment-rental-recovery exec -T db_test sh -ec '
+    MYSQL_PWD="$MYSQL_PASSWORD" mysql \
+        --user="$MYSQL_USER" \
+        --database="$MYSQL_DATABASE" \
+        --default-character-set=utf8mb4
+' < "$BACKUP_FILE"
+```
+
+Capture and compare the restored table checksums:
+
+```bash
+capture_historical_checksums equipment-rental-recovery \
+    > "$BACKUP_FILE.restored" &&
+diff -u "$BACKUP_FILE.before" "$BACKUP_FILE.restored"
+```
+
+No differences should be reported. Stop if restoration or checksum comparison fails.
+
+#### Adopt the restored database through Laravel
+
+Verify the Laravel recovery container connects to the expected independent recovery database before executing migrations.
+
+Apply only the application baseline:
+
+```bash
+docker compose -p equipment-rental-recovery run --rm --build \
+    laravel_test php artisan migrate \
+    --path=database/migrations/2026_12_19_044708_establish_equipment_rental_baseline.php
+```
+
+Inspect migration status:
+
+```bash
+docker compose -p equipment-rental-recovery run --rm \
+    laravel_test php artisan migrate:status
+```
+
+Capture and compare historical records following adoption:
+
+```bash
+capture_historical_checksums equipment-rental-recovery \
+    > "$BACKUP_FILE.adopted" &&
+diff -u "$BACKUP_FILE.before" "$BACKUP_FILE.adopted"
+```
+
+Laravel must register the baseline without changing any of the five historical application tables.
+
+Repeat the baseline migration:
+
+```bash
+docker compose -p equipment-rental-recovery run --rm \
+    laravel_test php artisan migrate \
+    --path=database/migrations/2026_12_19_044708_establish_equipment_rental_baseline.php
+```
+
+The migration command should report that there is nothing to migrate.
+
+Verify historical records again:
+
+```bash
+capture_historical_checksums equipment-rental-recovery \
+    > "$BACKUP_FILE.repeated" &&
+diff -u "$BACKUP_FILE.before" "$BACKUP_FILE.repeated"
+```
+
+Verify primary keys, borrower relationships, equipment relationships, active-equipment identifiers, returned loan information and the historical migration ledger.
+
+The Laravel migration ledger must contain the successfully registered baseline.
+
+#### Recovery completion requirements
+
+A successful recovery rehearsal requires:
+
+- A readable and verified backup.
+- An independently identified recovery database.
+- Successful restoration.
+- Matching historical table checksums.
+- Successful Laravel baseline registration.
+- Preserved primary keys and relationships.
+- Preserved historical migration records.
+- Stable repeated migration execution.
+
+Keep the backup, checksum files and recovery evidence outside version control.
+
+The Issue #24 rehearsal verified these requirements using representative historical records. The original persistent development database and production databases require separate recovery verification before adoption.
+
+### Independent local development seeding rehearsal
+
+Development seeding can be verified independently of the original persistent development database through a separate Docker Compose project.
+
+Before starting the rehearsal, stop the original development services to release the development MySQL host port.
+
+```bash
+docker compose -p equipment-rental stop app laravel db
+```
+
+Stopping these services does not remove the original persistent MySQL volume.
+
+Provision the separate development seeding environment:
+
+```bash
+docker compose -p equipment-rental-seeding up -d --wait db
+```
+
+Verify the independent project, database volume, MySQL server UUID and empty database state before proceeding.
+
+Apply the Laravel baseline:
+
+```bash
+docker compose -p equipment-rental-seeding run --rm --build \
+    --no-deps laravel php artisan migrate
+```
+
+Verify migration registration and confirm the application tables are empty.
+
+Execute the development seeders:
+
+```bash
+docker compose -p equipment-rental-seeding run --rm \
+    --no-deps laravel php artisan db:seed
+```
+
+Verify the resulting record counts:
+
+```bash
+docker compose -p equipment-rental-seeding exec -T db sh -ec '
+    MYSQL_PWD="$MYSQL_PASSWORD" mysql \
+        --user="$MYSQL_USER" \
+        --database="$MYSQL_DATABASE" \
+        --execute="
+            SELECT COUNT(*) AS users FROM users;
+            SELECT COUNT(*) AS equipment FROM equipment;
+            SELECT COUNT(*) AS loans FROM loans;
+            SELECT role, COUNT(*) FROM users GROUP BY role;
+            SELECT status, COUNT(*) FROM equipment GROUP BY status;
+        "
+'
+```
+
+The expected totals are five users, ten equipment records and six loans.
+
+Verify loan dates, borrower and equipment relationships, equipment availability and historical return information.
+
+Capture deterministic checksums of the five application tables and Laravel migration ledger before repeating development seeding.
+
+Repeat the seeding command:
+
+```bash
+docker compose -p equipment-rental-seeding run --rm \
+    --no-deps laravel php artisan db:seed
+```
+
+Compare the database records against the previously captured checksums. Existing application records and migration ledgers must remain unchanged.
+
+Automated development seeder tests independently verify duplicate prevention, record preservation and repeated execution behavior.
+
+### Rehearsal environment cleanup
+
+After reviewing recovery and seeding verification results, confirm that the intended Compose projects are disposable.
+
+Inspect the rehearsal environments:
+
+```bash
+docker compose -p equipment-rental-recovery ps -a
+docker compose -p equipment-rental-seeding ps -a
+docker volume ls
+```
+
+Remove the disposable recovery environment:
+
+```bash
+docker compose -p equipment-rental-recovery down --volumes
+```
+
+Remove the disposable development seeding environment:
+
+```bash
+docker compose -p equipment-rental-seeding down --volumes
+```
+
+These commands intentionally remove resources belonging to the specified rehearsal projects.
+
+Never substitute the original `equipment-rental` project name into these volume removal commands.
+
+Preserve the external backup directory and recovery evidence.
+
+After releasing the development MySQL host port, restart the original application services when required:
+
+```bash
+docker compose -p equipment-rental up -d --build app laravel
+```
+
+Starting the application services does not automatically adopt or migrate the original persistent database.
 
 ### Rollback and recovery
 
@@ -230,19 +795,55 @@ If a rehearsal fails, stop writes and compare the schema with both migration led
 
 Never run a fresh migration, reset, development seed or volume deletion against a database containing data to preserve. Keep backups and secrets outside Git. Before a production restore, account for writes made since the backup.
 
+Development seeder transactions roll back partially created demonstration records when a seeding operation fails.
+
+Existing application records must never be deleted to force demonstration data creation.
+
+If seeding fails, investigate the environment configuration, selected database, schema compatibility and reported exception before retrying.
+
+If baseline adoption or restoration fails, preserve the original backup and diagnostic evidence. Rebuild the disposable recovery environment from the verified backup rather than attempting undocumented repairs against persistent application data.
+
+The completed isolated recovery rehearsal does not replace a current backup and restoration rehearsal of the actual persistent database before adoption.
+
 ### Outstanding verification
 
-A synthetic fixture does not establish backup recoverability. Rehearse restoration before shared adoption.
+The isolated backup restoration and Laravel baseline adoption rehearsal has been completed using representative historical Express records.
+
+The independent local development seeding rehearsal has also been completed using a separate persistent Docker database volume.
+
+The original persistent development database remains unmodified by these rehearsals.
+
+Before persistent database adoption:
+
+1. Create and verify a current backup of the actual persistent database.
+2. Restore the backup into an independently verified recovery environment.
+3. Compare existing application records, identifiers, relationships and migration ledgers.
+4. Apply the Laravel baseline to the restored copy.
+5. Verify both application backends against the adopted schema.
+6. Confirm repeated migration execution preserves existing records.
+7. Resolve any discrepancies before approving persistent database adoption.
 
 Eloquent model configuration, password hashing, sensitive attribute serialization, relationships and database constraint enforcement have been verified against isolated MySQL.
+
+Development seeder environment restrictions, database connection safeguards, duplicate prevention, existing record preservation and transactional rollback have been verified through automated testing.
 
 Authentication workflows, login, logout, account deactivation, session revocation, permissions and API-level credential exclusion remain subject to subsequent implementation and verification.
 
 Check due dates, dashboard loan flags and equipment field mappings in the browser during the React transition.
 
+Production database recovery, DreamHost hosting compatibility and production deployment remain pending.
+
 ## 7. Later sprints
 
-Sprint 3 migrates equipment, borrower and loan workflows while preserving the verified database rules. Sprint 4 rehearses deployment and recovery on staging with the intended DreamHost database privileges. Production deployment remains pending.
+The remaining Sprint 2 work establishes Laravel authentication and authorization while preserving the verified database schema, Eloquent relationships and development seeding safeguards.
+
+Sprint 3 migrates equipment, borrower and loan workflows while preserving the verified database rules.
+
+Sprint 4 rehearses deployment and recovery on staging with the intended DreamHost database privileges.
+
+The isolated database recovery and development seeding procedures established during Issue #24 provide the foundation for subsequent persistent database adoption and production recovery verification.
+
+Production deployment remains pending.
 
 - [Application architecture](architecture.md)
 - [Isolated MySQL testing](adr/0008-isolated-mysql-testing.md)
