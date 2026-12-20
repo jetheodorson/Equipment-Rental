@@ -1055,4 +1055,123 @@ class DatabaseSeederTest extends TestCase
         $this->assertDatabaseCount('equipment', 10);
         $this->assertDatabaseCount('loans', 6);
     }
+
+    /**
+     * Verify individual seeders reject standalone execution.
+     */
+    public function test_individual_seeders_reject_standalone_execution(): void
+    {
+        $seeders = [
+            UserSeeder::class,
+            EquipmentSeeder::class,
+            LoanSeeder::class,
+        ];
+
+        $originalData = $this->captureApplicationData();
+
+        foreach ($seeders as $seeder) {
+            try {
+                $this->app->make($seeder)->run();
+
+                $this->fail(
+                    "{$seeder} unexpectedly allowed standalone execution."
+                );
+            } catch (RuntimeException $exception) {
+                $this->assertSame(
+                    'Development seeders must be executed through DatabaseSeeder.',
+                    $exception->getMessage()
+                );
+            }
+
+            $this->assertSame(
+                $originalData,
+                $this->captureApplicationData()
+            );
+        }
+    }
+
+    /**
+     * Verify explicit authorization alone cannot bypass
+     * the active transaction requirement.
+     */
+    public function test_individual_seeders_require_an_active_transaction(): void
+    {
+        $seeders = [
+            UserSeeder::class,
+            EquipmentSeeder::class,
+            LoanSeeder::class,
+        ];
+
+        $originalData = $this->captureApplicationData();
+
+        $this->assertSame(0, DB::transactionLevel());
+
+        foreach ($seeders as $seeder) {
+            try {
+                $this->app->make($seeder)->run(true);
+
+                $this->fail(
+                    "{$seeder} unexpectedly executed without a transaction."
+                );
+            } catch (RuntimeException $exception) {
+                $this->assertSame(
+                    'Development seeders must be executed through DatabaseSeeder.',
+                    $exception->getMessage()
+                );
+            }
+
+            $this->assertSame(
+                $originalData,
+                $this->captureApplicationData()
+            );
+
+            $this->assertSame(0, DB::transactionLevel());
+        }
+    }
+
+    /**
+     * Verify an active transaction alone cannot bypass
+     * the coordinated seeding authorization requirement.
+     */
+    public function test_individual_seeders_require_explicit_authorization(): void
+    {
+        $seeders = [
+            UserSeeder::class,
+            EquipmentSeeder::class,
+            LoanSeeder::class,
+        ];
+
+        $originalData = $this->captureApplicationData();
+
+        DB::transaction(function () use ($seeders, $originalData): void {
+            $this->assertGreaterThan(0, DB::transactionLevel());
+
+            foreach ($seeders as $seeder) {
+                try {
+                    $this->app->make($seeder)->run(false);
+
+                    $this->fail(
+                        "{$seeder} unexpectedly executed without authorization."
+                    );
+                } catch (RuntimeException $exception) {
+                    $this->assertSame(
+                        'Development seeders must be executed through DatabaseSeeder.',
+                        $exception->getMessage()
+                    );
+                }
+
+                $this->assertSame(
+                    $originalData,
+                    $this->captureApplicationData()
+                );
+            }
+        });
+
+        $this->assertSame(0, DB::transactionLevel());
+
+        $this->assertSame(
+            $originalData,
+            $this->captureApplicationData()
+        );
+    }
 }
