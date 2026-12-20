@@ -273,6 +273,41 @@ class DatabaseBaselineTest extends TestCase
     }
 
     /**
+     * Verify that an incompatible historical database is rejected
+     * without registering the baseline or modifying existing records.
+     */
+    private function assertBaselineAdoptionRejected(
+        string $expectedMessage
+    ): void {
+        $migration = '2026_12_19_044708_establish_equipment_rental_baseline';
+
+        $before = $this->captureLegacyDatabaseSnapshot();
+
+        try {
+            $this->artisan('migrate')->assertExitCode(0);
+
+            $this->fail(
+                'Laravel unexpectedly accepted an incompatible database.'
+            );
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString(
+                $expectedMessage,
+                $exception->getMessage()
+            );
+        }
+
+        $this->assertDatabaseMissing('migrations', [
+            'migration' => $migration,
+        ]);
+
+        $this->assertSame(
+            $before,
+            $this->captureLegacyDatabaseSnapshot(),
+            'Failed adoption modified historical application data.'
+        );
+    }
+
+    /**
      * Confirm that baseline testing is restricted to
      * the dedicated MySQL testing environment.
      */
@@ -498,6 +533,130 @@ class DatabaseBaselineTest extends TestCase
             $before,
             $this->captureLegacyDatabaseSnapshot(),
             'Repeated migration modified historical application data.'
+        );
+    }
+
+    /**
+     * Verify Laravel rejects an incomplete historical schema
+     * without modifying remaining application records.
+     */
+    public function test_incomplete_database_is_rejected_without_data_loss(): void
+    {
+        $this->resetBaselineDatabase();
+        $this->createLegacyDatabase();
+        $this->createLegacyApplicationData();
+
+        $migration = '2026_12_19_044708_establish_equipment_rental_baseline';
+
+        // Capture historical records before introducing schema damage.
+        $before = $this->captureLegacyDatabaseSnapshot();
+
+        // Simulate an incomplete historical installation.
+        Schema::drop('app_setup');
+
+        $this->assertFalse(Schema::hasTable('app_setup'));
+
+        unset($before['app_setup']);
+
+        try {
+            $this->artisan('migrate')->assertExitCode(0);
+
+            $this->fail(
+                'Laravel unexpectedly accepted an incomplete database.'
+            );
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString(
+                'Incomplete Equipment Rental database schema detected.',
+                $exception->getMessage()
+            );
+        }
+
+        // Verify Laravel did not recreate the missing table.
+        $this->assertFalse(Schema::hasTable('app_setup'));
+
+        // Verify the failed baseline was not registered.
+        $this->assertDatabaseMissing('migrations', [
+            'migration' => $migration,
+        ]);
+
+        // Verify all remaining historical records are unchanged.
+        foreach ($before as $table => $records) {
+            $actual = DB::table($table)
+                ->orderBy('id')
+                ->get()
+                ->map(static fn (object $record): array => (array) $record)
+                ->all();
+
+            $this->assertSame(
+                $records,
+                $actual,
+                "Failed adoption modified records in {$table}."
+            );
+        }
+    }
+
+    /**
+     * Reject databases missing historical migration records.
+     */
+    public function test_missing_historical_migration_is_rejected(): void
+    {
+        $this->resetBaselineDatabase();
+        $this->createLegacyDatabase();
+        $this->createLegacyApplicationData();
+
+        DB::table('schema_migrations')
+            ->where('filename', '011_change_loan_due_date.sql')
+            ->delete();
+
+        $this->assertDatabaseCount('schema_migrations', 7);
+
+        $this->assertBaselineAdoptionRejected(
+            'Missing historical migrations: 011_change_loan_due_date.sql'
+        );
+    }
+
+    /**
+     * Reject databases containing unknown historical migrations.
+     */
+    public function test_unexpected_historical_migration_is_rejected(): void
+    {
+        $this->resetBaselineDatabase();
+        $this->createLegacyDatabase();
+        $this->createLegacyApplicationData();
+
+        DB::table('schema_migrations')->insert([
+            'filename' => '999_unexpected_migration.sql',
+        ]);
+
+        $this->assertDatabaseCount('schema_migrations', 9);
+
+        $this->assertBaselineAdoptionRejected(
+            'Unexpected historical migrations: 999_unexpected_migration.sql'
+        );
+    }
+
+    /**
+     * Reject databases containing duplicate historical migrations.
+     */
+    public function test_duplicate_historical_migration_is_rejected(): void
+    {
+        $this->resetBaselineDatabase();
+        $this->createLegacyDatabase();
+        $this->createLegacyApplicationData();
+
+        // Simulate a damaged migration ledger.
+        DB::statement(
+            'ALTER TABLE schema_migrations DROP INDEX filename'
+        );
+
+        DB::table('schema_migrations')->insert([
+            'filename' => '001_initial.sql',
+        ]);
+
+        $this->assertDatabaseCount('schema_migrations', 9);
+
+        $this->assertBaselineAdoptionRejected(
+            'Duplicate historical migration records detected.'
         );
     }
 }
