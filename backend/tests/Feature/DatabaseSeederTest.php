@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Equipment;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -49,6 +50,25 @@ class DatabaseSeederTest extends TestCase
         foreach ($tables as $table) {
             Schema::dropIfExists($table);
         }
+    }
+
+    /**
+     * Capture all application records directly from MySQL,
+     * including identifiers, timestamps, and protected attributes.
+     */
+    private function captureApplicationData(): array
+    {
+        $snapshot = [];
+
+        foreach (['users', 'equipment', 'loans'] as $table) {
+            $snapshot[$table] = DB::table($table)
+                ->orderBy('id')
+                ->get()
+                ->map(fn ($record) => (array) $record)
+                ->all();
+        }
+
+        return $snapshot;
     }
 
     /**
@@ -496,5 +516,170 @@ class DatabaseSeederTest extends TestCase
         foreach ($borrowers as $borrower) {
             $this->assertCount(2, $borrower->loans);
         }
+    }
+
+    /**
+     * Verify repeated seeding does not duplicate or modify
+     * existing demonstration records.
+     */
+    public function test_repeated_seeding_preserves_all_demonstration_records(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $originalData = $this->captureApplicationData();
+
+        // Simulate subsequent executions on different calendar dates.
+        $this->travel(10)->days();
+
+        $this->seed(DatabaseSeeder::class);
+        $this->seed(DatabaseSeeder::class);
+
+        $this->assertDatabaseCount('users', 5);
+        $this->assertDatabaseCount('equipment', 10);
+        $this->assertDatabaseCount('loans', 6);
+
+        $this->assertSame(
+            $originalData,
+            $this->captureApplicationData()
+        );
+    }
+
+    /**
+     * Verify an existing user prevents demonstration data
+     * from being introduced into the application.
+     */
+    public function test_existing_users_prevent_database_seeding(): void
+    {
+        $user = User::factory()->create([
+            'name' => 'Existing Department Lead',
+            'email' => 'existing-lead@example.com',
+            'role' => 'department_lead',
+            'is_active' => false,
+        ]);
+
+        $originalData = $this->captureApplicationData();
+
+        $this->seed(DatabaseSeeder::class);
+
+        $this->assertDatabaseCount('users', 1);
+        $this->assertDatabaseCount('equipment', 0);
+        $this->assertDatabaseCount('loans', 0);
+
+        $this->assertDatabaseHas('users', [
+            'id' => $user->id,
+            'email' => 'existing-lead@example.com',
+            'role' => 'department_lead',
+            'is_active' => false,
+        ]);
+
+        $this->assertSame(
+            $originalData,
+            $this->captureApplicationData()
+        );
+    }
+
+    /**
+     * Verify existing equipment prevents demonstration seeding
+     * even when the users and loans tables are empty.
+     */
+    public function test_existing_equipment_prevents_database_seeding(): void
+    {
+        $equipment = Equipment::factory()->create([
+            'name' => 'Existing Inventory Item',
+            'asset_tag' => 'EXISTING-001',
+            'location' => 'Existing Storage Room',
+            'status' => 'maintenance',
+            'equipment_condition' => 'poor',
+        ]);
+
+        $originalData = $this->captureApplicationData();
+
+        $this->seed(DatabaseSeeder::class);
+
+        $this->assertDatabaseCount('users', 0);
+        $this->assertDatabaseCount('equipment', 1);
+        $this->assertDatabaseCount('loans', 0);
+
+        $this->assertDatabaseHas('equipment', [
+            'id' => $equipment->id,
+            'asset_tag' => 'EXISTING-001',
+            'status' => 'maintenance',
+            'equipment_condition' => 'poor',
+        ]);
+
+        $this->assertSame(
+            $originalData,
+            $this->captureApplicationData()
+        );
+    }
+
+    /**
+     * Verify existing application records, identifiers, relationships,
+     * and historical loan information remain unchanged.
+     */
+    public function test_seeding_preserves_existing_application_data_and_relationships(): void
+    {
+        $borrower = User::factory()->create([
+            'email' => 'existing-borrower@example.com',
+        ]);
+
+        $equipment = Equipment::factory()->create([
+            'asset_tag' => 'EXISTING-002',
+            'status' => 'checked_out',
+        ]);
+
+        $returnedLoan = Loan::factory()->create([
+            'borrower_id' => $borrower->id,
+            'equipment_id' => $equipment->id,
+            'checkout_date' => now()->subDays(30),
+            'due_date' => now()->subDays(23)->toDateString(),
+            'return_date' => now()->subDays(25),
+            'return_condition' => 'working',
+            'return_condition_notes' => 'Existing historical return notes.',
+        ]);
+
+        $activeLoan = Loan::factory()->create([
+            'borrower_id' => $borrower->id,
+            'equipment_id' => $equipment->id,
+            'checkout_date' => now()->subDays(2),
+            'due_date' => now()->addDays(5)->toDateString(),
+        ]);
+
+        $originalData = $this->captureApplicationData();
+
+        $this->seed(DatabaseSeeder::class);
+
+        $this->assertDatabaseCount('users', 1);
+        $this->assertDatabaseCount('equipment', 1);
+        $this->assertDatabaseCount('loans', 2);
+
+        $this->assertSame(
+            $originalData,
+            $this->captureApplicationData()
+        );
+
+        $returnedLoan->refresh();
+        $activeLoan->refresh();
+
+        $this->assertSame($borrower->id, $returnedLoan->borrower_id);
+        $this->assertSame($borrower->id, $activeLoan->borrower_id);
+
+        $this->assertSame($equipment->id, $returnedLoan->equipment_id);
+        $this->assertSame($equipment->id, $activeLoan->equipment_id);
+
+        $this->assertNull($returnedLoan->active_equipment_id);
+
+        $this->assertSame(
+            $equipment->id,
+            $activeLoan->active_equipment_id
+        );
+
+        $this->assertSame(
+            'Existing historical return notes.',
+            $returnedLoan->return_condition_notes
+        );
+
+        $this->assertCount(2, $borrower->loans);
+        $this->assertCount(2, $equipment->loans);
     }
 }
