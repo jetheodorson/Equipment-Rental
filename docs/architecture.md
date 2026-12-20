@@ -57,17 +57,17 @@ The migration is considered complete when Laravel provides all required backend 
 
 ### Laravel Backend
 
-| Technology         | Responsibility                                     |
-| ------------------ | -------------------------------------------------- |
-| PHP 8.4            | Backend programming language and runtime           |
-| Laravel 13         | Backend application framework                      |
-| Composer 2         | PHP dependency management                          |
-| Artisan            | Laravel command-line operations                    |
-| PDO MySQL          | MySQL database connectivity                        |
-| Eloquent ORM       | Planned database model and relationship management |
-| Laravel Migrations | Schema creation, adoption and versioning           |
-| PHPUnit            | Automated application testing                      |
-| Laravel Pint       | PHP source-code formatting                         |
+| Technology         | Responsibility                             |
+| ------------------ | ------------------------------------------ |
+| PHP 8.4            | Backend programming language and runtime   |
+| Laravel 13         | Backend application framework              |
+| Composer 2         | PHP dependency management                  |
+| Artisan            | Laravel command-line operations            |
+| PDO MySQL          | MySQL database connectivity                |
+| Eloquent ORM       | Database model and relationship management |
+| Laravel Migrations | Schema creation, adoption and versioning   |
+| PHPUnit            | Automated application testing              |
+| Laravel Pint       | PHP source-code formatting                 |
 
 ### Existing Express Backend
 
@@ -237,10 +237,14 @@ Laravel provides the foundation for the application's replacement backend.
 - Automated PHPUnit testing.
 - Isolated MySQL testing environment.
 - GitHub Actions integration.
+- Eloquent models for users, equipment, and loans.
+- Explicit model relationships using existing database foreign keys.
+- Model factories for automated testing.
+- Attribute casting, mass-assignment protection, and sensitive attribute serialization.
+- Automated Eloquent model and database constraint verification.
 
 #### Planned Functionality
 
-- Eloquent models and relationships.
 - Authentication and session management.
 - Authorization policies and middleware.
 - Request validation.
@@ -882,6 +886,20 @@ The framework is initialized independently from the existing Express application
 | `backend/composer.json`       | PHP dependency configuration                      |
 | `backend/phpunit.xml`         | PHPUnit testing configuration                     |
 
+#### Laravel Application Models
+
+| File                               | Responsibility                               |
+| ---------------------------------- | -------------------------------------------- |
+| `backend/app/Models/User.php`      | User accounts and borrower relationships     |
+| `backend/app/Models/Equipment.php` | Equipment inventory and loan history         |
+| `backend/app/Models/Loan.php`      | Loan records and associated application data |
+
+The models provide a consistent data-access layer through Laravel Eloquent while preserving compatibility with the existing MySQL schema.
+
+Corresponding model factories are maintained in `backend/database/factories/` and provide application records for automated testing.
+
+The models do not replace application-level authorization, request validation, transaction management, or business logic. These responsibilities will be implemented during subsequent migration tasks.
+
 ### 6.4 Laravel API Routing
 
 Laravel API routing is registered through `backend/bootstrap/app.php`.
@@ -1427,32 +1445,117 @@ This command provides database information without intentionally modifying exist
 
 Laravel database connectivity was established and verified during Sprint 1.
 
-### 8.10 Planned Eloquent Models
+### 8.10 Eloquent Models and Relationships
 
-Laravel Eloquent model integration is planned for Sprint 2.
+Laravel Eloquent model integration was implemented during Sprint 2 under Issue #23.
 
-The following model relationships are anticipated.
+The implementation preserves the existing application database schema without introducing additional schema migrations.
 
-| Model     | Database Table | Planned Relationships                    |
-| --------- | -------------- | ---------------------------------------- |
-| User      | `users`        | Has many loans through `borrower_id`     |
-| Equipment | `equipment`    | Has many loans through `equipment_id`    |
-| Loan      | `loans`        | Belongs to a borrower and equipment item |
+#### Model Configuration
 
-The existing database structure must be reviewed before implementing model relationships.
+| Model     | Database Table | Primary Key | Timestamp Management |
+| --------- | -------------- | ----------- | -------------------- |
+| User      | `users`        | `id`        | MySQL                |
+| Equipment | `equipment`    | `id`        | MySQL                |
+| Loan      | `loans`        | `id`        | MySQL                |
 
-Explicit configuration may be required for:
+All three models explicitly configure their database tables and primary keys. Eloquent timestamp management is disabled because MySQL manages creation and modification timestamps.
 
-- Existing table names.
-- Foreign key names.
-- Authentication password fields.
-- Timestamp behavior.
-- Attribute casting.
-- Date and time handling.
-- Generated database columns.
-- Existing role values.
+#### Model Relationships
 
-Eloquent models must follow the existing column names, key types and database-managed timestamps.
+| Model     | Relationship | Related Model | Foreign Key    |
+| --------- | ------------ | ------------- | -------------- |
+| User      | HasMany      | Loan          | `borrower_id`  |
+| Equipment | HasMany      | Loan          | `equipment_id` |
+| Loan      | BelongsTo    | User          | `borrower_id`  |
+| Loan      | BelongsTo    | Equipment     | `equipment_id` |
+
+```mermaid
+erDiagram
+    USER ||--o{ LOAN : borrows
+    EQUIPMENT ||--o{ LOAN : associated_with
+```
+
+The User model retrieves associated borrower loans through `loans()`. The Equipment model retrieves equipment loan history through `loans()`.
+
+The Loan model retrieves its associated user through `borrower()` and its associated equipment through `equipment()`.
+
+Relationships support lazy and eager loading. Database foreign key restrictions preserve historical records by preventing deletion of referenced users and equipment.
+
+#### Mass-Assignment Protection
+
+Each model defines an explicit allowlist of attributes permitted for mass assignment.
+
+| Model     | Fillable Attributes                                                   |
+| --------- | --------------------------------------------------------------------- |
+| User      | `name`, `email`                                                       |
+| Equipment | `name`, `asset_tag`, `description`, `location`, `equipment_condition` |
+| Loan      | `due_date`, `return_condition`, `return_condition_notes`              |
+
+Sensitive attributes, account roles, activation settings, equipment status, loan associations, and lifecycle timestamps are excluded from mass assignment.
+
+These protections restrict bulk attribute assignment. They do not prevent explicit attribute assignment and are not a substitute for authorization or request validation.
+
+The generated `active_equipment_id` column remains controlled by MySQL and must not be assigned by application code.
+
+#### Attribute Casting
+
+The models configure attribute casting to maintain consistent PHP representations of database values.
+
+| Model     | Attributes                                           | Cast           |
+| --------- | ---------------------------------------------------- | -------------- |
+| User      | `password_hash`                                      | Hashed         |
+| User      | `is_active`                                          | Boolean        |
+| User      | `created_at`, `updated_at`                           | Datetime       |
+| Equipment | `created_at`, `updated_at`                           | Datetime       |
+| Loan      | `borrower_id`, `equipment_id`, `active_equipment_id` | Integer        |
+| Loan      | `due_date`                                           | Date (`Y-m-d`) |
+| Loan      | `checkout_date`, `return_date`                       | Datetime       |
+| Loan      | `created_at`, `updated_at`                           | Datetime       |
+
+Loan due dates preserve calendar-date semantics during serialization. Checkout and return timestamps retain date and time information.
+
+#### Authentication Field Compatibility
+
+The User model extends Laravel's authenticatable model and maps authentication password retrieval to the existing `password_hash` column.
+
+The model applies Laravel's hashed attribute cast and excludes `password_hash` from array and JSON serialization.
+
+Remember-token support is disabled because the existing application schema does not contain a remember-token column.
+
+Existing role values remain unchanged:
+
+- `borrower`
+- `lab_staff`
+- `department_lead`
+
+Authentication workflows, session handling, and authorization enforcement remain separate implementation tasks.
+
+#### Model Factories
+
+| Factory                | Responsibility                               |
+| ---------------------- | -------------------------------------------- |
+| `UserFactory.php`      | Generate compatible user account records     |
+| `EquipmentFactory.php` | Generate equipment inventory records         |
+| `LoanFactory.php`      | Generate loans with associated model records |
+
+Factories provide synthetic application records for automated testing.
+
+The Loan factory creates associated borrower and equipment records by default. Factory-generated associations do not replace production checkout transaction logic.
+
+#### Database Integrity
+
+MySQL remains responsible for enforcing:
+
+- Unique email addresses.
+- Unique equipment asset tags.
+- Valid borrower and equipment references.
+- Historical record preservation through restricted foreign keys.
+- Valid checkout, due, and return date relationships.
+- Generated active-equipment values.
+- Prevention of multiple simultaneous active loans for the same equipment.
+
+Eloquent provides the application data-access foundation without replacing database constraints or modifying the existing schema.
 
 ### 8.11 Database Testing Isolation
 
@@ -1475,6 +1578,10 @@ Automated verification currently confirms:
 - Read-only database queries execute successfully.
 
 Before resetting tables, `DatabaseBaselineTest` calls `assertIsolatedTestDatabase()` in [TestCase.php](../backend/tests/TestCase.php). It checks the testing environment, configured driver, host, port, database and username, then queries `SELECT DATABASE()` on the write connection. The reset helper drops only the five application tables and the Laravel ledger in dependency order.
+
+`EloquentModelsTest` also calls `assertIsolatedTestDatabase()` before resetting application tables and applying Laravel migrations. This ensures that model operations and constraint verification execute exclusively against the isolated MySQL testing database.
+
+The Eloquent suite uses explicit schema preparation instead of Laravel's automatic database refresh mechanism because the application baseline intentionally prevents destructive rollback.
 
 The default Express `test` command checks `NODE_ENV`, host, database and username before running the historical migrations and Jest. Overriding the command bypasses those checks. Verify the actual connection before any manual compatibility run.
 
@@ -2481,6 +2588,7 @@ backend/tests/
 ├── Feature/
 │   ├── DatabaseBaselineTest.php
 │   ├── DatabaseConnectionTest.php
+│   ├── EloquentModelsTest.php
 │   └── HealthCheckTest.php
 ├── Fixtures/migrations/
 ├── Unit/
@@ -2510,6 +2618,8 @@ flowchart TD
     F --> H
     D --> I[Baseline migration tests]
     I --> H
+    D --> J[Eloquent model tests]
+    J --> H
 ```
 
 The testing environment is independent of the running Laravel development container.
@@ -2626,6 +2736,53 @@ The `--rm` option removes the temporary testing container following execution.
 The local Laravel run passed 51 tests with 2,634 assertions. The 43 [baseline tests](../backend/tests/Feature/DatabaseBaselineTest.php) supplement four connection tests and four health checks. They cover both installation paths, repeat execution, fixture data preservation, incompatible schemas, constraint enforcement, checkout after return and rollback behavior.
 
 The concurrent checkout test starts a second PHP process while the first insert remains uncommitted. It observes the competing query in MySQL before committing, then checks that the unique index rejected the second loan. The data preservation checks used synthetic records. A restored copy of the persistent database still needs a separate rehearsal.
+
+#### Sprint 2 verification for Issue #23
+
+Issue #23 introduced 30 [Eloquent model tests](../backend/tests/Feature/EloquentModelsTest.php) with 749 assertions.
+
+Run the Eloquent suite independently:
+
+```bash
+docker compose run --rm --build laravel_test php artisan test --filter=EloquentModelsTest
+```
+
+The suite verifies:
+
+- Database isolation and model configuration.
+- User, equipment, and loan CRUD operations.
+- Password hashing and authentication field compatibility.
+- Sensitive attribute serialization protection.
+- Mass-assignment restrictions.
+- Attribute casting and database-managed timestamps.
+- Date-only loan due date serialization.
+- Database defaults and generated columns.
+- Model relationships and eager loading.
+- Borrower-specific loan retrieval.
+- Equipment loan history.
+- Unique asset tag enforcement.
+- Duplicate active loan prevention.
+- Foreign key restrictions and historical record preservation.
+- Invalid foreign key and loan date rejection.
+
+The complete local regression verification produced the following results.
+
+| Verification                   | Result                              |
+| ------------------------------ | ----------------------------------- |
+| Laravel / PHPUnit              | 81 tests passed                     |
+| Laravel assertions             | 3,383 assertions passed             |
+| Eloquent model tests           | 30 tests passed with 749 assertions |
+| Express / Jest                 | 114 tests across 10 suites passed   |
+| Standalone Node.js tests       | 9 tests passed                      |
+| Total distinct automated tests | 204 tests passed                    |
+| ESLint                         | Passed                              |
+| Vite production build          | Passed                              |
+
+The Eloquent tests and assertions are included in the Laravel totals.
+
+All previously implemented automated tests continued to pass. No database schema changes were required for the Eloquent implementation.
+
+These results establish model-level compatibility with the isolated MySQL schema. They do not establish completion of Laravel authentication, authorization, or production rental workflows.
 
 ### 14.9 Existing Express Testing
 
@@ -2747,8 +2904,8 @@ Manual verification supplements automated testing throughout the migration.
 
 Future Laravel development will expand automated coverage to include:
 
-- Database migrations.
-- Eloquent model relationships.
+- Subsequent database migrations and schema compatibility.
+- Expanded Eloquent model coverage as business functionality evolves.
 - Authentication.
 - Authorization policies.
 - Request validation.
@@ -3399,8 +3556,8 @@ Additional architectural decisions will be documented during future development 
 
 Anticipated decision areas include:
 
-- Database migration management.
-- Eloquent model architecture.
+- Future database schema evolution.
+- Eloquent transaction management and service-layer integration.
 - Authentication and session management.
 - Role-based authorization.
 - API response conventions.
