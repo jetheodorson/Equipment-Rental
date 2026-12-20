@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Illuminate\Database\QueryException;
 
 use Tests\TestCase;
 
@@ -748,5 +749,123 @@ class DatabaseBaselineTest extends TestCase
 
         // Verify safe rejection and historical data preservation.
         $this->assertBaselineAdoptionRejected($expectedMessage);
+    }
+
+    /**
+     * Define database operations that must be rejected
+     * by both fresh and adopted application schemas.
+     */
+    public static function constraintViolationProvider(): iterable
+    {
+        $scenarios = [
+            'duplicate email' => [
+                "UPDATE users SET email = 'borrower@example.test' WHERE id = 102",
+                1062,
+                'email',
+            ],
+
+            'duplicate asset tag' => [
+                "UPDATE equipment SET asset_tag = 'TEST-DRILL-001' WHERE id = 202",
+                1062,
+                'asset_tag',
+            ],
+
+            'duplicate active equipment loan' => [
+                "INSERT INTO loans
+                    (borrower_id, equipment_id, checkout_date, due_date)
+                VALUES
+                    (101, 201, '2026-01-11 10:00:00', '2026-01-18')",
+                1062,
+                'uq_loans_active_equipment',
+            ],
+
+            'delete referenced borrower' => [
+                'DELETE FROM users WHERE id = 101',
+                1451,
+                'fk_loans_borrower',
+            ],
+
+            'delete referenced equipment' => [
+                'DELETE FROM equipment WHERE id = 201',
+                1451,
+                'fk_loans_equipment',
+            ],
+
+            'due date before checkout' => [
+                "UPDATE loans SET due_date = '2026-01-09' WHERE id = 301",
+                3819,
+                'chk_loans_due_date',
+            ],
+
+            'return date before checkout' => [
+                "UPDATE loans SET return_date = '2026-01-09 10:00:00'
+                WHERE id = 301",
+                3819,
+                'chk_loans_return_date',
+            ],
+        ];
+
+        foreach (['fresh', 'adopted'] as $installation) {
+            foreach ($scenarios as $name => $scenario) {
+                yield "{$installation}: {$name}" => [
+                    $installation,
+                    ...$scenario,
+                ];
+            }
+        }
+    }
+
+    /**
+     * Verify that MySQL enforces application constraints
+     * without modifying records when an operation fails.
+     */
+    #[DataProvider('constraintViolationProvider')]
+    public function test_database_constraints_are_enforced(
+        string $installation,
+        string $statement,
+        int $expectedError,
+        string $expectedConstraint
+    ): void {
+        $this->resetBaselineDatabase();
+
+        if ($installation === 'adopted') {
+            $this->createLegacyDatabase();
+            $this->createLegacyApplicationData();
+        }
+
+        $this->artisan('migrate')
+            ->assertExitCode(0);
+
+        if ($installation === 'fresh') {
+            $this->createLegacyApplicationData();
+        }
+
+        $before = $this->captureLegacyDatabaseSnapshot();
+
+        try {
+            DB::statement($statement);
+
+            $this->fail(
+                "MySQL failed to enforce {$expectedConstraint}."
+            );
+        } catch (QueryException $exception) {
+            $this->assertSame(
+                $expectedError,
+                (int) $exception->errorInfo[1],
+                'Unexpected MySQL error code.'
+            );
+
+            $this->assertStringContainsString(
+                $expectedConstraint,
+                $exception->errorInfo[2],
+                'Unexpected database constraint violation.'
+            );
+        }
+
+        $this->assertSame(
+            $before,
+            $this->captureLegacyDatabaseSnapshot(),
+            'Rejected database operation modified application records.'
+        );
     }
 }
