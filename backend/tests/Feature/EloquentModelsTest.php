@@ -389,4 +389,270 @@ class EloquentModelsTest extends TestCase
             Equipment::where('asset_tag', 'EQ-4001')->count()
         );
     }
+
+    /**
+     * Verify loan creation, retrieval, updating, and deletion.
+     */
+    public function test_loan_supports_crud_operations(): void
+    {
+        $loan = Loan::factory()->create()->refresh();
+
+        $this->assertTrue($loan->exists);
+
+        $this->assertDatabaseHas('loans', [
+            'id' => $loan->id,
+            'borrower_id' => $loan->borrower_id,
+            'equipment_id' => $loan->equipment_id,
+        ]);
+
+        $retrieved = Loan::findOrFail($loan->id);
+
+        $this->assertSame($loan->id, $retrieved->id);
+        $this->assertSame($loan->borrower_id, $retrieved->borrower_id);
+        $this->assertSame($loan->equipment_id, $retrieved->equipment_id);
+
+        $newDueDate = $retrieved->due_date
+            ->copy()
+            ->addDays(3)
+            ->toDateString();
+
+        $retrieved->update([
+            'due_date' => $newDueDate,
+        ]);
+
+        $retrieved->refresh();
+
+        $this->assertSame(
+            $newDueDate,
+            $retrieved->due_date->toDateString()
+        );
+
+        $retrieved->delete();
+
+        $this->assertDatabaseMissing('loans', [
+            'id' => $loan->id,
+        ]);
+
+        $this->assertDatabaseHas('users', [
+            'id' => $loan->borrower_id,
+        ]);
+
+        $this->assertDatabaseHas('equipment', [
+            'id' => $loan->equipment_id,
+        ]);
+    }
+
+    /**
+     * Verify loan attribute casting and nullable return fields.
+     */
+    public function test_loan_attribute_casting(): void
+    {
+        $loan = Loan::factory()->create()->refresh();
+
+        $this->assertIsInt($loan->borrower_id);
+        $this->assertIsInt($loan->equipment_id);
+        $this->assertIsInt($loan->active_equipment_id);
+
+        $this->assertInstanceOf(Carbon::class, $loan->checkout_date);
+        $this->assertInstanceOf(Carbon::class, $loan->due_date);
+        $this->assertInstanceOf(Carbon::class, $loan->created_at);
+        $this->assertInstanceOf(Carbon::class, $loan->updated_at);
+
+        $this->assertNull($loan->return_date);
+        $this->assertNull($loan->return_condition);
+        $this->assertNull($loan->return_condition_notes);
+
+        $loan->return_date = $loan->checkout_date->copy()->addDay();
+        $loan->save();
+        $loan->refresh();
+
+        $this->assertInstanceOf(Carbon::class, $loan->return_date);
+        $this->assertNull($loan->active_equipment_id);
+    }
+
+    /**
+     * Verify due dates retain date-only values during serialization.
+     */
+    public function test_loan_due_date_preserves_date_only_serialization(): void
+    {
+        $loan = Loan::factory()->create([
+            'checkout_date' => '2026-12-01 14:30:00',
+            'due_date' => '2026-12-08',
+        ])->refresh();
+
+        $this->assertSame(
+            '2026-12-08',
+            $loan->due_date->toDateString()
+        );
+
+        $this->assertSame(
+            '2026-12-08',
+            $loan->toArray()['due_date']
+        );
+
+        $json = json_decode(
+            $loan->toJson(),
+            true,
+            512,
+            JSON_THROW_ON_ERROR
+        );
+
+        $this->assertSame('2026-12-08', $json['due_date']);
+
+        $this->assertSame(
+            '2026-12-01 14:30:00',
+            $loan->checkout_date->toDateTimeString()
+        );
+
+        $this->assertNull($json['return_date']);
+    }
+
+    /**
+     * Verify protected loan attributes cannot be mass assigned.
+     */
+    public function test_loan_mass_assignment_protection(): void
+    {
+        $loan = Loan::factory()->create()->refresh();
+
+        $originalId = $loan->id;
+        $originalBorrowerId = $loan->borrower_id;
+        $originalEquipmentId = $loan->equipment_id;
+        $originalCheckout = $loan->checkout_date->toDateTimeString();
+        $originalCreatedAt = $loan->created_at->toDateTimeString();
+
+        $newDueDate = $loan->due_date
+            ->copy()
+            ->addDays(5)
+            ->toDateString();
+
+        $loan->fill([
+            'id' => 999999,
+            'borrower_id' => 999999,
+            'equipment_id' => 999999,
+            'checkout_date' => '2000-01-01 00:00:00',
+            'due_date' => $newDueDate,
+            'return_date' => '2099-01-01 00:00:00',
+            'return_condition' => 'good',
+            'return_condition_notes' => 'Test condition notes',
+            'active_equipment_id' => 999999,
+            'created_at' => '2000-01-01 00:00:00',
+            'updated_at' => '2000-01-01 00:00:00',
+        ]);
+
+        $loan->save();
+        $loan->refresh();
+
+        $this->assertSame($originalId, $loan->id);
+        $this->assertSame($originalBorrowerId, $loan->borrower_id);
+        $this->assertSame($originalEquipmentId, $loan->equipment_id);
+        $this->assertSame($originalEquipmentId, $loan->active_equipment_id);
+
+        $this->assertSame(
+            $originalCheckout,
+            $loan->checkout_date->toDateTimeString()
+        );
+
+        $this->assertSame($newDueDate, $loan->due_date->toDateString());
+        $this->assertNull($loan->return_date);
+        $this->assertSame('good', $loan->return_condition);
+
+        $this->assertSame(
+            'Test condition notes',
+            $loan->return_condition_notes
+        );
+
+        $this->assertSame(
+            $originalCreatedAt,
+            $loan->created_at->toDateTimeString()
+        );
+
+        $this->assertNotSame(
+            '2000-01-01 00:00:00',
+            $loan->updated_at->toDateTimeString()
+        );
+    }
+
+    /**
+     * Verify generated equipment tracking throughout the loan lifecycle.
+     */
+    public function test_loan_generated_column_tracks_active_loans(): void
+    {
+        $loan = Loan::factory()->create()->refresh();
+
+        $this->assertSame(
+            $loan->equipment_id,
+            $loan->active_equipment_id
+        );
+
+        $this->assertNull($loan->return_date);
+
+        $loan->return_date = $loan->checkout_date->copy()->addHour();
+        $loan->return_condition = 'good';
+        $loan->return_condition_notes = 'Returned without damage.';
+        $loan->save();
+        $loan->refresh();
+
+        $this->assertNull($loan->active_equipment_id);
+        $this->assertNotNull($loan->return_date);
+        $this->assertSame('good', $loan->return_condition);
+
+        $this->assertSame(
+            'Returned without damage.',
+            $loan->return_condition_notes
+        );
+
+        $nextCheckout = $loan->return_date->copy()->addHour();
+
+        $newLoan = Loan::factory()->create([
+            'equipment_id' => $loan->equipment_id,
+            'checkout_date' => $nextCheckout,
+            'due_date' => $nextCheckout->copy()->addDays(7)->toDateString(),
+        ])->refresh();
+
+        $this->assertNotSame($loan->id, $newLoan->id);
+
+        $this->assertSame(
+            $loan->equipment_id,
+            $newLoan->active_equipment_id
+        );
+
+        $this->assertSame(
+            2,
+            Loan::where('equipment_id', $loan->equipment_id)->count()
+        );
+    }
+
+    /**
+     * Verify MySQL rejects multiple active loans for the same equipment.
+     */
+    public function test_loan_rejects_duplicate_active_equipment_checkout(): void
+    {
+        $loan = Loan::factory()->create()->refresh();
+
+        $secondBorrower = User::factory()->create();
+
+        try {
+            Loan::factory()->create([
+                'borrower_id' => $secondBorrower->id,
+                'equipment_id' => $loan->equipment_id,
+            ]);
+
+            $this->fail('Duplicate active equipment checkout was accepted.');
+        } catch (QueryException $exception) {
+            $this->assertSame('23000', $exception->errorInfo[0]);
+            $this->assertSame(1062, $exception->errorInfo[1]);
+
+            $this->assertStringContainsString(
+                'uq_loans_active_equipment',
+                $exception->getMessage()
+            );
+        }
+
+        $this->assertSame(
+            1,
+            Loan::where('equipment_id', $loan->equipment_id)
+                ->whereNull('return_date')
+                ->count()
+        );
+    }
 }
