@@ -14,7 +14,11 @@ Equipment Rental is independently developed and maintained by [James Theodorson]
 
 Express serves the rental workflows while the backend moves to PHP and Laravel. React and MySQL remain in place.
 
-The [Laravel database baseline](#database-management) passed isolated tests on both a clean MySQL 8 database and a populated schema built from the original Express migrations. Adoption of the persistent development database and deployment to DreamHost are still pending.
+The [Laravel database baseline](#database-management) passed isolated tests on both a clean MySQL 8 database and a populated schema built from the original Express migrations.
+
+Laravel Eloquent models, factories, and relationships are implemented for users, equipment, and loans. Automated tests verify model configuration, CRUD operations, attribute casting, mass-assignment protection, sensitive attribute serialization, relationships, and database constraint enforcement.
+
+Adoption of the persistent development database, Laravel authentication and authorization, and deployment to DreamHost are still pending.
 
 ## Features
 
@@ -113,7 +117,7 @@ flowchart TD
 - React provides the application interface.
 - Vite provides frontend development and production builds.
 - Express handles existing application business functionality.
-- Laravel provides health endpoints and manages schema changes after baseline registration.
+- Laravel provides health endpoints, manages schema changes after baseline registration, and implements Eloquent models and relationships for application data.
 - MySQL stores persistent application records.
 - Docker Compose manages local backend and database services.
 - GitHub Actions performs automated verification.
@@ -458,14 +462,20 @@ Run these commands from the repository root after configuring both environment f
 
 ### Sprint 2 local verification
 
-| Check                            | Result                                                |
-| -------------------------------- | ----------------------------------------------------- |
-| Laravel / PHPUnit                | 51 tests passed with 2,634 assertions                 |
-| Express / Jest                   | 114 tests across 10 suites passed on each schema path |
-| Node.js utilities                | 5 date, 2 loan display and 2 dashboard tests passed   |
-| ESLint and Vite production build | Both passed                                           |
+| Check                            | Result                                              |
+| -------------------------------- | --------------------------------------------------- |
+| Laravel / PHPUnit                | 81 tests passed with 3,383 assertions               |
+| Eloquent model testing           | 30 tests passed with 749 assertions                 |
+| Express / Jest                   | 114 tests across 10 suites passed                   |
+| Node.js utilities                | 5 date, 2 loan display and 2 dashboard tests passed |
+| Total distinct automated tests   | 204 tests passed                                    |
+| ESLint and Vite production build | Both passed                                         |
 
-The Express suite ran once against the historical SQL schema and once against a Laravel-created schema. These results cover local test runs. See the [compatibility procedure](docs/database-migration.md#6-verification-and-recovery) to repeat the second run.
+Eloquent tests are included in the Laravel test total.
+
+Issue #22 verified the Express suite against both the historical SQL schema and a Laravel-created schema. Issue #23 verified the complete Laravel suite, the existing Express suite, standalone Node.js regression tests, ESLint, and the production frontend build.
+
+See the [compatibility procedure](docs/database-migration.md#6-verification-and-recovery) to repeat the Express compatibility tests against a Laravel-created schema.
 
 ### Laravel Testing
 
@@ -496,6 +506,27 @@ docker compose run --rm --build laravel_test php artisan test --filter=DatabaseB
 ```
 
 The test container mounts the eight original SQL migrations read-only. The adoption tests compare all fixture records before and after migration. They do not use a copy of the persistent development database.
+
+Run only the [Eloquent model tests](backend/tests/Feature/EloquentModelsTest.php):
+
+```bash
+docker compose run --rm --build laravel_test php artisan test --filter=EloquentModelsTest
+```
+
+The Eloquent test suite verifies:
+
+- Model configuration and database isolation.
+- User, equipment, and loan CRUD operations.
+- Password hashing and authentication field mapping.
+- Sensitive attribute serialization protection.
+- Mass-assignment protection and attribute casting.
+- Database-managed timestamps and default values.
+- Date-only serialization for loan due dates.
+- Model relationships and eager loading.
+- Generated active-equipment values and duplicate active loan prevention.
+- Foreign key restrictions, historical record preservation, and loan date constraints.
+
+Eloquent tests verify the isolated MySQL environment before recreating application tables. They do not modify the persistent development database.
 
 ### Express Testing
 
@@ -648,6 +679,28 @@ Both paths validate table properties, column definitions, generated values, inde
 | `migrations`        | Laravel baseline and subsequent changes  |
 | `users`             | User accounts and roles                  |
 
+### Eloquent Models and Relationships
+
+Laravel provides three application models under `backend/app/Models/`.
+
+| Model     | Database table | Relationships                              |
+| --------- | -------------- | ------------------------------------------ |
+| User      | `users`        | Has many loans                             |
+| Equipment | `equipment`    | Has many loans                             |
+| Loan      | `loans`        | Belongs to a borrower and equipment record |
+
+All three models use the existing integer primary keys and preserve MySQL-managed timestamps by disabling Eloquent timestamp management.
+
+The User model maps Laravel authentication to the existing `password_hash` column, applies password hashing, and excludes password hashes from serialized responses.
+
+Mass-assignment allowlists restrict attributes that can be populated through bulk assignment. Sensitive account settings, equipment availability, loan associations, and lifecycle timestamps require explicit assignment. MySQL remains responsible for enforcing database constraints.
+
+Loan due dates use date-only casting and serialization. Checkout, return, creation, and modification timestamps use datetime casting.
+
+Model factories provide test data for users, equipment, and loans without requiring changes to the existing application schema.
+
+The Eloquent models establish the Laravel data-access foundation. Authentication workflows, authorization policies, business logic, and replacement API endpoints remain separate migration tasks.
+
 ### Rollback and recovery
 
 The baseline blocks rollback to protect all five application tables. A test-only migration verified that a later change can be applied and reversed independently on both installation paths. If a migration fails, inspect the physical schema and both ledgers before retrying. Preserve the database and follow the [recovery procedure](docs/database-migration.md#6-verification-and-recovery).
@@ -712,12 +765,12 @@ Branch protection rules are intended to preserve application stability throughou
 
 ### Sprint 2 — Database, Authentication & Authorization
 
-- Establish Laravel schema management and verify the baseline on isolated MySQL databases.
-- Implement Eloquent models and relationships.
-- Migrate authentication functionality.
-- Implement role-based authorization.
-- Preserve existing database records.
-- Verify authentication and database security.
+- [x] Establish Laravel schema management and verify the baseline on isolated MySQL databases.
+- [x] Implement Eloquent models and relationships.
+- [ ] Migrate authentication functionality.
+- [ ] Implement role-based authorization.
+- [ ] Preserve existing database records during persistent database adoption.
+- [ ] Verify authentication and database security.
 
 ### Sprint 3 — Core Application Migration
 
