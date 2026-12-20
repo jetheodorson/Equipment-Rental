@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Equipment;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Support\Facades\Hash;
@@ -165,5 +166,100 @@ class DatabaseSeederTest extends TestCase
                 $user->toJson()
             );
         }
+    }
+
+    /**
+     * Verify all original equipment records and asset tags.
+     */
+    public function test_seeded_equipment_has_expected_inventory_records(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $expectedEquipment = [
+            'EQ-001' => 'Dell Latitude 5420',
+            'EQ-002' => 'Canon EOS Rebel T7',
+            'EQ-003' => 'Epson PowerLite Projector',
+            'EQ-004' => 'Logitech C920 Webcam',
+            'EQ-005' => 'HP EliteDisplay Monitor',
+            'EQ-006' => 'Blue Yeti Microphone',
+            'EQ-007' => 'Lenovo ThinkPad T14',
+            'EQ-008' => 'Sony WH-1000XM4 Headphones',
+            'EQ-009' => 'Wacom Intuos Drawing Tablet',
+            'EQ-010' => 'Samsung Galaxy Tab S7',
+        ];
+
+        $this->assertDatabaseCount('equipment', 10);
+
+        foreach ($expectedEquipment as $assetTag => $name) {
+            $equipment = Equipment::where('asset_tag', $assetTag)
+                ->firstOrFail();
+
+            $this->assertSame($name, $equipment->name);
+            $this->assertSame($assetTag, $equipment->asset_tag);
+            $this->assertNotEmpty($equipment->description);
+        }
+    }
+
+    /**
+     * Verify equipment locations and original physical conditions.
+     */
+    public function test_seeded_equipment_has_expected_locations_and_conditions(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $expectedAttributes = [
+            'EQ-001' => ['Computer Lab A', 'excellent'],
+            'EQ-002' => ['Media Lab', 'good'],
+            'EQ-003' => ['Equipment Storage A', 'good'],
+            'EQ-004' => ['Computer Lab B', 'excellent'],
+            'EQ-005' => ['Computer Lab A', 'fair'],
+            'EQ-006' => ['Media Lab', 'good'],
+            'EQ-007' => ['Maintenance Room', 'poor'],
+            'EQ-008' => ['Media Lab', 'excellent'],
+            'EQ-009' => ['Design Lab', 'good'],
+            'EQ-010' => ['Retired Equipment Storage', 'damaged'],
+        ];
+
+        foreach ($expectedAttributes as $assetTag => [$location, $condition]) {
+            $this->assertDatabaseHas('equipment', [
+                'asset_tag' => $assetTag,
+                'location' => $location,
+                'equipment_condition' => $condition,
+            ]);
+        }
+    }
+
+    /**
+     * Verify equipment availability after demonstration loans
+     * have been created.
+     */
+    public function test_seeded_equipment_has_expected_availability_statuses(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+
+        $expectedStatuses = [
+            'EQ-001' => 'checked_out',
+            'EQ-002' => 'checked_out',
+            'EQ-003' => 'checked_out',
+            'EQ-004' => 'checked_out',
+            'EQ-005' => 'available',
+            'EQ-006' => 'available',
+            'EQ-007' => 'maintenance',
+            'EQ-008' => 'available',
+            'EQ-009' => 'available',
+            'EQ-010' => 'retired',
+        ];
+
+        foreach ($expectedStatuses as $assetTag => $status) {
+            $this->assertDatabaseHas('equipment', [
+                'asset_tag' => $assetTag,
+                'status' => $status,
+            ]);
+        }
+
+        $this->assertSame(4, Equipment::where('status', 'checked_out')->count());
+        $this->assertSame(4, Equipment::where('status', 'available')->count());
+        $this->assertSame(1, Equipment::where('status', 'maintenance')->count());
+        $this->assertSame(1, Equipment::where('status', 'retired')->count());
     }
 }
