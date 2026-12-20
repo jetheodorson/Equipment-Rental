@@ -18,6 +18,7 @@ use Tests\TestCase;
 use Illuminate\Database\DatabaseManager;
 use Illuminate\Database\MySqlConnection;
 use Mockery;
+use Illuminate\Database\Events\QueryExecuted;
 
 class DatabaseSeederTest extends TestCase
 {
@@ -984,5 +985,74 @@ class DatabaseSeederTest extends TestCase
             $originalData,
             $this->captureApplicationData()
         );
+    }
+
+    /**
+     * Verify a failure during loan seeding rolls back the entire
+     * database seeding transaction, including users and equipment.
+     */
+    public function test_seeding_failure_rolls_back_all_application_records(): void
+    {
+        $this->assertIsolatedTestDatabase();
+
+        $originalData = $this->captureApplicationData();
+
+        $failureTriggered = false;
+
+        // Simulate a failure immediately after the first loan insert.
+        DB::listen(function (QueryExecuted $query) use (&$failureTriggered): void {
+            if (
+                !$failureTriggered
+                && str_starts_with(
+                    strtolower(trim($query->sql)),
+                    'insert into `loans`'
+                )
+            ) {
+                $failureTriggered = true;
+
+                // Confirm that partial seeding occurred before failure.
+                $this->assertDatabaseCount('users', 5);
+                $this->assertDatabaseCount('equipment', 10);
+                $this->assertDatabaseCount('loans', 1);
+
+                throw new RuntimeException(
+                    'Simulated loan seeding failure.'
+                );
+            }
+        });
+
+        try {
+            $this->seed(DatabaseSeeder::class);
+
+            $this->fail(
+                'Database seeding unexpectedly completed without failure.'
+            );
+        } catch (RuntimeException $exception) {
+            $this->assertSame(
+                'Simulated loan seeding failure.',
+                $exception->getMessage()
+            );
+        }
+
+        $this->assertTrue($failureTriggered);
+
+        // Verify the entire transaction was rolled back.
+        $this->assertDatabaseCount('users', 0);
+        $this->assertDatabaseCount('equipment', 0);
+        $this->assertDatabaseCount('loans', 0);
+
+        $this->assertSame(
+            $originalData,
+            $this->captureApplicationData()
+        );
+
+        $this->assertSame(0, DB::transactionLevel());
+
+        // Verify seeding can recover after the transaction failure.
+        $this->seed(DatabaseSeeder::class);
+
+        $this->assertDatabaseCount('users', 5);
+        $this->assertDatabaseCount('equipment', 10);
+        $this->assertDatabaseCount('loans', 6);
     }
 }
