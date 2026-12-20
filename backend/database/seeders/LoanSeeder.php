@@ -5,8 +5,6 @@ namespace Database\Seeders;
 use App\Models\Equipment;
 use App\Models\Loan;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
-use RuntimeException;
 
 /**
  * Populate development demonstration loans.
@@ -22,12 +20,7 @@ class LoanSeeder extends DevelopmentSeeder
     public function run(bool $freshSeed = false): void
     {
         $this->assertSafeSeedingEnvironment();
-
-        if (!$freshSeed || DB::transactionLevel() === 0) {
-            throw new RuntimeException(
-                'Loan seeding must be executed through DatabaseSeeder.'
-            );
-        }
+        $this->assertCoordinatedSeeding($freshSeed);
 
         // Preserve existing loan history.
         if (Loan::query()->exists()) {

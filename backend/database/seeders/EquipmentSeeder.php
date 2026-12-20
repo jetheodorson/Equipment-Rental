@@ -14,9 +14,10 @@ class EquipmentSeeder extends DevelopmentSeeder
      * Create the original development inventory without
      * modifying existing equipment records.
      */
-    public function run(): void
-    {
-        $this->assertSafeSeedingEnvironment();
+        public function run(bool $freshSeed = false): void
+        {
+            $this->assertSafeSeedingEnvironment();
+            $this->assertCoordinatedSeeding($freshSeed);
 
         DB::transaction(function (): void {
             // Preserve existing inventory and prevent duplicate seeding.

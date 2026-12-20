@@ -70,4 +70,17 @@ abstract class DevelopmentSeeder extends Seeder
             );
         }
     }
+
+    /**
+     * Require coordinated execution within the central database
+     * seeding transaction before inserting demonstration records.
+     */
+    protected function assertCoordinatedSeeding(bool $freshSeed): void
+    {
+        if (!$freshSeed || DB::transactionLevel() === 0) {
+            throw new RuntimeException(
+                'Development seeders must be executed through DatabaseSeeder.'
+            );
+        }
+    }
 }

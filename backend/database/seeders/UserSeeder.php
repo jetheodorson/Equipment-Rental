@@ -14,9 +14,10 @@ class UserSeeder extends DevelopmentSeeder
      * Create the original development accounts without
      * modifying existing application users.
      */
-    public function run(): void
-    {
-        $this->assertSafeSeedingEnvironment();
+        public function run(bool $freshSeed = false): void
+        {
+            $this->assertSafeSeedingEnvironment();
+            $this->assertCoordinatedSeeding($freshSeed);
 
         DB::transaction(function (): void {
             // Preserve existing accounts and prevent duplicate seeding.

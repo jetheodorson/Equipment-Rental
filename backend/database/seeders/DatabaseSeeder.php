@@ -38,14 +38,16 @@ class DatabaseSeeder extends DevelopmentSeeder
                 return;
             }
 
-            // Create independent records before dependent loan records.
-            $this->call([
-                UserSeeder::class,
-                EquipmentSeeder::class,
+            // Authorize coordinated seeding only after confirming
+            // that all application tables are initially empty.
+            $this->callWith(UserSeeder::class, [
+                'freshSeed' => true,
             ]);
 
-            // Authorize loan creation only after confirming that
-            // the application database was initially empty.
+            $this->callWith(EquipmentSeeder::class, [
+                'freshSeed' => true,
+            ]);
+
             $this->callWith(LoanSeeder::class, [
                 'freshSeed' => true,
             ]);
