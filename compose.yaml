@@ -136,6 +136,11 @@ services:
 
     working_dir: /app
 
+    # Provide read-only access to historical Express migrations
+    # for Laravel database adoption and compatibility testing.
+    volumes:
+      - ./migrations:/app/tests/Fixtures/legacy-migrations:ro
+
     environment:
       # Force Laravel into testing mode.
       APP_ENV: testing

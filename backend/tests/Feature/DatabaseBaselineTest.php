@@ -44,6 +44,108 @@ class DatabaseBaselineTest extends TestCase
     }
 
     /**
+     * Reproduce the historical Express database schema using
+     * the original SQL migration files and migration ledger.
+     */
+    private function createLegacyDatabase(): void
+    {
+        $this->assertIsolatedTestDatabase();
+
+        $directory = base_path('tests/Fixtures/legacy-migrations');
+
+        $this->assertDirectoryExists($directory);
+
+        $expectedFiles = [
+            '001_initial.sql',
+            '002_create_users.sql',
+            '003_create_equipment.sql',
+            '004_create_loans.sql',
+            '005_add_admin_user.sql',
+            '009_add_return_condition_notes.sql',
+            '010_add_equipment_location.sql',
+            '011_change_loan_due_date.sql',
+        ];
+
+        $files = glob($directory . '/*.sql');
+
+        $this->assertNotFalse($files);
+
+        sort($files, SORT_STRING);
+
+        // Reject missing or unexpected historical migrations.
+        $this->assertSame(
+            $expectedFiles,
+            array_map('basename', $files),
+            'Historical Express migration files do not match the baseline.'
+        );
+
+        // Reproduce the original Express migration ledger.
+        DB::statement(<<<'SQL'
+            CREATE TABLE schema_migrations (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                filename VARCHAR(255) NOT NULL UNIQUE,
+                applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            SQL);
+
+        $pdo = DB::connection()->getPdo();
+
+        foreach ($files as $file) {
+            $filename = basename($file);
+            $sql = file_get_contents($file);
+
+            $this->assertNotFalse(
+                $sql,
+                "Unable to read historical migration: {$filename}"
+            );
+
+            $this->assertNotSame(
+                '',
+                trim($sql),
+                "Empty historical migration: {$filename}"
+            );
+
+            // Migration 009 contains two independent ALTER TABLE statements.
+            // Execute them separately to preserve PDO compatibility.
+            $statements = $filename === '009_add_return_condition_notes.sql'
+                ? explode(';', $sql, 2)
+                : [$sql];
+
+            if ($filename === '009_add_return_condition_notes.sql') {
+                $this->assertCount(
+                    2,
+                    $statements,
+                    'Expected two SQL statements in historical migration 009.'
+                );
+            }
+
+            foreach ($statements as $sqlStatement) {
+                $sqlStatement = trim($sqlStatement);
+
+                $this->assertNotSame(
+                    '',
+                    $sqlStatement,
+                    "Empty SQL statement in historical migration: {$filename}"
+                );
+
+                $statement = $pdo->query($sqlStatement);
+
+                $this->assertNotFalse(
+                    $statement,
+                    "Historical migration failed: {$filename}"
+                );
+
+                $statement->closeCursor();
+            }
+
+            // Record completion only after successful execution.
+            DB::table('schema_migrations')->insert([
+                'filename' => $filename,
+            ]);
+        }
+    }
+
+    /**
      * Confirm that baseline testing is restricted to
      * the dedicated MySQL testing environment.
      */
@@ -112,5 +214,58 @@ class DatabaseBaselineTest extends TestCase
         $this->assertDatabaseCount('migrations', 1);
 
         $this->assertDatabaseCount('schema_migrations', 0);
+    }
+
+    /**
+     * Verify that the original Express SQL migrations independently
+     * produce the expected historical database schema.
+     */
+    public function test_legacy_express_schema_can_be_created(): void
+    {
+        $this->resetBaselineDatabase();
+        $this->createLegacyDatabase();
+
+        $tables = [
+            'app_setup',
+            'schema_migrations',
+            'users',
+            'equipment',
+            'loans',
+        ];
+
+        // Verify all historical application tables exist.
+        foreach ($tables as $table) {
+            $this->assertTrue(
+                Schema::hasTable($table),
+                "Missing historical table: {$table}"
+            );
+        }
+
+        // Verify all eight historical migrations were recorded.
+        $this->assertDatabaseCount('schema_migrations', 8);
+
+        // Verify Laravel has not adopted the database.
+        $this->assertFalse(Schema::hasTable('migrations'));
+
+        // Verify historical migrations do not provision application data.
+        $this->assertDatabaseCount('users', 0);
+        $this->assertDatabaseCount('equipment', 0);
+        $this->assertDatabaseCount('loans', 0);
+
+        // Verify migration 009 added return condition notes.
+        $this->assertTrue(
+            Schema::hasColumn('loans', 'return_condition_notes')
+        );
+
+        // Verify migration 010 added equipment locations.
+        $this->assertTrue(
+            Schema::hasColumn('equipment', 'location')
+        );
+
+        // Verify migration 011 converted due dates to calendar dates.
+        $this->assertSame(
+            'date',
+            Schema::getColumnType('loans', 'due_date')
+        );
     }
 }
