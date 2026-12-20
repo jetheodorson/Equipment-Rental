@@ -273,11 +273,6 @@ return new class extends Migration
      */
     private function createFreshSchema(): void
     {
-        // Remove this guard once all baseline tables are implemented.
-        throw new RuntimeException(
-            'Fresh schema creation is not yet complete.'
-        );
-
         $this->createAppSetupTable();
         $this->createSchemaMigrationsTable();
         $this->createUsersTable();
