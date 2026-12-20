@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 use Tests\TestCase;
 
@@ -658,5 +659,94 @@ class DatabaseBaselineTest extends TestCase
         $this->assertBaselineAdoptionRejected(
             'Duplicate historical migration records detected.'
         );
+    }
+
+    /**
+     * Define incompatible historical database structures
+     * and their expected validation errors.
+     */
+    public static function incompatibleSchemaProvider(): array
+    {
+        return [
+            'missing column' => [
+                'ALTER TABLE equipment DROP COLUMN location',
+                'Missing columns in equipment: location',
+            ],
+
+            'unexpected column' => [
+                'ALTER TABLE users ADD COLUMN legacy_code VARCHAR(50) NULL',
+                'Unexpected columns in users: legacy_code',
+            ],
+
+            'incorrect column length' => [
+                'ALTER TABLE users MODIFY COLUMN name VARCHAR(200) NOT NULL',
+                'Column type mismatch for users.name',
+            ],
+
+            'incorrect nullability' => [
+                'ALTER TABLE users MODIFY COLUMN name VARCHAR(100) NULL',
+                'Nullability mismatch for users.name',
+            ],
+
+            'incorrect default value' => [
+                'ALTER TABLE users ALTER COLUMN is_active SET DEFAULT 0',
+                'Default value mismatch for users.is_active',
+            ],
+
+            'missing secondary index' => [
+                'ALTER TABLE equipment DROP INDEX idx_equipment_status',
+                'Missing indexes in equipment: idx_equipment_status',
+            ],
+
+            'unexpected secondary index' => [
+                'ALTER TABLE users ADD INDEX idx_unexpected_name (name)',
+                'Unexpected indexes in users: idx_unexpected_name',
+            ],
+
+            'missing unique index' => [
+                'ALTER TABLE users DROP INDEX email',
+                'Missing indexes in users: email',
+            ],
+
+            'missing foreign key' => [
+                'ALTER TABLE loans DROP FOREIGN KEY fk_loans_borrower',
+                'Missing foreign keys in loans: fk_loans_borrower',
+            ],
+
+            'missing CHECK constraint' => [
+                'ALTER TABLE loans DROP CHECK chk_loans_due_date',
+                'Missing CHECK constraints in loans: chk_loans_due_date',
+            ],
+
+            'disabled CHECK constraint' => [
+                'ALTER TABLE loans ALTER CHECK chk_loans_return_date NOT ENFORCED',
+                'CHECK enforcement mismatch for loans.chk_loans_return_date',
+            ],
+
+            'incorrect table collation' => [
+                'ALTER TABLE equipment DEFAULT COLLATE utf8mb4_unicode_ci',
+                'Collation mismatch for equipment',
+            ],
+        ];
+    }
+
+    /**
+     * Verify incompatible historical schemas are rejected
+     * without modifying remaining application records.
+     */
+    #[DataProvider('incompatibleSchemaProvider')]
+    public function test_incompatible_schema_is_rejected(
+        string $statement,
+        string $expectedMessage
+    ): void {
+        $this->resetBaselineDatabase();
+        $this->createLegacyDatabase();
+        $this->createLegacyApplicationData();
+
+        // Introduce one controlled schema discrepancy.
+        DB::statement($statement);
+
+        // Verify safe rejection and historical data preservation.
+        $this->assertBaselineAdoptionRejected($expectedMessage);
     }
 }
