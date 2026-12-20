@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Illuminate\Database\QueryException;
+use Symfony\Component\Process\Process;
 
 use Tests\TestCase;
 
@@ -867,5 +868,247 @@ class DatabaseBaselineTest extends TestCase
             $this->captureLegacyDatabaseSnapshot(),
             'Rejected database operation modified application records.'
         );
+    }
+
+    /**
+     * Provide both supported database installation paths.
+     */
+    public static function installationProvider(): array
+    {
+        return [
+            'fresh installation' => ['fresh'],
+            'adopted installation' => ['adopted'],
+        ];
+    }
+
+    /**
+     * Verify returned equipment can be checked out again
+     * without losing the original loan history.
+     */
+    #[DataProvider('installationProvider')]
+    public function test_returned_equipment_can_be_checked_out_again(
+        string $installation
+    ): void {
+        $this->resetBaselineDatabase();
+
+        if ($installation === 'adopted') {
+            $this->createLegacyDatabase();
+            $this->createLegacyApplicationData();
+        }
+
+        $this->artisan('migrate')
+            ->assertExitCode(0);
+
+        if ($installation === 'fresh') {
+            $this->createLegacyApplicationData();
+        }
+
+        // Confirm the original loan is active.
+        $this->assertDatabaseHas('loans', [
+            'id' => 301,
+            'equipment_id' => 201,
+            'active_equipment_id' => 201,
+            'return_date' => null,
+        ]);
+
+        // Return the equipment.
+        DB::table('loans')
+            ->where('id', 301)
+            ->update([
+                'return_date' => '2026-01-12 14:00:00',
+                'return_condition' => 'working',
+                'return_condition_notes' => 'Returned successfully.',
+            ]);
+
+        // Verify MySQL released the active equipment restriction.
+        $this->assertDatabaseHas('loans', [
+            'id' => 301,
+            'active_equipment_id' => null,
+            'return_date' => '2026-01-12 14:00:00',
+        ]);
+
+        // Check out the same equipment again.
+        $newLoanId = DB::table('loans')->insertGetId([
+            'borrower_id' => 101,
+            'equipment_id' => 201,
+            'checkout_date' => '2026-01-13 09:00:00',
+            'due_date' => '2026-01-20',
+        ]);
+
+        // Verify the new loan is active.
+        $this->assertDatabaseHas('loans', [
+            'id' => $newLoanId,
+            'equipment_id' => 201,
+            'active_equipment_id' => 201,
+            'return_date' => null,
+        ]);
+
+        // Verify the original loan history remains intact.
+        $this->assertDatabaseHas('loans', [
+            'id' => 301,
+            'borrower_id' => 101,
+            'equipment_id' => 201,
+            'checkout_date' => '2026-01-10 09:30:00',
+            'due_date' => '2026-01-17',
+            'return_date' => '2026-01-12 14:00:00',
+            'return_condition' => 'working',
+            'return_condition_notes' => 'Returned successfully.',
+            'active_equipment_id' => null,
+        ]);
+
+        $this->assertDatabaseCount('loans', 3);
+    }
+
+    /**
+     * Verify concurrent checkout attempts cannot create
+     * multiple active loans for the same equipment.
+     */
+    #[DataProvider('installationProvider')]
+    public function test_concurrent_equipment_checkout_is_rejected(
+        string $installation
+    ): void {
+        $this->resetBaselineDatabase();
+
+        if ($installation === 'adopted') {
+            $this->createLegacyDatabase();
+        }
+
+        $this->artisan('migrate')
+            ->assertExitCode(0);
+
+        $this->createLegacyApplicationData();
+
+        // Equipment 202 has historical loans but no active loan.
+        $this->assertDatabaseMissing('loans', [
+            'active_equipment_id' => 202,
+        ]);
+
+        // Establish an independent checkout process.
+        $script = <<<'PHP'
+            $pdo = new PDO(
+                'mysql:host=db_test;port=3306;dbname=equipment_rental_test',
+                'laravel_test',
+                getenv('DB_PASSWORD'),
+                [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
+            );
+
+            if ($pdo->query('SELECT DATABASE()')->fetchColumn()
+                !== 'equipment_rental_test') {
+                exit(2);
+            }
+
+            $pdo->exec('SET SESSION innodb_lock_wait_timeout = 15');
+
+            try {
+                $pdo->exec(
+                    "INSERT INTO loans /* concurrent_checkout_test */
+                        (borrower_id, equipment_id, checkout_date, due_date)
+                    VALUES
+                        (101, 202, '2026-02-01 10:00:01', '2026-02-08')"
+                );
+
+                echo 'UNEXPECTED_SUCCESS';
+                exit(1);
+            } catch (PDOException $exception) {
+                if (
+                    (int) $exception->errorInfo[1] === 1062
+                    && str_contains(
+                        $exception->getMessage(),
+                        'uq_loans_active_equipment'
+                    )
+                ) {
+                    echo 'DUPLICATE_REJECTED';
+                    exit(0);
+                }
+
+                throw $exception;
+            }
+            PHP;
+
+        $process = new Process([PHP_BINARY, '-r', $script]);
+        $process->setTimeout(25);
+
+        DB::beginTransaction();
+
+        try {
+            // Create the first loan without committing it.
+            DB::table('loans')->insert([
+                'borrower_id' => 101,
+                'equipment_id' => 202,
+                'checkout_date' => '2026-02-01 10:00:00',
+                'due_date' => '2026-02-08',
+            ]);
+
+            // Start the competing checkout.
+            $process->start();
+
+            $deadline = microtime(true) + 10;
+            $concurrentQueryDetected = false;
+
+            // Confirm the competing INSERT has reached MySQL.
+            while (microtime(true) < $deadline && $process->isRunning()) {
+                $query = DB::selectOne(
+                    "SELECT COUNT(*) AS active_queries
+                    FROM information_schema.PROCESSLIST
+                    WHERE ID <> CONNECTION_ID()
+                    AND DB = DATABASE()
+                    AND INFO LIKE ?",
+                    ['INSERT INTO loans /* concurrent_checkout_test */%']
+                );
+
+                if ((int) $query->active_queries > 0) {
+                    $concurrentQueryDetected = true;
+                    break;
+                }
+
+                usleep(50000);
+            }
+
+            $this->assertTrue(
+                $concurrentQueryDetected,
+                'Competing checkout was not observed. '
+                    . $process->getErrorOutput()
+                    . $process->getOutput()
+            );
+
+            // Release the first transaction's database locks.
+            DB::commit();
+
+            $process->wait();
+
+            $this->assertTrue(
+                $process->isSuccessful(),
+                $process->getErrorOutput() . $process->getOutput()
+            );
+
+            $this->assertSame(
+                'DUPLICATE_REJECTED',
+                trim($process->getOutput())
+            );
+
+            // Exactly one checkout must have succeeded.
+            $this->assertSame(
+                1,
+                DB::table('loans')
+                    ->where('active_equipment_id', 202)
+                    ->count()
+            );
+
+            $this->assertDatabaseHas('loans', [
+                'equipment_id' => 202,
+                'checkout_date' => '2026-02-01 10:00:00',
+                'return_date' => null,
+            ]);
+
+            $this->assertDatabaseCount('loans', 3);
+        } finally {
+            if ($process->isRunning()) {
+                $process->stop();
+            }
+
+            if (DB::transactionLevel() > 0) {
+                DB::rollBack();
+            }
+        }
     }
 }
