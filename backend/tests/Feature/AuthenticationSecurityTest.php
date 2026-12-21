@@ -518,4 +518,194 @@ class AuthenticationSecurityTest extends TestCase
             config('cors.supports_credentials')
         );
     }
+
+    /**
+     * Verify the Laravel session cookie uses its dedicated name.
+     */
+    public function test_session_cookie_uses_dedicated_application_name(): void
+    {
+        $response = $this->getJson('/sanctum/csrf-cookie');
+
+        $response->assertNoContent();
+
+        $response->assertCookie('equipment_rental_session');
+
+        $response->assertCookieMissing('equipment.sid');
+
+        $this->assertSame(
+            'equipment_rental_session',
+            config('session.cookie')
+        );
+    }
+
+    /**
+     * Verify JavaScript cannot directly access the session cookie.
+     */
+    public function test_session_cookie_is_http_only(): void
+    {
+        $response = $this->getJson('/sanctum/csrf-cookie');
+
+        $cookie = $response->getCookie(
+            config('session.cookie'),
+            false
+        );
+
+        $this->assertNotNull($cookie);
+        $this->assertTrue($cookie->isHttpOnly());
+    }
+
+    /**
+     * Verify the React frontend can read the CSRF cookie
+     * for subsequent X-XSRF-TOKEN request headers.
+     */
+    public function test_xsrf_cookie_is_javascript_readable(): void
+    {
+        $response = $this->getJson('/sanctum/csrf-cookie');
+
+        $cookie = $response->getCookie('XSRF-TOKEN', false);
+
+        $this->assertNotNull($cookie);
+        $this->assertFalse($cookie->isHttpOnly());
+        $this->assertNotEmpty($cookie->getValue());
+    }
+
+    /**
+     * Verify session and CSRF cookies enforce SameSite Lax.
+     */
+    public function test_authentication_cookies_use_same_site_lax(): void
+    {
+        $response = $this->getJson('/sanctum/csrf-cookie');
+
+        foreach ([config('session.cookie'), 'XSRF-TOKEN'] as $name) {
+            $cookie = $response->getCookie($name, false);
+
+            $this->assertNotNull($cookie);
+            $this->assertSame('lax', $cookie->getSameSite());
+        }
+    }
+
+    /**
+     * Verify authentication cookies remain compatible with
+     * local HTTP development.
+     */
+    public function test_local_http_cookies_are_not_secure(): void
+    {
+        config(['session.secure' => false]);
+
+        $response = $this->getJson(
+            'http://localhost/sanctum/csrf-cookie'
+        );
+
+        $response->assertNoContent();
+
+        foreach ([config('session.cookie'), 'XSRF-TOKEN'] as $name) {
+            $cookie = $response->getCookie($name, false);
+
+            $this->assertNotNull($cookie);
+            $this->assertFalse($cookie->isSecure());
+        }
+    }
+
+    /**
+     * Verify HTTPS production configuration issues secure cookies.
+     */
+    public function test_https_configuration_issues_secure_cookies(): void
+    {
+        config(['session.secure' => true]);
+
+        $response = $this->getJson(
+            'https://localhost/sanctum/csrf-cookie'
+        );
+
+        $response->assertNoContent();
+
+        foreach ([config('session.cookie'), 'XSRF-TOKEN'] as $name) {
+            $cookie = $response->getCookie($name, false);
+
+            $this->assertNotNull($cookie);
+            $this->assertTrue($cookie->isSecure());
+        }
+    }
+
+    /**
+     * Verify authentication cookies use the root application path
+     * and remain restricted to the originating host.
+     */
+    public function test_authentication_cookie_path_and_domain(): void
+    {
+        $response = $this->getJson('/sanctum/csrf-cookie');
+
+        foreach ([config('session.cookie'), 'XSRF-TOKEN'] as $name) {
+            $cookie = $response->getCookie($name, false);
+
+            $this->assertNotNull($cookie);
+            $this->assertSame('/', $cookie->getPath());
+            $this->assertNull($cookie->getDomain());
+        }
+    }
+
+    /**
+     * Verify authentication cookies honor the configured lifetime.
+     */
+    public function test_authentication_cookie_expiration(): void
+    {
+        $this->freezeSecond();
+
+        try {
+            $lifetime = (int) config('session.lifetime');
+
+            $this->assertSame(120, $lifetime);
+
+            $expectedExpiration = now()
+                ->addMinutes($lifetime)
+                ->getTimestamp();
+
+            $response = $this->getJson('/sanctum/csrf-cookie');
+
+            foreach ([config('session.cookie'), 'XSRF-TOKEN'] as $name) {
+                $cookie = $response->getCookie($name, false);
+
+                $this->assertNotNull($cookie);
+
+                $this->assertSame(
+                    $expectedExpiration,
+                    $cookie->getExpiresTime()
+                );
+            }
+        } finally {
+            $this->travelBack();
+        }
+    }
+
+    /**
+     * Verify the browser receives an encrypted session identifier.
+     */
+    public function test_session_cookie_value_is_encrypted(): void
+    {
+        $response = $this->getJson('/sanctum/csrf-cookie');
+
+        $encryptedCookie = $response->getCookie(
+            config('session.cookie'),
+            false
+        );
+
+        $decryptedCookie = $response->getCookie(
+            config('session.cookie')
+        );
+
+        $this->assertNotNull($encryptedCookie);
+        $this->assertNotNull($decryptedCookie);
+
+        $this->assertNotEmpty($encryptedCookie->getValue());
+
+        $this->assertNotSame(
+            $decryptedCookie->getValue(),
+            $encryptedCookie->getValue()
+        );
+
+        $this->assertSame(
+            app('session.store')->getId(),
+            $decryptedCookie->getValue()
+        );
+    }
 }
