@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use Illuminate\Auth\SessionGuard;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -133,7 +134,7 @@ class AuthenticationTest extends TestCase
 
         $response->assertOk();
 
-        /** @var \Illuminate\Auth\SessionGuard $guard */
+        /** @var SessionGuard $guard */
         $guard = Auth::guard('web');
 
         $response->assertSessionHas(
@@ -451,6 +452,278 @@ class AuthenticationTest extends TestCase
 
         $response->assertExactJson([
             'error' => 'A valid email address and password are required',
+        ]);
+
+        $this->assertGuest('web');
+    }
+
+    /**
+     * Prepare a persisted test session and attach its cookie
+     * to the next credentialed HTTP request.
+     */
+    private function prepareTestSession(array $attributes = []): string
+    {
+        $this->withSession($attributes);
+
+        $session = app('session.store');
+
+        $sessionId = $session->getId();
+
+        $session->save();
+
+        // Clear in-memory attributes so the request must reload the session.
+        $session->flush();
+
+        $this->withCredentials()
+            ->withCookie(config('session.cookie'), $sessionId);
+
+        return $sessionId;
+    }
+
+    /**
+     * Retrieve the authentication session key used by the web guard.
+     */
+    private function authenticationSessionKey(): string
+    {
+        /** @var SessionGuard $guard */
+        $guard = Auth::guard('web');
+
+        return $guard->getName();
+    }
+
+    /**
+     * Verify successful authentication regenerates the session identifier
+     * while preserving existing non-authentication session data.
+     */
+    public function test_successful_login_regenerates_session_identifier(): void
+    {
+        $user = $this->createTestUser();
+
+        $originalSessionId = $this->prepareTestSession([
+            'session_marker' => 'before-login',
+        ]);
+
+        $response = $this->postJson('/api/login', [
+            'email' => $user->email,
+            'password' => self::PASSWORD,
+        ]);
+
+        $response->assertOk();
+
+        $this->assertAuthenticatedAs($user, 'web');
+
+        $response->assertSessionHas(
+            'session_marker',
+            'before-login'
+        );
+
+        $this->assertNotSame(
+            $originalSessionId,
+            app('session.store')->getId()
+        );
+
+        $this->assertEmpty(
+            app('session.store')->getHandler()->read($originalSessionId)
+        );
+    }
+
+    /**
+     * Verify authenticated users receive the existing React session contract.
+     */
+    public function test_authenticated_session_returns_current_user(): void
+    {
+        $user = $this->createTestUser();
+
+        $this->prepareTestSession([
+            $this->authenticationSessionKey() => $user->id,
+        ]);
+
+        $response = $this->getJson('/api/session');
+
+        $response->assertOk();
+
+        $response->assertExactJson([
+            'loggedIn' => true,
+            'user' => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'role' => $user->role,
+            ],
+        ]);
+
+        $this->assertAuthenticatedAs($user, 'web');
+    }
+
+    /**
+     * Verify guests receive a consistent unauthenticated response.
+     */
+    public function test_guest_session_returns_unauthenticated_state(): void
+    {
+        $response = $this->getJson('/api/session');
+
+        $response->assertOk();
+
+        $response->assertExactJson([
+            'loggedIn' => false,
+            'user' => null,
+        ]);
+
+        $this->assertGuest('web');
+    }
+
+    /**
+     * Verify session responses exclude sensitive user attributes.
+     */
+    public function test_session_response_excludes_sensitive_attributes(): void
+    {
+        $user = $this->createTestUser();
+
+        $this->prepareTestSession([
+            $this->authenticationSessionKey() => $user->id,
+        ]);
+
+        $response = $this->getJson('/api/session');
+
+        $response->assertOk();
+
+        $response->assertJsonPath('loggedIn', true);
+        $response->assertJsonMissingPath('user.password');
+        $response->assertJsonMissingPath('user.password_hash');
+        $response->assertJsonMissingPath('user.is_active');
+        $response->assertJsonMissingPath('user.created_at');
+        $response->assertJsonMissingPath('user.updated_at');
+
+        $this->assertStringNotContainsString(
+            self::PASSWORD,
+            $response->getContent()
+        );
+
+        $this->assertStringNotContainsString(
+            $user->password_hash,
+            $response->getContent()
+        );
+    }
+
+    /**
+     * Verify authenticated session responses cannot be stored by caches.
+     */
+    public function test_session_response_prevents_caching(): void
+    {
+        $user = $this->createTestUser();
+
+        $this->prepareTestSession([
+            $this->authenticationSessionKey() => $user->id,
+        ]);
+
+        $response = $this->getJson('/api/session');
+
+        $response->assertOk();
+        $response->assertJsonPath('loggedIn', true);
+
+        $this->assertStringContainsString(
+            'no-store',
+            $response->headers->get('Cache-Control', '')
+        );
+    }
+
+    /**
+     * Verify authenticated users can terminate their session.
+     */
+    public function test_authenticated_user_can_log_out(): void
+    {
+        $user = $this->createTestUser();
+
+        $this->prepareTestSession([
+            $this->authenticationSessionKey() => $user->id,
+        ]);
+
+        $response = $this->postJson('/api/logout');
+
+        $response->assertOk();
+
+        $response->assertExactJson([
+            'message' => 'Logged out successfully',
+        ]);
+
+        $response->assertSessionMissing(
+            $this->authenticationSessionKey()
+        );
+
+        $this->assertGuest('web');
+    }
+
+    /**
+     * Verify logout destroys the original session and removes its data.
+     */
+    public function test_logout_invalidates_existing_session(): void
+    {
+        $user = $this->createTestUser();
+
+        $originalSessionId = $this->prepareTestSession([
+            $this->authenticationSessionKey() => $user->id,
+            'session_marker' => 'authenticated-session',
+        ]);
+
+        $response = $this->postJson('/api/logout');
+
+        $response->assertOk();
+
+        $response->assertSessionMissing('session_marker');
+
+        $response->assertSessionMissing(
+            $this->authenticationSessionKey()
+        );
+
+        $this->assertNotSame(
+            $originalSessionId,
+            app('session.store')->getId()
+        );
+
+        $this->assertEmpty(
+            app('session.store')->getHandler()->read($originalSessionId)
+        );
+
+        $this->assertGuest('web');
+    }
+
+    /**
+     * Verify logout generates a replacement CSRF token.
+     */
+    public function test_logout_regenerates_csrf_token(): void
+    {
+        $user = $this->createTestUser();
+
+        $originalToken = bin2hex(random_bytes(20));
+
+        $this->prepareTestSession([
+            $this->authenticationSessionKey() => $user->id,
+            '_token' => $originalToken,
+        ]);
+
+        $response = $this->postJson('/api/logout');
+
+        $response->assertOk();
+
+        $newToken = app('session.store')->token();
+
+        $this->assertNotEmpty($newToken);
+        $this->assertNotSame($originalToken, $newToken);
+
+        $this->assertGuest('web');
+    }
+
+    /**
+     * Preserve successful logout behavior for unauthenticated users.
+     */
+    public function test_guest_logout_returns_successful_response(): void
+    {
+        $response = $this->postJson('/api/logout');
+
+        $response->assertOk();
+
+        $response->assertExactJson([
+            'message' => 'Logged out successfully',
         ]);
 
         $this->assertGuest('web');
