@@ -1,5 +1,7 @@
 import { initializeCsrf, requiresCsrf } from "./sanctum.mjs";
 
+import { usesLaravelAuth } from "./authProvider.mjs";
+
 const BASE = import.meta.env.VITE_API_URL ?? "http://localhost:3000";
 const LARAVEL_BASE = import.meta.env.VITE_LARAVEL_API_URL ?? "/api";
 
@@ -42,8 +44,17 @@ async function request(
 
 /**
  * Existing Node.js/Express API.
+ *
+ * Prevent Laravel-authenticated users from accessing legacy resources
+ * through an unrelated Express session during backend migration.
  */
-export function api(path, options) {
+export async function api(path, options) {
+  if (usesLaravelAuth) {
+    throw new Error(
+      "This feature is unavailable while Laravel authentication is active.",
+    );
+  }
+
   return request(BASE, path, options);
 }
 

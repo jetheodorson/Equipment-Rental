@@ -75,6 +75,7 @@ for (const provider of ["express", "laravel"]) {
   describe(`${provider} authentication service`, () => {
     let server;
     let auth;
+    let client;
 
     const isLaravel = provider === "laravel";
 
@@ -100,6 +101,7 @@ for (const provider of ["express", "laravel"]) {
       });
 
       auth = await server.ssrLoadModule("/src/authService.mjs");
+      client = await server.ssrLoadModule("/src/api.js");
     });
 
     after(async () => {
@@ -336,6 +338,80 @@ for (const provider of ["express", "laravel"]) {
         auth.getSession(),
         /Invalid authentication response/,
       );
+    });
+
+    /**
+     * Verify legacy resource requests remain isolated from
+     * Laravel authentication during backend migration.
+     */
+    for (const resource of ["/equipment", "/users", "/loans"]) {
+      test(`Provider isolation protects ${resource} requests`, async () => {
+        const requests = mockRequests([]);
+
+        if (isLaravel) {
+          await assert.rejects(
+            client.api(resource),
+            /This feature is unavailable while Laravel authentication is active/,
+          );
+
+          assert.equal(requests.length, 0);
+        } else {
+          const result = await client.api(resource);
+
+          assert.deepEqual(result, []);
+          assert.equal(requests.length, 1);
+          assert.equal(requests[0].url, `${base}${resource}`);
+          assert.equal(requests[0].options.method, "GET");
+          assert.equal(requests[0].options.credentials, "include");
+        }
+      });
+    }
+
+    test("Provider isolation protects legacy state-changing requests", async () => {
+      const requests = mockRequests({
+        message: "Operation successful",
+      });
+
+      const options = {
+        method: "POST",
+        body: {
+          name: "Test Equipment",
+        },
+      };
+
+      if (isLaravel) {
+        await assert.rejects(
+          client.api("/equipment", options),
+          /This feature is unavailable while Laravel authentication is active/,
+        );
+
+        assert.equal(requests.length, 0);
+      } else {
+        const result = await client.api("/equipment", options);
+
+        assert.equal(result.message, "Operation successful");
+        assert.equal(requests.length, 1);
+        assert.equal(requests[0].url, `${base}/equipment`);
+        assert.equal(requests[0].options.method, "POST");
+
+        assert.deepEqual(JSON.parse(requests[0].options.body), options.body);
+      }
+    });
+
+    test("Laravel health checks remain available under either provider", async () => {
+      const requests = mockRequests({
+        app: "Equipment Rental",
+        backend: "Laravel",
+        status: "up",
+      });
+
+      const result = await client.laravelApi("/health");
+
+      assert.equal(requests.length, 1);
+      assert.equal(requests[0].url, "/api/health");
+      assert.equal(requests[0].options.method, "GET");
+      assert.equal(result.backend, "Laravel");
+      assert.equal(result.status, "up");
     });
 
     test("Backend failures do not trigger provider fallback", async () => {
