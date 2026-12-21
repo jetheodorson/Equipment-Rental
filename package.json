@@ -38,6 +38,7 @@
     "test:loan-display": "node --test tests/loanDisplay.node.mjs",
     "test:dashboard": "node --test tests/dashboard.node.mjs",
     "test:auth-provider": "node --test tests/authProvider.node.mjs",
+    "test:sanctum": "node --test tests/sanctum.node.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
