@@ -1,13 +1,13 @@
 import { useUser } from "./context/UserContext";
 import { api } from "./api";
+import { usesLaravelAuth } from "./authProvider.mjs";
 import { logout } from "./authService.mjs";
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useState, useEffect, Fragment } from "react";
 
 export default function Header() {
-  const { user, loading } = useUser();
-  const { setUser } = useUser();
-  const currentPath = window.location.pathname;
+  const { user, loading, setUser } = useUser();
+  const { pathname: currentPath } = useLocation();
   const [matchCount, setMatchCount] = useState(0);
   const navigate = useNavigate();
 
@@ -51,25 +51,36 @@ export default function Header() {
   }
 
   const roleOutput = displayRole();
-  const adminPaths = [
-    { label: "Dashboard", href: "/" },
-    { label: "Equipment", href: "/equipment" },
-    { label: "Loans", href: "/view-loans" },
-    { label: "Users", href: "/users" },
-  ];
+  // Resource management remains available through Express
+  // until the corresponding Laravel endpoints are migrated.
+  const adminPaths = usesLaravelAuth
+    ? [{ label: "Home", href: "/" }]
+    : [
+        { label: "Dashboard", href: "/" },
+        { label: "Equipment", href: "/equipment" },
+        { label: "Loans", href: "/view-loans" },
+        { label: "Users", href: "/users" },
+      ];
 
-  const borrowerPaths = [
-    { label: "Browse Equipment", href: "/equipment" },
-    { label: "My Loans", href: "/my-loans" },
-  ];
+  const borrowerPaths = usesLaravelAuth
+    ? [{ label: "Home", href: "/" }]
+    : [
+        { label: "Browse Equipment", href: "/equipment" },
+        { label: "My Loans", href: "/my-loans" },
+      ];
 
   const noRolePaths = [{ label: "Login", href: "/login" }];
 
   useEffect(() => {
+    // Overdue loan notifications still depend on Express.
+    if (usesLaravelAuth) {
+      return;
+    }
+
     if (user?.role === "lab_staff" || user?.role === "department_lead") {
       handleLoanNotification();
     }
-  });
+  }, [user?.id, user?.role, currentPath]);
   return (
     <>
       {/* Admin/Lab Staff Header */}
