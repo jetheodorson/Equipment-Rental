@@ -1,0 +1,314 @@
+<?php
+
+namespace Tests\Feature;
+
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Tests\TestCase;
+
+class AuthenticationSecurityTest extends TestCase
+{
+    /**
+     * Enable request forgery protection during automated testing.
+     *
+     * Override only Laravel's automatic testing exemption while
+     * preserving the original middleware verification behavior.
+     */
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->assertTrue(app()->environment('testing'));
+
+        $this->app->bind(
+            PreventRequestForgery::class,
+            function ($app) {
+                return new class(
+                    $app,
+                    $app->make('encrypter')
+                ) extends PreventRequestForgery {
+                    protected function runningUnitTests(): bool
+                    {
+                        return false;
+                    }
+                };
+            }
+        );
+    }
+
+    /**
+     * Verify Sanctum provides the CSRF initialization endpoint.
+     */
+    public function test_sanctum_csrf_cookie_endpoint_is_available(): void
+    {
+        $response = $this->getJson('/sanctum/csrf-cookie');
+
+        $response->assertNoContent();
+        $response->assertCookie('XSRF-TOKEN');
+        $response->assertCookie(config('session.cookie'));
+    }
+
+    /**
+     * Verify login rejects requests without a CSRF token
+     * when no trusted same-origin header is supplied.
+     */
+    public function test_login_rejects_missing_csrf_token(): void
+    {
+        $response = $this->postJson('/api/login', []);
+
+        $response->assertStatus(419);
+
+        $this->assertGuest('web');
+    }
+
+    /**
+     * Verify login rejects an incorrect CSRF token.
+     */
+    public function test_login_rejects_invalid_csrf_token(): void
+    {
+        $response = $this->withHeader(
+            'X-CSRF-TOKEN',
+            'invalid-csrf-token'
+        )->postJson('/api/login', []);
+
+        $response->assertStatus(419);
+
+        $this->assertGuest('web');
+    }
+
+    /**
+     * Verify malformed encrypted CSRF headers are rejected.
+     */
+    public function test_login_rejects_malformed_xsrf_header(): void
+    {
+        $response = $this->withHeader(
+            'X-XSRF-TOKEN',
+            'invalid-encrypted-token'
+        )->postJson('/api/login', []);
+
+        $response->assertStatus(419);
+
+        $this->assertGuest('web');
+    }
+
+    /**
+     * Verify logout rejects requests without CSRF protection.
+     */
+    public function test_logout_rejects_missing_csrf_token(): void
+    {
+        $response = $this->postJson('/api/logout');
+
+        $response->assertStatus(419);
+    }
+
+    /**
+     * Verify logout rejects incorrect CSRF tokens.
+     */
+    public function test_logout_rejects_invalid_csrf_token(): void
+    {
+        $response = $this->withHeader(
+            'X-CSRF-TOKEN',
+            'incorrect-token'
+        )->postJson('/api/logout');
+
+        $response->assertStatus(419);
+    }
+
+    /**
+     * Verify a matching session token allows the request
+     * to reach login credential validation.
+     */
+    public function test_valid_csrf_token_allows_login_validation(): void
+    {
+        $token = bin2hex(random_bytes(20));
+
+        $response = $this->withSession([
+            '_token' => $token,
+        ])->withHeader(
+            'X-CSRF-TOKEN',
+            $token
+        )->postJson('/api/login', []);
+
+        $response->assertStatus(400);
+
+        $response->assertExactJson([
+            'error' => 'A valid email address and password are required',
+        ]);
+
+        $this->assertGuest('web');
+    }
+
+    /**
+     * Verify a matching CSRF token permits logout.
+     */
+    public function test_valid_csrf_token_allows_logout(): void
+    {
+        $token = bin2hex(random_bytes(20));
+
+        $response = $this->withSession([
+            '_token' => $token,
+        ])->withHeader(
+            'X-CSRF-TOKEN',
+            $token
+        )->postJson('/api/logout');
+
+        $response->assertOk();
+
+        $response->assertExactJson([
+            'message' => 'Logged out successfully',
+        ]);
+
+        $this->assertGuest('web');
+    }
+
+    /**
+     * Verify read-only session retrieval does not require a CSRF token.
+     */
+    public function test_session_retrieval_does_not_require_csrf_token(): void
+    {
+        $response = $this->getJson('/api/session');
+
+        $response->assertOk();
+
+        $response->assertExactJson([
+            'loggedIn' => false,
+            'user' => null,
+        ]);
+    }
+
+    /**
+     * Retrieve the actual encrypted cookies issued by Sanctum.
+     *
+     * @return array{session: string, xsrf: string}
+     */
+    private function initializeSanctumCookies(): array
+    {
+        $response = $this->getJson('/sanctum/csrf-cookie');
+
+        $response->assertNoContent();
+
+        $sessionCookie = $response->getCookie(
+            config('session.cookie'),
+            false
+        );
+
+        $xsrfCookie = $response->getCookie('XSRF-TOKEN', false);
+
+        $this->assertNotNull($sessionCookie);
+        $this->assertNotNull($xsrfCookie);
+
+        $sessionValue = $sessionCookie->getValue();
+        $xsrfValue = $xsrfCookie->getValue();
+
+        $this->assertNotEmpty($sessionValue);
+        $this->assertNotEmpty($xsrfValue);
+
+        // Require subsequent requests to restore their session from cookies.
+        $session = app('session.store');
+
+        $session->flush();
+        $session->setId(null);
+
+        return [
+            'session' => $sessionValue,
+            'xsrf' => $xsrfValue,
+        ];
+    }
+
+    /**
+     * Verify Sanctum-issued cookies and the encrypted XSRF header
+     * allow requests to reach login credential validation.
+     */
+    public function test_sanctum_cookie_allows_login_validation(): void
+    {
+        $cookies = $this->initializeSanctumCookies();
+
+        $response = $this->withCredentials()
+            ->withUnencryptedCookie(
+                config('session.cookie'),
+                $cookies['session']
+            )
+            ->withUnencryptedCookie('XSRF-TOKEN', $cookies['xsrf'])
+            ->withHeader('X-XSRF-TOKEN', $cookies['xsrf'])
+            ->postJson('/api/login', []);
+
+        $response->assertStatus(400);
+
+        $response->assertExactJson([
+            'error' => 'A valid email address and password are required',
+        ]);
+
+        $this->assertGuest('web');
+    }
+
+    /**
+     * Verify Sanctum-issued cookies permit a protected logout request.
+     */
+    public function test_sanctum_cookie_allows_logout(): void
+    {
+        $cookies = $this->initializeSanctumCookies();
+
+        $response = $this->withCredentials()
+            ->withUnencryptedCookie(
+                config('session.cookie'),
+                $cookies['session']
+            )
+            ->withUnencryptedCookie('XSRF-TOKEN', $cookies['xsrf'])
+            ->withHeader('X-XSRF-TOKEN', $cookies['xsrf'])
+            ->postJson('/api/logout');
+
+        $response->assertOk();
+
+        $response->assertExactJson([
+            'message' => 'Logged out successfully',
+        ]);
+
+        $this->assertGuest('web');
+    }
+
+    /**
+     * Verify cookies alone cannot satisfy CSRF validation when
+     * no trusted same-origin header is present.
+     */
+    public function test_sanctum_cookie_without_xsrf_header_is_rejected(): void
+    {
+        $cookies = $this->initializeSanctumCookies();
+
+        $response = $this->withCredentials()
+            ->withUnencryptedCookie(
+                config('session.cookie'),
+                $cookies['session']
+            )
+            ->withUnencryptedCookie('XSRF-TOKEN', $cookies['xsrf'])
+            ->postJson('/api/login', []);
+
+        $response->assertStatus(419);
+
+        $this->assertGuest('web');
+    }
+
+    /**
+     * Verify an encrypted XSRF token cannot authorize a request
+     * belonging to a different session.
+     */
+    public function test_xsrf_token_from_another_session_is_rejected(): void
+    {
+        $firstSession = $this->initializeSanctumCookies();
+        $secondSession = $this->initializeSanctumCookies();
+
+        $response = $this->withCredentials()
+            ->withUnencryptedCookie(
+                config('session.cookie'),
+                $secondSession['session']
+            )
+            ->withUnencryptedCookie(
+                'XSRF-TOKEN',
+                $firstSession['xsrf']
+            )
+            ->withHeader('X-XSRF-TOKEN', $firstSession['xsrf'])
+            ->postJson('/api/login', []);
+
+        $response->assertStatus(419);
+
+        $this->assertGuest('web');
+    }
+}
