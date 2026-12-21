@@ -311,4 +311,211 @@ class AuthenticationSecurityTest extends TestCase
 
         $this->assertGuest('web');
     }
+
+    /**
+     * Verify the trusted localhost React origin receives
+     * credentialed cross-origin response headers.
+     */
+    public function test_cors_allows_trusted_localhost_origin(): void
+    {
+        $origin = 'http://localhost:5173';
+
+        $response = $this->withHeader('Origin', $origin)
+            ->getJson('/api/session');
+
+        $response->assertOk();
+
+        $response->assertHeader(
+            'Access-Control-Allow-Origin',
+            $origin
+        );
+
+        $response->assertHeader(
+            'Access-Control-Allow-Credentials',
+            'true'
+        );
+    }
+
+    /**
+     * Verify the trusted loopback React origin is supported.
+     */
+    public function test_cors_allows_trusted_loopback_origin(): void
+    {
+        $origin = 'http://127.0.0.1:5173';
+
+        $response = $this->withHeader('Origin', $origin)
+            ->getJson('/api/session');
+
+        $response->assertOk();
+
+        $response->assertHeader(
+            'Access-Control-Allow-Origin',
+            $origin
+        );
+
+        $response->assertHeader(
+            'Access-Control-Allow-Credentials',
+            'true'
+        );
+    }
+
+    /**
+     * Verify untrusted origins receive no cross-origin permission.
+     */
+    public function test_cors_rejects_untrusted_origin(): void
+    {
+        $response = $this->withHeader(
+            'Origin',
+            'https://untrusted.example'
+        )->getJson('/api/session');
+
+        $response->assertHeaderMissing(
+            'Access-Control-Allow-Origin'
+        );
+    }
+
+    /**
+     * Verify an unapproved frontend port is not trusted.
+     */
+    public function test_cors_rejects_untrusted_localhost_port(): void
+    {
+        $response = $this->withHeader(
+            'Origin',
+            'http://localhost:9999'
+        )->getJson('/api/session');
+
+        $response->assertHeaderMissing(
+            'Access-Control-Allow-Origin'
+        );
+    }
+
+    /**
+     * Verify trusted origins can initialize Sanctum CSRF cookies.
+     */
+    public function test_cors_allows_trusted_sanctum_initialization(): void
+    {
+        $origin = 'http://localhost:5173';
+
+        $response = $this->withHeader('Origin', $origin)
+            ->getJson('/sanctum/csrf-cookie');
+
+        $response->assertNoContent();
+
+        $response->assertHeader(
+            'Access-Control-Allow-Origin',
+            $origin
+        );
+
+        $response->assertHeader(
+            'Access-Control-Allow-Credentials',
+            'true'
+        );
+
+        $response->assertCookie('XSRF-TOKEN');
+        $response->assertCookie(config('session.cookie'));
+    }
+
+    /**
+     * Verify untrusted origins cannot obtain cross-origin
+     * permission for Sanctum CSRF initialization.
+     */
+    public function test_cors_rejects_untrusted_sanctum_origin(): void
+    {
+        $response = $this->withHeader(
+            'Origin',
+            'https://untrusted.example'
+        )->getJson('/sanctum/csrf-cookie');
+
+        $response->assertHeaderMissing(
+            'Access-Control-Allow-Origin'
+        );
+    }
+
+    /**
+     * Verify trusted login preflight requests advertise the
+     * required HTTP methods and authentication headers.
+     */
+    public function test_cors_allows_trusted_login_preflight(): void
+    {
+        $origin = 'http://localhost:5173';
+
+        $response = $this->withHeaders([
+            'Origin' => $origin,
+            'Access-Control-Request-Method' => 'POST',
+            'Access-Control-Request-Headers' =>
+                'Content-Type, X-XSRF-TOKEN',
+        ])->options('/api/login');
+
+        $response->assertNoContent();
+
+        $response->assertHeader(
+            'Access-Control-Allow-Origin',
+            $origin
+        );
+
+        $response->assertHeader(
+            'Access-Control-Allow-Credentials',
+            'true'
+        );
+
+        $methods = $response->headers->get(
+            'Access-Control-Allow-Methods',
+            ''
+        );
+
+        $headers = strtolower($response->headers->get(
+            'Access-Control-Allow-Headers',
+            ''
+        ));
+
+        $this->assertStringContainsString('POST', $methods);
+
+        $this->assertStringContainsString(
+            'content-type',
+            $headers
+        );
+
+        $this->assertStringContainsString(
+            'x-xsrf-token',
+            $headers
+        );
+    }
+
+    /**
+     * Verify untrusted preflight requests receive no
+     * cross-origin access permission.
+     */
+    public function test_cors_rejects_untrusted_login_preflight(): void
+    {
+        $response = $this->withHeaders([
+            'Origin' => 'https://untrusted.example',
+            'Access-Control-Request-Method' => 'POST',
+            'Access-Control-Request-Headers' =>
+                'Content-Type, X-XSRF-TOKEN',
+        ])->options('/api/login');
+
+        $response->assertHeaderMissing(
+            'Access-Control-Allow-Origin'
+        );
+    }
+
+    /**
+     * Verify credentialed CORS responses never permit wildcard origins.
+     */
+    public function test_cors_does_not_allow_wildcard_origins(): void
+    {
+        $this->assertNotContains(
+            '*',
+            config('cors.allowed_origins')
+        );
+
+        $this->assertSame(
+            [],
+            config('cors.allowed_origins_patterns')
+        );
+
+        $this->assertTrue(
+            config('cors.supports_credentials')
+        );
+    }
 }

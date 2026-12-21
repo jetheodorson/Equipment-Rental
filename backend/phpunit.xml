@@ -43,6 +43,10 @@
         <env name="DB_PASSWORD" value="laravel_test_password" force="true"/>
         <env name="DB_URL" value="" force="true"/>
 
+        <!-- Trusted React SPA origins for authentication security testing. -->
+        <env name="SANCTUM_STATEFUL_DOMAINS" value="localhost:5173,127.0.0.1:5173" force="true"/>
+        <env name="CORS_ALLOWED_ORIGINS" value="http://localhost:5173,http://127.0.0.1:5173" force="true"/>
+
         <!-- Keep cache and session data in memory during testing. -->
         <env name="CACHE_STORE" value="array" force="true"/>
         <env name="SESSION_DRIVER" value="array" force="true"/>
