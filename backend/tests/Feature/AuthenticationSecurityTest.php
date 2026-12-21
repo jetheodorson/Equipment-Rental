@@ -57,6 +57,14 @@ class AuthenticationSecurityTest extends TestCase
 
         $response->assertStatus(419);
 
+        $response->assertExactJson([
+            'error' => 'CSRF token mismatch.',
+        ]);
+
+        $response->assertExactJson([
+            'error' => 'CSRF token mismatch.',
+        ]);
+
         $this->assertGuest('web');
     }
 
@@ -71,6 +79,10 @@ class AuthenticationSecurityTest extends TestCase
         )->postJson('/api/login', []);
 
         $response->assertStatus(419);
+
+        $response->assertExactJson([
+            'error' => 'CSRF token mismatch.',
+        ]);
 
         $this->assertGuest('web');
     }
@@ -87,6 +99,10 @@ class AuthenticationSecurityTest extends TestCase
 
         $response->assertStatus(419);
 
+        $response->assertExactJson([
+            'error' => 'CSRF token mismatch.',
+        ]);
+
         $this->assertGuest('web');
     }
 
@@ -98,6 +114,10 @@ class AuthenticationSecurityTest extends TestCase
         $response = $this->postJson('/api/logout');
 
         $response->assertStatus(419);
+
+        $response->assertExactJson([
+            'error' => 'CSRF token mismatch.',
+        ]);
     }
 
     /**
@@ -111,6 +131,10 @@ class AuthenticationSecurityTest extends TestCase
         )->postJson('/api/logout');
 
         $response->assertStatus(419);
+
+        $response->assertExactJson([
+            'error' => 'CSRF token mismatch.',
+        ]);
     }
 
     /**
@@ -283,6 +307,10 @@ class AuthenticationSecurityTest extends TestCase
 
         $response->assertStatus(419);
 
+        $response->assertExactJson([
+            'error' => 'CSRF token mismatch.',
+        ]);
+
         $this->assertGuest('web');
     }
 
@@ -308,6 +336,10 @@ class AuthenticationSecurityTest extends TestCase
             ->postJson('/api/login', []);
 
         $response->assertStatus(419);
+
+        $response->assertExactJson([
+            'error' => 'CSRF token mismatch.',
+        ]);
 
         $this->assertGuest('web');
     }
