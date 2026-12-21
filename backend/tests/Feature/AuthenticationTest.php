@@ -728,4 +728,249 @@ class AuthenticationTest extends TestCase
 
         $this->assertGuest('web');
     }
+
+    /**
+     * Verify an existing session is revoked when its account is deactivated.
+     */
+    public function test_inactive_account_session_is_revoked(): void
+    {
+        $user = $this->createTestUser();
+
+        $originalSessionId = $this->prepareTestSession([
+            $this->authenticationSessionKey() => $user->id,
+            'session_marker' => 'active-account',
+        ]);
+
+        DB::table('users')
+            ->where('id', $user->id)
+            ->update(['is_active' => false]);
+
+        $response = $this->getJson('/api/session');
+
+        $response->assertOk();
+
+        $response->assertExactJson([
+            'loggedIn' => false,
+            'user' => null,
+        ]);
+
+        $response->assertSessionMissing(
+            $this->authenticationSessionKey()
+        );
+
+        $response->assertSessionMissing('session_marker');
+
+        $this->assertGuest('web');
+
+        $this->assertNotSame(
+            $originalSessionId,
+            app('session.store')->getId()
+        );
+
+        $this->assertEmpty(
+            app('session.store')->getHandler()->read($originalSessionId)
+        );
+
+        $this->assertDatabaseHas('users', [
+            'id' => $user->id,
+            'is_active' => false,
+        ]);
+    }
+
+    /**
+     * Verify an existing session is revoked when its account is deleted.
+     */
+    public function test_deleted_account_session_is_revoked(): void
+    {
+        $user = $this->createTestUser();
+
+        $originalSessionId = $this->prepareTestSession([
+            $this->authenticationSessionKey() => $user->id,
+            'session_marker' => 'existing-account',
+        ]);
+
+        DB::table('users')
+            ->where('id', $user->id)
+            ->delete();
+
+        $response = $this->getJson('/api/session');
+
+        $response->assertOk();
+
+        $response->assertExactJson([
+            'loggedIn' => false,
+            'user' => null,
+        ]);
+
+        $response->assertSessionMissing(
+            $this->authenticationSessionKey()
+        );
+
+        $response->assertSessionMissing('session_marker');
+
+        $this->assertGuest('web');
+
+        $this->assertNotSame(
+            $originalSessionId,
+            app('session.store')->getId()
+        );
+
+        $this->assertEmpty(
+            app('session.store')->getHandler()->read($originalSessionId)
+        );
+
+        $this->assertDatabaseMissing('users', [
+            'id' => $user->id,
+        ]);
+    }
+
+    /**
+     * Verify expired sessions cannot restore authenticated access.
+     */
+    public function test_expired_session_returns_unauthenticated_state(): void
+    {
+        $user = $this->createTestUser();
+
+        $originalSessionId = $this->prepareTestSession([
+            $this->authenticationSessionKey() => $user->id,
+            'session_marker' => 'before-expiration',
+        ]);
+
+        $handler = app('session.store')->getHandler();
+
+        // Confirm that the session exists before simulating expiration.
+        $this->assertNotEmpty(
+            $handler->read($originalSessionId)
+        );
+
+        $lifetime = (int) config('session.lifetime');
+
+        $this->assertGreaterThan(0, $lifetime);
+
+        try {
+            $this->travel($lifetime + 1)->minutes();
+
+            // Confirm that the session handler considers the data expired.
+            $this->assertEmpty(
+                $handler->read($originalSessionId)
+            );
+
+            $response = $this->getJson('/api/session');
+
+            $response->assertOk();
+
+            $response->assertExactJson([
+                'loggedIn' => false,
+                'user' => null,
+            ]);
+
+            $response->assertSessionMissing(
+                $this->authenticationSessionKey()
+            );
+
+            $response->assertSessionMissing('session_marker');
+
+            $this->assertGuest('web');
+        } finally {
+            $this->travelBack();
+        }
+    }
+
+    /**
+     * Verify an unknown session identifier cannot authenticate a user.
+     */
+    public function test_unknown_session_identifier_is_rejected(): void
+    {
+        $this->createTestUser();
+
+        $unknownSessionId = bin2hex(random_bytes(20));
+
+        $this->assertEmpty(
+            app('session.store')->getHandler()->read($unknownSessionId)
+        );
+
+        $response = $this->withCredentials()
+            ->withCookie(config('session.cookie'), $unknownSessionId)
+            ->getJson('/api/session');
+
+        $response->assertOk();
+
+        $response->assertExactJson([
+            'loggedIn' => false,
+            'user' => null,
+        ]);
+
+        $response->assertSessionMissing(
+            $this->authenticationSessionKey()
+        );
+
+        $this->assertGuest('web');
+    }
+
+    /**
+     * Verify a malformed session identifier is handled safely.
+     */
+    public function test_malformed_session_identifier_is_rejected(): void
+    {
+        $this->createTestUser();
+
+        $invalidSessionId = 'invalid-session-identifier';
+
+        $response = $this->withCredentials()
+            ->withCookie(config('session.cookie'), $invalidSessionId)
+            ->getJson('/api/session');
+
+        $response->assertOk();
+
+        $response->assertExactJson([
+            'loggedIn' => false,
+            'user' => null,
+        ]);
+
+        $this->assertNotSame(
+            $invalidSessionId,
+            app('session.store')->getId()
+        );
+
+        $this->assertGuest('web');
+    }
+
+    /**
+     * Verify session retrieval reflects current database roles.
+     */
+    public function test_session_reflects_immediate_role_changes(): void
+    {
+        $user = $this->createTestUser();
+
+        $this->assertSame('borrower', $user->role);
+
+        $this->prepareTestSession([
+            $this->authenticationSessionKey() => $user->id,
+        ]);
+
+        DB::table('users')
+            ->where('id', $user->id)
+            ->update(['role' => 'lab_staff']);
+
+        $response = $this->getJson('/api/session');
+
+        $response->assertOk();
+
+        $response->assertExactJson([
+            'loggedIn' => true,
+            'user' => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'role' => 'lab_staff',
+            ],
+        ]);
+
+        $this->assertAuthenticatedAs($user, 'web');
+
+        $this->assertSame(
+            'lab_staff',
+            Auth::guard('web')->user()->role
+        );
+    }
 }
