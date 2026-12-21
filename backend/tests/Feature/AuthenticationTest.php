@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class AuthenticationTest extends TestCase
@@ -291,5 +292,167 @@ class AuthenticationTest extends TestCase
         );
 
         $this->assertDatabaseCount('users', 1);
+    }
+
+    /**
+     * Provide invalid login request combinations.
+     *
+     * @return array<string, array<int, array<string, mixed>>>
+     */
+    public static function invalidLoginDataProvider(): array
+    {
+        $email = 'authentication@example.com';
+        $password = self::PASSWORD;
+
+        return [
+            'missing both credentials' => [
+                [],
+            ],
+            'missing email' => [
+                ['password' => $password],
+            ],
+            'missing password' => [
+                ['email' => $email],
+            ],
+            'empty email' => [
+                ['email' => '', 'password' => $password],
+            ],
+            'empty password' => [
+                ['email' => $email, 'password' => ''],
+            ],
+            'null email' => [
+                ['email' => null, 'password' => $password],
+            ],
+            'null password' => [
+                ['email' => $email, 'password' => null],
+            ],
+            'numeric email' => [
+                ['email' => 12345, 'password' => $password],
+            ],
+            'numeric password' => [
+                ['email' => $email, 'password' => 12345],
+            ],
+            'boolean email' => [
+                ['email' => true, 'password' => $password],
+            ],
+            'boolean password' => [
+                ['email' => $email, 'password' => true],
+            ],
+            'array email' => [
+                ['email' => [$email], 'password' => $password],
+            ],
+            'array password' => [
+                ['email' => $email, 'password' => [$password]],
+            ],
+            'malformed email' => [
+                ['email' => 'invalid-email', 'password' => $password],
+            ],
+            'email exceeding maximum length' => [
+                [
+                    'email' => str_repeat('a', 256).'@example.com',
+                    'password' => $password,
+                ],
+            ],
+            'whitespace email' => [
+                ['email' => '   ', 'password' => $password],
+            ],
+            'whitespace password' => [
+                ['email' => $email, 'password' => '   '],
+            ],
+        ];
+    }
+
+    /**
+     * Verify invalid request data cannot establish authentication.
+     *
+     * @param array<string, mixed> $credentials
+     */
+    #[DataProvider('invalidLoginDataProvider')]
+    public function test_invalid_login_request_is_rejected(
+        array $credentials
+    ): void {
+        $this->createTestUser();
+
+        $response = $this->postJson('/api/login', $credentials);
+
+        $response->assertStatus(400);
+
+        $response->assertExactJson([
+            'error' => 'A valid email address and password are required',
+        ]);
+
+        $this->assertGuest('web');
+    }
+
+    /**
+     * Verify credentials supplied exclusively through query parameters
+     * cannot authenticate an existing account.
+     */
+    public function test_query_parameter_credentials_are_rejected(): void
+    {
+        $user = $this->createTestUser();
+
+        $query = http_build_query([
+            'email' => $user->email,
+            'password' => self::PASSWORD,
+        ]);
+
+        $response = $this->postJson('/api/login?'.$query, []);
+
+        $response->assertStatus(400);
+
+        $response->assertExactJson([
+            'error' => 'A valid email address and password are required',
+        ]);
+
+        $this->assertGuest('web');
+    }
+
+    /**
+     * Verify query parameters cannot supply a missing body password.
+     */
+    public function test_query_password_cannot_complete_login_request(): void
+    {
+        $user = $this->createTestUser();
+
+        $query = http_build_query([
+            'password' => self::PASSWORD,
+        ]);
+
+        $response = $this->postJson('/api/login?'.$query, [
+            'email' => $user->email,
+        ]);
+
+        $response->assertStatus(400);
+
+        $response->assertExactJson([
+            'error' => 'A valid email address and password are required',
+        ]);
+
+        $this->assertGuest('web');
+    }
+
+    /**
+     * Verify query parameters cannot supply a missing body email.
+     */
+    public function test_query_email_cannot_complete_login_request(): void
+    {
+        $user = $this->createTestUser();
+
+        $query = http_build_query([
+            'email' => $user->email,
+        ]);
+
+        $response = $this->postJson('/api/login?'.$query, [
+            'password' => self::PASSWORD,
+        ]);
+
+        $response->assertStatus(400);
+
+        $response->assertExactJson([
+            'error' => 'A valid email address and password are required',
+        ]);
+
+        $this->assertGuest('web');
     }
 }
