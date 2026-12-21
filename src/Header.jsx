@@ -1,5 +1,6 @@
 import { useUser } from "./context/UserContext";
 import { api } from "./api";
+import { logout } from "./authService.mjs";
 import { NavLink, useNavigate } from "react-router-dom";
 import { useState, useEffect, Fragment } from "react";
 
@@ -22,9 +23,7 @@ export default function Header() {
   };
   const handleLogout = async () => {
     try {
-      await api("/logout", {
-        method: "POST",
-      });
+      await logout();
       setUser(null);
 
       // Redirect to login page

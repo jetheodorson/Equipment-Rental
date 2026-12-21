@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { useUser } from "./context/UserContext";
 import { useNavigate } from "react-router-dom";
 
-import { api } from "./api";
+import { login } from "./authService.mjs";
 
 const Login = () => {
   const [email, setEmail] = useState("");
@@ -17,13 +17,7 @@ const Login = () => {
     e.preventDefault();
 
     try {
-      const data = await api("/login", {
-        method: "POST",
-        body: {
-          email,
-          password,
-        },
-      });
+      const data = await login(email, password);
 
       setMessage("Logged in successfully!");
       setPassword("");
