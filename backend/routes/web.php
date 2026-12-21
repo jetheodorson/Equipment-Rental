@@ -11,4 +11,6 @@ Route::get('/', function () {
 Route::prefix('api')->group(function () {
     Route::post('/login', [AuthController::class, 'login'])
         ->middleware('throttle:login');
+
+    Route::post('/logout', [AuthController::class, 'logout']);
 });

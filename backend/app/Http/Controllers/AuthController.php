@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\LoginRequest;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 class AuthController extends Controller
@@ -36,6 +37,24 @@ class AuthController extends Controller
         return response()->json([
             'message' => 'Login successful',
             'user' => $this->userResponse($user),
+        ], 200);
+    }
+
+    /**
+     * Terminate the authenticated session and regenerate the CSRF token.
+     */
+    public function logout(Request $request): JsonResponse
+    {
+        Auth::guard('web')->logout();
+
+        // Invalidate the existing session and its associated data.
+        $request->session()->invalidate();
+
+        // Generate a fresh CSRF token for subsequent requests.
+        $request->session()->regenerateToken();
+
+        return response()->json([
+            'message' => 'Logged out successfully',
         ], 200);
     }
 
