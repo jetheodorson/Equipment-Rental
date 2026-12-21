@@ -973,4 +973,226 @@ class AuthenticationTest extends TestCase
             Auth::guard('web')->user()->role
         );
     }
+
+    /**
+     * Verify the sixth login attempt for the same email and IP is blocked.
+     */
+    public function test_login_rate_limit_blocks_excessive_credential_attempts(): void
+    {
+        $user = $this->createTestUser();
+
+        $credentials = [
+            'email' => $user->email,
+            'password' => 'IncorrectPassword!',
+        ];
+
+        for ($attempt = 1; $attempt <= 5; $attempt++) {
+            $this->postJson('/api/login', $credentials)
+                ->assertUnauthorized();
+        }
+
+        $response = $this->postJson('/api/login', $credentials);
+
+        $response->assertStatus(429);
+
+        $response->assertExactJson([
+            'error' => 'Too many login attempts. Please try again later.',
+        ]);
+
+        $response->assertHeader('Retry-After');
+
+        $retryAfter = (int) $response->headers->get('Retry-After');
+
+        $this->assertGreaterThan(0, $retryAfter);
+        $this->assertLessThanOrEqual(60, $retryAfter);
+
+        $this->assertGuest('web');
+    }
+
+    /**
+     * Verify valid credentials cannot bypass an active rate limit.
+     */
+    public function test_valid_credentials_cannot_bypass_active_rate_limit(): void
+    {
+        $user = $this->createTestUser();
+
+        for ($attempt = 1; $attempt <= 5; $attempt++) {
+            $this->postJson('/api/login', [
+                'email' => $user->email,
+                'password' => 'IncorrectPassword!',
+            ])->assertUnauthorized();
+        }
+
+        $response = $this->postJson('/api/login', [
+            'email' => $user->email,
+            'password' => self::PASSWORD,
+        ]);
+
+        $response->assertStatus(429);
+
+        $response->assertExactJson([
+            'error' => 'Too many login attempts. Please try again later.',
+        ]);
+
+        $this->assertGuest('web');
+    }
+
+    /**
+     * Verify email capitalization cannot bypass credential rate limits.
+     */
+    public function test_login_rate_limit_normalizes_email_capitalization(): void
+    {
+        $user = $this->createTestUser();
+
+        for ($attempt = 1; $attempt <= 5; $attempt++) {
+            $this->postJson('/api/login', [
+                'email' => $user->email,
+                'password' => 'IncorrectPassword!',
+            ])->assertUnauthorized();
+        }
+
+        $response = $this->postJson('/api/login', [
+            'email' => strtoupper($user->email),
+            'password' => 'IncorrectPassword!',
+        ]);
+
+        $response->assertStatus(429);
+
+        $this->assertGuest('web');
+    }
+
+    /**
+     * Verify different email addresses have independent credential limits.
+     */
+    public function test_different_email_addresses_have_independent_limits(): void
+    {
+        $user = $this->createTestUser();
+
+        for ($attempt = 1; $attempt <= 5; $attempt++) {
+            $this->postJson('/api/login', [
+                'email' => 'another@example.com',
+                'password' => 'IncorrectPassword!',
+            ])->assertUnauthorized();
+        }
+
+        $this->postJson('/api/login', [
+            'email' => 'another@example.com',
+            'password' => 'IncorrectPassword!',
+        ])->assertStatus(429);
+
+        $response = $this->postJson('/api/login', [
+            'email' => $user->email,
+            'password' => self::PASSWORD,
+        ]);
+
+        $response->assertOk();
+
+        $this->assertAuthenticatedAs($user, 'web');
+    }
+
+    /**
+     * Verify different IP addresses have independent credential limits.
+     */
+    public function test_different_ip_addresses_have_independent_limits(): void
+    {
+        $user = $this->createTestUser();
+
+        $this->withServerVariables([
+            'REMOTE_ADDR' => '192.0.2.10',
+        ]);
+
+        for ($attempt = 1; $attempt <= 5; $attempt++) {
+            $this->postJson('/api/login', [
+                'email' => $user->email,
+                'password' => 'IncorrectPassword!',
+            ])->assertUnauthorized();
+        }
+
+        $this->postJson('/api/login', [
+            'email' => $user->email,
+            'password' => 'IncorrectPassword!',
+        ])->assertStatus(429);
+
+        $this->withServerVariables([
+            'REMOTE_ADDR' => '192.0.2.20',
+        ]);
+
+        $response = $this->postJson('/api/login', [
+            'email' => $user->email,
+            'password' => self::PASSWORD,
+        ]);
+
+        $response->assertOk();
+
+        $this->assertAuthenticatedAs($user, 'web');
+    }
+
+    /**
+     * Verify the IP-wide limit applies across different email addresses.
+     */
+    public function test_ip_rate_limit_blocks_excessive_login_requests(): void
+    {
+        $this->withServerVariables([
+            'REMOTE_ADDR' => '192.0.2.30',
+        ]);
+
+        for ($attempt = 1; $attempt <= 30; $attempt++) {
+            $this->postJson('/api/login', [
+                'email' => "attempt{$attempt}@example.com",
+                'password' => 'IncorrectPassword!',
+            ])->assertUnauthorized();
+        }
+
+        $response = $this->postJson('/api/login', [
+            'email' => 'additional@example.com',
+            'password' => 'IncorrectPassword!',
+        ]);
+
+        $response->assertStatus(429);
+
+        $response->assertExactJson([
+            'error' => 'Too many login attempts. Please try again later.',
+        ]);
+
+        $response->assertHeader('Retry-After');
+
+        $this->assertGuest('web');
+    }
+
+    /**
+     * Verify authentication becomes available after the rate limit expires.
+     */
+    public function test_login_rate_limit_expires_after_configured_window(): void
+    {
+        $user = $this->createTestUser();
+
+        for ($attempt = 1; $attempt <= 5; $attempt++) {
+            $this->postJson('/api/login', [
+                'email' => $user->email,
+                'password' => 'IncorrectPassword!',
+            ])->assertUnauthorized();
+        }
+
+        $this->postJson('/api/login', [
+            'email' => $user->email,
+            'password' => self::PASSWORD,
+        ])->assertStatus(429);
+
+        $this->assertGuest('web');
+
+        try {
+            $this->travel(61)->seconds();
+
+            $response = $this->postJson('/api/login', [
+                'email' => $user->email,
+                'password' => self::PASSWORD,
+            ]);
+
+            $response->assertOk();
+
+            $this->assertAuthenticatedAs($user, 'web');
+        } finally {
+            $this->travelBack();
+        }
+    }
 }
