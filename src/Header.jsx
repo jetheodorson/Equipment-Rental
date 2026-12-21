@@ -106,9 +106,8 @@ export default function Header() {
               {adminPaths.map((path) => {
                 const isActive = currentPath === path.href;
                 return (
-                  <>
+                  <Fragment key={path.href}>
                     <NavLink
-                      key={path.href}
                       className="nav-item"
                       to={path.href}
                       aria-current={isActive ? "page" : undefined}
@@ -124,7 +123,7 @@ export default function Header() {
                         </span>
                       )}
                     </NavLink>
-                  </>
+                  </Fragment>
                 );
               })}
             </nav>
