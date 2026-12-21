@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\LoginRequest;
 use App\Models\User;
+use Illuminate\Auth\SessionGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -45,17 +46,54 @@ class AuthController extends Controller
      */
     public function logout(Request $request): JsonResponse
     {
-        Auth::guard('web')->logout();
-
-        // Invalidate the existing session and its associated data.
-        $request->session()->invalidate();
-
-        // Generate a fresh CSRF token for subsequent requests.
-        $request->session()->regenerateToken();
+        $this->invalidateSession($request);
 
         return response()->json([
             'message' => 'Logged out successfully',
         ], 200);
+    }
+
+    /**
+     * Retrieve the currently authenticated user and revoke stale sessions.
+     */
+    public function session(Request $request): JsonResponse
+    {
+        /** @var SessionGuard $guard */
+        $guard = Auth::guard('web');
+
+        $hasAuthenticationKey = $request->session()->exists(
+            $guard->getName()
+        );
+
+        /** @var User|null $user */
+        $user = $guard->user();
+
+        // Revoke sessions associated with deleted or inactive accounts.
+        if (($hasAuthenticationKey && $user === null)
+            || ($user !== null && ! $user->is_active)) {
+            $this->invalidateSession($request);
+
+            $user = null;
+        }
+
+        return response()->json([
+            'loggedIn' => $user !== null,
+            'user' => $user !== null
+                ? $this->userResponse($user)
+                : null,
+        ], 200)->header('Cache-Control', 'no-store');
+    }
+
+    /**
+     * Remove authentication data and invalidate the existing session.
+     */
+    private function invalidateSession(Request $request): void
+    {
+        Auth::guard('web')->logout();
+
+        $request->session()->invalidate();
+
+        $request->session()->regenerateToken();
     }
 
     /**
