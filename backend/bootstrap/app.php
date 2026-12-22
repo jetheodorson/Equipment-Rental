@@ -1,8 +1,10 @@
 <?php
 
+use App\Http\Middleware\EnsureActiveAuthenticatedUser;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 use Symfony\Component\HttpFoundation\Response;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -15,6 +17,17 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // Enable Laravel Sanctum session authentication for the React SPA.
         $middleware->statefulApi();
+
+        // Register authentication middleware for protected resources.
+        $middleware->alias([
+            'auth.active' => EnsureActiveAuthenticatedUser::class,
+        ]);
+
+        // Verify authentication before resolving protected resource models.
+        $middleware->prependToPriorityList(
+            SubstituteBindings::class,
+            EnsureActiveAuthenticatedUser::class
+        );
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Preserve consistent JSON errors for authentication CSRF failures.
