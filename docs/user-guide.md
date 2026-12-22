@@ -24,19 +24,60 @@ Equipment Rental supports three user roles.
 
 An active user account is required to access protected application functionality.
 
-Contact an authorized staff member or application administrator if you require an account or assistance accessing the application.
+Users sign in using their registered email address and password.
+
+Equipment Rental supports the following account roles:
+
+- Borrower.
+- Lab Staff.
+- Department Lead.
+
+Your assigned role determines which application features and operations you are permitted to access.
+
+Existing compatible account credentials remain valid during the transition to Laravel authentication.
+
+Users do not need to create replacement accounts or reset compatible passwords solely because of the backend migration.
+
+Contact an authorized staff member or application administrator if you require an account, assistance signing in, or clarification regarding your assigned permissions.
 
 ### 1.4 Documentation Scope
 
 This guide describes the application functionality available during the current development phase.
 
-Equipment Rental is undergoing continued development. Interface elements, navigation, and screenshots may change as improvements are introduced.
+Equipment Rental is undergoing an incremental backend migration from Express to Laravel.
+
+During this transition, the application supports two authentication configurations.
+
+| Configuration | Available Functionality                                                                                            |
+| ------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Express       | Existing application functionality, including equipment management, borrowing, returns, and account administration |
+| Laravel       | Login, logout, session restoration, and the authenticated landing page                                             |
+
+Express remains the default configuration while the remaining application features are migrated.
+
+Users accessing the Laravel authentication configuration may see fewer navigation options and application features.
+
+The application configuration is managed by the developer or application administrator. Users do not need to select an authentication provider when signing in.
+
+The equipment, loan, account management, and history instructions in Sections 4 through 8 describe the existing application workflows available through Express.
+
+These workflows will become available through Laravel as their migration is completed.
+
+Interface elements, navigation, and screenshots may change as improvements are introduced.
 
 Some screenshots may display the original Equipment Checkout branding.
 
 For local installation and development instructions, see the [Project README](../README.md).
 
 ## 2. User Roles and Permissions
+
+The following permissions describe the existing application workflows for each account role.
+
+During the backend migration, some features may be temporarily unavailable when accessing the Laravel authentication configuration.
+
+An unavailable feature does not necessarily indicate that your account permissions have changed.
+
+Contact an authorized staff member or application administrator if you believe you are missing access to functionality required for your responsibilities.
 
 | Functionality              | Borrower | Lab Staff | Department Lead |
 | -------------------------- | -------- | --------- | --------------- |
@@ -66,13 +107,33 @@ For local installation and development instructions, see the [Project README](..
 
 Accounts may be activated or deactivated by authorized personnel.
 
-Deactivated accounts cannot access protected application functionality. Existing authenticated sessions are revoked when the application detects an inactive account during a protected request.
+An active account is required to sign in.
+
+Deactivated accounts cannot establish a new authenticated session.
+
+If an account is deactivated while a user is signed in, the application may end the existing session when the account status is checked again.
+
+Laravel authentication checks the current account status when retrieving an existing session.
+
+Account deactivation preserves historical equipment and loan records.
+
+If your account has been deactivated or you believe your account status is incorrect, contact an authorized staff member or application administrator.
+
+After an account is reactivated, you may need to sign in again.
 
 ### 2.3 Authorization
 
 Application permissions are determined by the authenticated user's assigned role.
 
-Access restrictions are enforced by the application server. Attempting to access restricted functionality may result in an access-denied message.
+The application server enforces access restrictions for protected application functionality.
+
+Attempting to access restricted functionality may result in an access-denied message.
+
+During the Laravel migration, application functionality may also be unavailable because the corresponding feature has not yet been migrated.
+
+If your assigned role changes, refresh the application or sign in again to retrieve your current account information.
+
+Contact an authorized staff member if your available permissions do not match your assigned responsibilities.
 
 ## 3. Getting Started
 
@@ -86,9 +147,13 @@ Access restrictions are enforced by the application server. Attempting to access
 4. Enter your password.
 5. Submit the login form.
 
-After successful authentication, the application displays navigation options appropriate to your assigned role.
+After successful authentication, the application displays the authenticated interface available for your account and the current application configuration.
 
-If you cannot log in, verify your credentials or contact an authorized staff member.
+When using the existing Express configuration, navigation options reflect your assigned role and available application permissions.
+
+When using the Laravel authentication configuration, successful login displays the authenticated landing page. Additional application functionality remains restricted while the backend migration is completed.
+
+If you cannot log in, verify your credentials before attempting another login.
 
 ### 3.2 Logging Out
 
@@ -96,7 +161,134 @@ If you cannot log in, verify your credentials or contact an authorized staff mem
 2. Select Logout.
 3. Verify that your authenticated session has ended.
 
-Always log out when finished, especially when using a shared computer.
+Successful logout ends your current authentication session.
+
+Refreshing the application after logout should not automatically restore the terminated session.
+
+Always log out when finished, especially when using a shared or public computer.
+
+Closing a browser tab does not guarantee that your authentication session has ended.
+
+### 3.3 Invalid Login Credentials
+
+Login may be unsuccessful if:
+
+- The email address is missing or incorrectly formatted.
+- The password is missing.
+- The email address or password is incorrect.
+- The account is inactive.
+- The account is unavailable.
+- A temporary login restriction is active.
+
+For security purposes, invalid credentials and unavailable accounts may produce the same error message.
+
+If login fails:
+
+1. Verify your registered email address.
+2. Confirm that your password is entered correctly.
+3. Check whether Caps Lock is enabled.
+4. Review any displayed error message.
+5. Contact an authorized staff member if the problem continues.
+
+Never provide your password to another person when requesting assistance.
+
+### 3.4 Session Persistence
+
+Equipment Rental uses authentication sessions to maintain your signed-in state.
+
+Refreshing the application may restore your authenticated account automatically when your session remains valid.
+
+Your session may end when:
+
+- You select Logout.
+- Your session expires.
+- Your account is deactivated.
+- Your account is removed.
+- Your browser removes or rejects the required cookies.
+- The application invalidates your existing session.
+
+If your session is no longer valid, sign in again using your registered credentials.
+
+Unsaved information may be lost when an authentication session expires.
+
+### 3.5 Session Expiration
+
+Authentication sessions expire following a configured period of inactivity.
+
+The current Laravel development configuration uses a 120-minute idle session lifetime.
+
+The session lifetime may differ between development and production environments.
+
+If your session expires:
+
+1. Return to the login page.
+2. Sign in using your registered credentials.
+3. Return to the application feature you were using.
+4. Verify whether your previous operation completed before submitting it again.
+
+When processing equipment checkouts, returns, or account changes, verify the current record before repeating an interrupted operation.
+
+### 3.6 Temporary Login Restrictions
+
+Laravel authentication limits repeated login requests to help protect user accounts.
+
+A temporary restriction may occur after multiple login requests associated with the same account and network address or a large number of requests from the same network address.
+
+If you receive a message indicating too many login attempts:
+
+1. Stop submitting additional login requests.
+2. Wait for the temporary restriction to expire.
+3. Verify your email address and password.
+4. Attempt to sign in again.
+5. Contact an authorized staff member if the restriction continues.
+
+Repeatedly submitting the login form is unnecessary.
+
+A temporary login restriction does not necessarily indicate that your account has been permanently disabled.
+
+### 3.7 Browser Cookies and Session Errors
+
+Equipment Rental requires browser cookies to maintain authentication sessions.
+
+If the application reports a session or security token error:
+
+1. Confirm that cookies are permitted for the application.
+2. Refresh the application.
+3. Reopen the application using its normal web address.
+4. Sign in again if prompted.
+5. Contact an authorized staff member if the error continues.
+
+Use the same application web address throughout your session.
+
+Avoid submitting outdated login forms from browser tabs that have remained open for an extended period.
+
+### 3.8 Authentication During the Backend Migration
+
+Equipment Rental currently supports both Express and Laravel authentication configurations.
+
+The same compatible account credentials can be used with either configuration.
+
+Each configuration maintains its own authentication session.
+
+| Behavior                       | Express                            | Laravel           |
+| ------------------------------ | ---------------------------------- | ----------------- |
+| Login                          | Available                          | Available         |
+| Logout                         | Available                          | Available         |
+| Session restoration            | Available                          | Available         |
+| Authenticated landing page     | Available                          | Available         |
+| Equipment browsing             | Available according to permissions | Pending migration |
+| Personal loan management       | Available according to permissions | Pending migration |
+| Equipment administration       | Available according to permissions | Pending migration |
+| Account administration         | Available according to permissions | Pending migration |
+| Checkout and return processing | Available according to permissions | Pending migration |
+
+If the application configuration changes during development, you may need to sign in again.
+
+Signing in through one configuration does not automatically sign you in through the other configuration.
+
+Logging out of one configuration does not automatically terminate an independent session established through the other configuration.
+
+Contact the application administrator if you require functionality that is unavailable in the current configuration.
 
 ## 4. Borrower Guide
 
@@ -426,6 +618,31 @@ The application provides feedback during user operations.
 
 Review error messages before attempting an operation again.
 
+### 9.1 Authentication Messages
+
+The following messages describe Laravel authentication responses that may be encountered during application use.
+
+| Message                                          | Meaning                                                                                     | Recommended Action                        |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| A valid email address and password are required  | The login form contains missing or invalid information.                                     | Enter a valid email address and password. |
+| Invalid email or password                        | The application could not authenticate the account.                                         | Verify your credentials or contact staff. |
+| Too many login attempts. Please try again later. | A temporary login restriction is active.                                                    | Wait before attempting to sign in again.  |
+| CSRF token mismatch.                             | The submitted security token is missing, invalid, or no longer matches the current session. | Refresh the application and try again.    |
+
+The interface may display additional information or use different wording depending on the active authentication configuration.
+
+### 9.2 Session and Access Messages
+
+| Situation                    | Recommended Action                                                                       |
+| ---------------------------- | ---------------------------------------------------------------------------------------- |
+| Returned to the login page   | Sign in again if your previous session has expired.                                      |
+| Access denied                | Confirm that your assigned role permits the requested operation.                         |
+| Missing navigation options   | Verify that the requested feature is available in the current application configuration. |
+| Account no longer accessible | Contact an authorized staff member to verify your account status.                        |
+| Session cannot be restored   | Confirm that browser cookies are enabled and sign in again.                              |
+
+Contact an authorized staff member or application administrator if the problem continues.
+
 ## 10. Mobile and Accessibility
 
 The application is designed to support desktop and mobile browser usage.
@@ -438,10 +655,29 @@ Status labels provide readable descriptions in addition to color indicators.
 
 ## 11. Troubleshooting
 
+### 11.1 Authentication and Account Access
+
+| Problem                                 | Recommended Action                                                                                              |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Unable to log in                        | Verify your email address and password or contact staff.                                                        |
+| Invalid email or password               | Confirm your credentials and check whether Caps Lock is enabled.                                                |
+| Too many login attempts                 | Wait for the temporary login restriction to expire.                                                             |
+| Account is inactive                     | Contact an authorized staff member to verify your account status.                                               |
+| Unexpected logout                       | Sign in again and verify that your account remains active.                                                      |
+| Session expires                         | Sign in again and verify any interrupted operation before repeating it.                                         |
+| Login does not persist after refreshing | Verify that browser cookies are permitted for the application.                                                  |
+| Security token or CSRF error            | Refresh the application and submit the request again.                                                           |
+| Access denied                           | Verify that your account has the appropriate role.                                                              |
+| Missing navigation options              | Confirm that the requested feature is available in the current application configuration.                       |
+| Account permissions appear outdated     | Refresh the application or sign out and sign in again.                                                          |
+| Unable to log out                       | Verify your internet connection, refresh the application, and retry logout. Confirm that the session has ended. |
+
+If authentication problems continue, contact an authorized staff member or application administrator.
+
+### 11.2 Equipment and Loan Operations
+
 | Problem                      | Recommended Action                                               |
 | ---------------------------- | ---------------------------------------------------------------- |
-| Unable to log in             | Verify your credentials or contact staff.                        |
-| Access denied                | Verify that your account has the appropriate role.               |
 | Equipment unavailable        | Verify its status and outstanding loans.                         |
 | Duplicate asset tag          | Enter a unique asset tag.                                        |
 | Duplicate email address      | Verify whether the user already has an account.                  |
@@ -450,27 +686,66 @@ Status labels provide readable descriptions in addition to color indicators.
 | Information fails to load    | Verify your internet connection and refresh the page.            |
 | Unexpected application error | Contact an authorized staff member or application administrator. |
 
+### 11.3 Interrupted Operations
+
+If an application error, connection failure, or session expiration occurs while submitting an operation:
+
+1. Record the displayed error message when available.
+2. Restore your internet connection if necessary.
+3. Sign in again if prompted.
+4. Review the affected application record.
+5. Confirm whether the original operation completed.
+6. Repeat the operation only when necessary.
+
+This is especially important when processing equipment checkouts, returns, account changes, and inventory updates.
+
+Contact an authorized staff member before repeating an operation when the resulting record is uncertain.
+
 ## 12. Security and Responsible Usage
+
+### 12.1 Account Security
 
 - Keep account credentials confidential.
 - Use strong, unique passwords.
 - Never share administrative accounts with unauthorized users.
+- Never provide passwords through email, screenshots, or support requests.
+- Avoid saving passwords on shared or public computers.
+- Use the application's approved web address.
+- Report suspected unauthorized account activity promptly.
+
+### 12.2 Session Security
+
+- Log out when finished using the application.
+- Always log out before leaving a shared computer.
+- Confirm that your authenticated session has ended.
+- Avoid leaving authenticated application windows unattended.
+- Do not rely on closing a browser tab to terminate an authenticated session.
+- Do not share browser cookies, session identifiers, or security tokens.
+- Report unexpected account activity or repeated session problems.
+
+If you believe another person has accessed your account, contact an authorized staff member or application administrator promptly.
+
+### 12.3 Responsible Application Usage
+
 - Assign roles appropriate to each user's responsibilities.
+- Access only information required for your assigned responsibilities.
 - Verify equipment and borrower information before processing loans.
 - Document damaged equipment and missing components accurately.
 - Review confirmation prompts before deleting records.
-- Log out when using shared computers.
+- Confirm the result of interrupted operations before submitting them again.
+- Report inaccurate equipment, loan, or account information promptly.
 
 ## 13. Additional Documentation
 
 ### 13.1 Application Documentation
 
-| Document                                    | Description                                        |
-| ------------------------------------------- | -------------------------------------------------- |
-| [Project README](../README.md)              | Application overview and installation instructions |
-| [Application Architecture](architecture.md) | Technical architecture and application design      |
-| [UI Design System](ui-design-system.md)     | Interface components and visual conventions        |
-| [Application Screenshots](screenshots/)     | Application interface examples                     |
+| Document                                              | Description                                                                     |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------- |
+| [Project README](../README.md)                        | Application overview and installation instructions                              |
+| [Application Architecture](architecture.md)           | Technical architecture and application design                                   |
+| [Authentication and API Reference](authentication.md) | Technical authentication configuration, session behavior, and API documentation |
+| [UI Design System](ui-design-system.md)               | Interface components and visual conventions                                     |
+| [Application Screenshots](screenshots/)               | Application interface examples                                                  |
 
 ### 13.2 Support
 
@@ -484,8 +759,16 @@ When reporting an issue, include the following information when applicable.
 - The displayed error message.
 - Steps to reproduce the issue.
 - A screenshot with sensitive information removed.
+- The approximate date and time of the problem.
+- The browser and device being used.
+- Whether the problem occurred during login, logout, or an existing session.
+- Whether the problem continued after refreshing the application.
 
-Never include passwords, authentication credentials, or other confidential information in a support request.
+Never include passwords, authentication credentials, browser cookies, session identifiers, security tokens, or other confidential information in a support request.
+
+Remove sensitive account information and unrelated personal information from screenshots before submitting them.
+
+An authorized staff member or application administrator can investigate account access problems without requiring you to disclose your password.
 
 ---
 
