@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { useUser } from "./context/UserContext";
 import { useNavigate } from "react-router-dom";
 
-import { api } from "./api";
+import { logout } from "./authService.mjs";
 
 const Logout = () => {
   const [message, setMessage] = useState("");
@@ -14,9 +14,7 @@ const Logout = () => {
     setMessage("");
 
     try {
-      await api("/logout", {
-        method: "POST",
-      });
+      await logout();
 
       setMessage("Logged out successfully!");
       setUser(null);

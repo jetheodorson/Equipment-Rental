@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { api } from "./api";
+import { getSession } from "./authService.mjs";
 
 import ConfirmDialog from "./components/ConfirmDialog";
 import DataTable from "./components/DataTable";
@@ -531,7 +532,7 @@ export default function Users() {
       setError("");
 
       try {
-        const session = await api("/session");
+        const session = await getSession();
 
         const userRole = session.role ?? session.user?.role;
 

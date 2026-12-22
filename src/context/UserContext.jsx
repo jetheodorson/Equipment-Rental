@@ -1,28 +1,42 @@
 import { createContext, useContext, useState, useEffect } from "react";
+import { getSession } from "../authService.mjs";
 
 const UserContext = createContext(null);
-
-import { api } from "../api";
 
 export const UserProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
+
+    /**
+     * Restore authentication through the configured backend.
+     */
     const checkSession = async () => {
       try {
-        const data = await api("/session");
+        const data = await getSession();
 
-        setUser(data.loggedIn ? data.user : null);
+        if (active) {
+          setUser(data.loggedIn ? data.user : null);
+        }
       } catch (error) {
-        console.error(error);
-        setUser(null);
+        if (active) {
+          console.error("Unable to restore authentication:", error.message);
+          setUser(null);
+        }
       } finally {
-        setLoading(false);
+        if (active) {
+          setLoading(false);
+        }
       }
     };
 
     checkSession();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   return (
@@ -38,7 +52,9 @@ export const UserProvider = ({ children }) => {
   );
 };
 
-// Custom hook to access user information
+/**
+ * Access the current authentication context.
+ */
 export const useUser = () => {
   return useContext(UserContext);
 };

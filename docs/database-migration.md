@@ -6,6 +6,8 @@
 
 **Sprint 2 · Issue #24** — Protected Laravel development seeders are implemented for users, equipment and loans. Environment restrictions, database connection safeguards, coordinated execution, transactional rollback, duplicate prevention and existing record preservation passed automated testing. Independent MySQL backup, restoration, baseline adoption and local development seeding rehearsals were completed without modifying the original persistent development database.
 
+**Sprint 2 · Laravel Authentication** — Laravel session-based authentication is implemented using Laravel Sanctum, the web authentication guard and the existing Eloquent User model. Existing bcrypt credential compatibility, active account enforcement, approved authentication response attributes, session management and account revocation during session retrieval have been verified. The authentication implementation uses the existing application schema without requiring additional database migrations.
+
 **Starting Express no longer runs migrations.** Provision the schema explicitly before serving requests. Never run the Express SQL runner against a Laravel-created database.
 
 ## 1. Current environments
@@ -78,6 +80,10 @@ The three business tables use signed, auto-incrementing integer primary keys. My
 ### Users
 
 - Preserve `name` (100 characters), unique `email` (255 characters) and `password_hash` (255 characters).
+- Preserve existing bcrypt password hashes and their compatibility with both authentication providers.
+- Use the existing `password_hash` column for Laravel authentication credential retrieval.
+- Exclude password hashes from serialized models and authentication API responses.
+- Preserve existing user identifiers and historical borrower relationships during authentication migration.
 - Retain the roles `borrower`, `lab_staff` and `department_lead`. New records default to `borrower`.
 - Map `is_active` to a boolean. New accounts default to active. Enforce account status during login and on subsequent authenticated requests.
 - Preserve borrower-only access to personal loans, staff restrictions on account changes, Department Lead control over staff roles and the prohibition on self-deletion.
@@ -109,12 +115,12 @@ Preserve `app_setup` until its dependencies have been reviewed. Retain `schema_m
 
 The application baseline replaces the conflicting default Laravel migrations. The original scaffold would create an incompatible users table and drop it during rollback. Keep the following decisions in mind when introducing framework services.
 
-| Laravel scaffold                     | Sprint 2 decision                                                                                                                                   |
-| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `users`                              | Use the application baseline. Preserve signed IDs, name length, roles, account status and timestamps.                                               |
-| `password_reset_tokens`, `sessions`  | Decide separately whether reset functionality or database sessions require these tables. Align session user IDs with the existing key type if used. |
-| `cache`, `cache_locks`               | Evaluate against the selected cache and lock stores.                                                                                                |
-| `jobs`, `job_batches`, `failed_jobs` | Evaluate queue, batching and failed-job storage needs separately.                                                                                   |
+| Laravel scaffold                     | Sprint 2 decision                                                                                                                                                                                                                                 |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `users`                              | Use the application baseline. Preserve signed IDs, name length, roles, account status and timestamps.                                                                                                                                             |
+| `password_reset_tokens`, `sessions`  | Laravel development authentication uses file-based sessions. Password reset storage and future database session requirements must be evaluated separately. Align session user IDs with the existing key type if database sessions are introduced. |
+| `cache`, `cache_locks`               | Laravel development authentication uses file-based cache storage for login rate limiting. Evaluate database cache and lock tables separately if storage requirements change.                                                                      |
+| `jobs`, `job_batches`, `failed_jobs` | Evaluate queue, batching and failed-job storage needs separately.                                                                                                                                                                                 |
 
 ### Implemented Eloquent compatibility
 
@@ -134,16 +140,114 @@ The model factories use the existing application schema without introducing unsu
 
 See [Eloquent Models and Relationships](architecture.md#810-eloquent-models-and-relationships) for model configuration, relationships, attribute casts and mass-assignment allowlists.
 
-### Outstanding authentication requirements
+### Implemented Laravel authentication compatibility
 
-Before exposing Laravel user endpoints:
+Laravel authentication uses the existing MySQL application schema and the [Eloquent User model](../backend/app/Models/User.php).
 
-1. Verify authentication using existing bcrypt credentials and test password changes through the implemented authentication workflow.
-2. Return only approved account fields and verify credential exclusion at the API response level.
-3. Authorize role and activation changes explicitly. Mass-assignment protection does not replace authorization.
-4. Evaluate password reset, email verification and remember-me functionality separately before introducing supporting schema changes.
-5. Plan the session transition. Verify logout, expiry and revocation for inactive accounts. Do not assume Express sessions transfer to Laravel.
-6. Enforce account activation and role-based permissions throughout authenticated application workflows.
+Authentication is implemented through Laravel Sanctum, the web authentication guard and server-side session storage.
+
+The authentication implementation does not require:
+
+- A replacement `users` table.
+- A separate Laravel user identifier.
+- A new password column.
+- Bulk password conversion.
+- Mandatory password resets for compatible existing credentials.
+- A `remember_token` column.
+- A database-backed session table for the current development configuration.
+- Additional application schema migrations.
+
+#### Existing password compatibility
+
+The existing `password_hash` column stores bcrypt credentials.
+
+Historical Node.js bcrypt hashes using the `$2b$` prefix are normalized in memory to the PHP-compatible `$2y$` representation during Laravel authentication.
+
+Prefix normalization does not modify the stored password hash.
+
+Laravel's normal password rehashing behavior may apply when an existing password hash requires rehashing.
+
+The configured development bcrypt work factor is 12.
+
+Existing compatible credentials remain usable without requiring replacement user accounts or bulk changes to historical credential records.
+
+The Eloquent User model applies Laravel's hashed attribute cast when assigning passwords and excludes stored password hashes from model serialization.
+
+#### Authentication field mapping
+
+| Existing database attribute | Laravel authentication responsibility             |
+| --------------------------- | ------------------------------------------------- |
+| `id`                        | Existing application user identifier              |
+| `name`                      | Authenticated user display name                   |
+| `email`                     | Login credential and account identification       |
+| `password_hash`             | Password verification                             |
+| `role`                      | Current application role                          |
+| `is_active`                 | Account activation and authentication eligibility |
+
+Authentication responses expose only the following approved user attributes:
+
+- `id`
+- `name`
+- `email`
+- `role`
+
+The stored password hash and other unapproved account attributes are excluded from authentication API responses.
+
+#### Account and relationship preservation
+
+Laravel authentication retains the existing application roles:
+
+- `borrower`
+- `lab_staff`
+- `department_lead`
+
+Existing account identifiers remain compatible with historical loan relationships through the `loans.borrower_id` foreign key.
+
+The authentication implementation does not require new account identifiers, replacement borrower records or modifications to historical loan relationships.
+
+Inactive accounts are prevented from authenticating.
+
+Current session retrieval reflects account information and role changes retrieved from the database. Sessions associated with inactive or deleted accounts are invalidated when the session endpoint detects the account change.
+
+Resource-specific authorization and account status enforcement on subsequently migrated protected endpoints remain separate requirements.
+
+#### Session storage compatibility
+
+Express and Laravel maintain independent server-side authentication sessions.
+
+| Configuration               | Express                | Laravel                           |
+| --------------------------- | ---------------------- | --------------------------------- |
+| Development session storage | SQLite                 | File                              |
+| Application user storage    | MySQL                  | MySQL                             |
+| Authentication credentials  | Existing bcrypt hashes | Existing compatible bcrypt hashes |
+| Session sharing             | Independent            | Independent                       |
+
+Laravel uses the dedicated `equipment_rental_session` cookie during local development.
+
+The default Laravel development session lifetime is 120 minutes.
+
+Laravel development sessions and authentication rate limiter storage operate independently of the MySQL application tables.
+
+Existing Express sessions do not automatically transfer to Laravel.
+
+The current Laravel authentication implementation has been verified for login, logout, session retrieval, session expiration, session invalidation and account revocation during session retrieval.
+
+### Remaining authentication and authorization requirements
+
+Subsequent migration work must:
+
+1. Authorize user role and account activation changes explicitly.
+2. Enforce account status and role-based permissions on protected Laravel resources.
+3. Preserve borrower ownership restrictions and historical loan relationships.
+4. Verify password modification workflows when Laravel account management is implemented.
+5. Evaluate password reset, email verification and remember-me functionality separately before introducing supporting schema changes.
+6. Verify authentication and authorization against the adopted persistent database before completing the backend transition.
+7. Evaluate production session storage, cache storage and deployment-specific authentication requirements.
+8. Confirm that any future authentication schema changes preserve existing accounts, credentials and historical relationships.
+
+Mass-assignment protection does not replace server-side authorization.
+
+See the [Authentication and API Reference](authentication.md) for authentication architecture, API contracts, security controls and verification procedures.
 
 ## 5. Installation and adoption
 
@@ -260,6 +364,20 @@ The demonstration accounts are:
 
 All demonstration accounts use the development-only password `password`. Passwords are hashed through the Eloquent User model.
 
+Demonstration credentials remain compatible with both Express and Laravel authentication.
+
+Laravel authentication has been verified using demonstration accounts representing all three application roles:
+
+- Borrower.
+- Lab Staff.
+- Department Lead.
+
+The development seeders provide authentication verification accounts without requiring additional Laravel user tables, separate authentication records or changes to the existing account schema.
+
+Existing equipment management, administrative and rental workflows remain available through Express until their corresponding Laravel resources are implemented.
+
+Demonstration accounts and shared development passwords must never be provisioned in production.
+
 Loan dates are generated relative to the seeding date. Active loans maintain equipment checkout status, while returned loans retain historical relationships.
 
 #### Execute development seeders
@@ -292,8 +410,12 @@ docker compose run --rm test
 npm run test:dates
 npm run test:loan-display
 npm run test:dashboard
+npm run test:auth-provider
+npm run test:sanctum
+npm run test:auth-service
 npm run lint
-npm run build
+VITE_AUTH_PROVIDER=express npm run build
+VITE_AUTH_PROVIDER=laravel npm run build
 ```
 
 The [baseline tests](../backend/tests/Feature/DatabaseBaselineTest.php) check the testing environment, MySQL host, port, user and selected write database before resetting tables. The Laravel test service reads the eight original SQL files through a read-only mount. Keep the development database out of all reset operations.
@@ -337,6 +459,55 @@ The suite verifies:
 - Coordinated execution authorization and active transaction enforcement.
 
 The development seeder suite does not require additional application schema migrations.
+
+#### Laravel authentication compatibility checks
+
+Laravel authentication testing extends the existing isolated MySQL verification environment.
+
+| Test suite                   | Tests | Responsibility                                                         |
+| ---------------------------- | ----: | ---------------------------------------------------------------------- |
+| `PasswordCompatibilityTest`  |     7 | Existing bcrypt credential compatibility and password handling         |
+| `AuthenticationTest`         |    49 | Login, logout, session retrieval and authentication response contracts |
+| `AuthenticationSecurityTest` |    31 | Session protection, rate limiting, CSRF and CORS verification          |
+| Total                        |    87 | Laravel authentication regression coverage                             |
+
+Run the individual authentication test suites:
+
+```bash
+docker compose --profile test run --rm laravel_test php artisan test --filter=PasswordCompatibilityTest
+
+docker compose --profile test run --rm laravel_test php artisan test --filter=AuthenticationTest
+
+docker compose --profile test run --rm laravel_test php artisan test --filter=AuthenticationSecurityTest
+```
+
+Authentication compatibility verification includes:
+
+- Existing Node.js bcrypt credential compatibility.
+- Password hash prefix normalization.
+- Authentication through the existing `password_hash` column.
+- Successful authentication for existing application roles.
+- Inactive account rejection.
+- Deleted account session handling.
+- Invalid credential rejection.
+- Login request-body validation.
+- Approved authentication response attributes.
+- Password hash exclusion from authentication responses.
+- Current user and role retrieval.
+- Session regeneration and invalidation.
+- Session expiration and account revocation.
+- Credential and IP-based login rate limiting.
+- CSRF protection.
+- Credentialed CORS configuration.
+- Authentication cookie security.
+
+Authentication tests execute through the isolated Laravel testing service using the dedicated MySQL testing environment.
+
+The authentication test suites do not require additional application schema migrations or access to persistent development records.
+
+Frontend authentication regression suites independently verify authentication provider selection, Sanctum CSRF handling, authentication response validation and backend isolation.
+
+See the [Authentication and API Reference](authentication.md#automated-verification) for additional verification details.
 
 ### Check Express against a fresh Laravel schema
 
@@ -436,6 +607,62 @@ Laravel registered its baseline in the separate `migrations` table without modif
 The independent local development seeding rehearsal verified five users, ten equipment records and six loans using a separate Docker database volume.
 
 The original persistent development database and production databases were not modified.
+
+### Laravel authentication local verification
+
+Laravel authentication implementation extended the existing Sprint 2 regression suite while preserving the application database schema and isolated testing infrastructure.
+
+| Verification                          | Result           |
+| ------------------------------------- | ---------------- |
+| Complete Laravel suite                | 193 tests passed |
+| Laravel password compatibility        | 7 tests passed   |
+| Laravel authentication functionality  | 49 tests passed  |
+| Laravel authentication security       | 31 tests passed  |
+| Express regression suite              | 114 tests passed |
+| Existing frontend utility tests       | 9 tests passed   |
+| Authentication provider tests         | 11 tests passed  |
+| Sanctum client tests                  | 19 tests passed  |
+| Authentication service tests          | 40 tests passed  |
+| Total distinct automated tests        | 386 tests passed |
+| ESLint                                | Passed           |
+| Express authentication frontend build | Passed           |
+| Laravel authentication frontend build | Passed           |
+
+The 87 Laravel password compatibility, authentication functionality and authentication security tests are included in the complete Laravel suite.
+
+The complete automated regression suite increased from 229 tests following Issue #24 to 386 tests following Laravel authentication implementation.
+
+Authentication implementation retained the existing application schema, account identifiers, role values, password storage column and Eloquent relationships.
+
+Existing compatible bcrypt credentials were verified through automated authentication testing.
+
+Authentication response verification confirmed that password hashes and unapproved user attributes are excluded from authentication responses.
+
+### Authentication browser verification
+
+Authentication behavior was also verified through a separate Docker Compose development environment.
+
+Browser verification included:
+
+- Successful login and logout for all three application roles.
+- Authentication state persistence following browser refresh.
+- Invalid credential rejection.
+- Inactive account rejection.
+- Account reactivation.
+- Session revocation following account deactivation.
+- Login rate limiting and subsequent recovery.
+- File-based session expiration.
+- Invalid authentication cookie rejection.
+- Standardized CSRF error responses.
+- Isolation from unmigrated Express functionality.
+
+The disposable authentication verification environment was removed after testing.
+
+The original persistent development database and application volumes were preserved.
+
+These verification results establish authentication compatibility within the tested development environments.
+
+Authentication against an adopted copy of the actual persistent development database, Laravel resource authorization and production authentication behavior remain separate verification requirements.
 
 ### Database backup and restoration procedure
 
@@ -819,15 +1046,30 @@ Before persistent database adoption:
 2. Restore the backup into an independently verified recovery environment.
 3. Compare existing application records, identifiers, relationships and migration ledgers.
 4. Apply the Laravel baseline to the restored copy.
-5. Verify both application backends against the adopted schema.
-6. Confirm repeated migration execution preserves existing records.
+5. Confirm repeated migration execution preserves existing records through unchanged-record comparisons.
+6. Verify both application backends against the adopted schema after completing all database preservation comparisons.
 7. Resolve any discrepancies before approving persistent database adoption.
 
 Eloquent model configuration, password hashing, sensitive attribute serialization, relationships and database constraint enforcement have been verified against isolated MySQL.
 
 Development seeder environment restrictions, database connection safeguards, duplicate prevention, existing record preservation and transactional rollback have been verified through automated testing.
 
-Authentication workflows, login, logout, account deactivation, session revocation, permissions and API-level credential exclusion remain subject to subsequent implementation and verification.
+Laravel authentication, existing bcrypt credential compatibility, login, logout, session retrieval, session expiration, inactive account rejection, session revocation during session retrieval and API-level credential exclusion have been verified through automated testing and isolated development verification.
+
+Authentication implementation does not establish completion of Laravel resource authorization or account administration workflows.
+
+Before completing the authentication and database transition:
+
+1. Verify authentication against an independently restored and adopted copy of the actual persistent development database.
+2. Confirm that existing compatible account credentials remain usable.
+3. Verify that existing user identifiers, account roles and historical loan relationships remain intact.
+4. Distinguish intentional password rehashing from unexpected credential modifications.
+5. Verify role-based authorization and resource ownership restrictions through protected Laravel endpoints.
+6. Verify account activation, deactivation and password modification workflows when Laravel user administration is implemented.
+7. Confirm session invalidation and account revocation behavior across protected application resources.
+8. Verify production authentication configuration and session storage independently.
+
+Perform authentication testing that may modify credential records only after completing the unchanged-record comparisons required for baseline adoption verification.
 
 Check due dates, dashboard loan flags and equipment field mappings in the browser during the React transition.
 
@@ -835,17 +1077,24 @@ Production database recovery, DreamHost hosting compatibility and production dep
 
 ## 7. Later sprints
 
-The remaining Sprint 2 work establishes Laravel authentication and authorization while preserving the verified database schema, Eloquent relationships and development seeding safeguards.
+Laravel session-based authentication is implemented using the existing application schema, Eloquent User model and compatible bcrypt credentials.
 
-Sprint 3 migrates equipment, borrower and loan workflows while preserving the verified database rules.
+The remaining Sprint 2 work establishes Laravel role-based authorization and completes authentication and database security verification while preserving the verified database schema, Eloquent relationships and development seeding safeguards.
+
+Sprint 3 migrates equipment, user administration, borrower and loan workflows while preserving the verified database rules, authentication requirements and historical application relationships.
 
 Sprint 4 rehearses deployment and recovery on staging with the intended DreamHost database privileges.
 
 The isolated database recovery and development seeding procedures established during Issue #24 provide the foundation for subsequent persistent database adoption and production recovery verification.
 
-Production deployment remains pending.
+The Laravel authentication implementation provides the foundation for subsequent protected resource migration, authorization enforcement and production authentication verification.
+
+Express remains the default authentication provider until Laravel authorization and application resource migration are complete.
+
+Adoption of the original persistent development database and production deployment remain pending.
 
 - [Application architecture](architecture.md)
+- [Authentication and API Reference](authentication.md)
 - [Isolated MySQL testing](adr/0008-isolated-mysql-testing.md)
 - [UI data formatting and dashboard helpers](ui-design-system.md)
 - [Production deployment guide](deployment.md)

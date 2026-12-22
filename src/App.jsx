@@ -4,11 +4,13 @@ import {
   Routes,
   Route,
   Navigate,
+  Outlet,
   matchPath,
   useLocation,
 } from "react-router-dom";
 
 import { useUser } from "./context/UserContext";
+import { usesLaravelAuth } from "./authProvider.mjs";
 
 import Home from "./Home";
 import MyLoans from "./MyLoans";
@@ -62,6 +64,18 @@ function PageTitle() {
   }, [pathname]);
 
   return null;
+}
+
+/**
+ * Keep unmigrated resource routes isolated from Laravel authentication.
+ * Remove this restriction as resource endpoints migrate to Laravel.
+ */
+function ExpressResourceRoute() {
+  if (usesLaravelAuth) {
+    return <Navigate to="/" replace />;
+  }
+
+  return <Outlet />;
 }
 
 // Protect routes that require login.
@@ -135,37 +149,7 @@ export default function App() {
 
         <Route path="/about" element={<About />} />
 
-        {/* Authenticated user routes */}
-
-        <Route
-          path="/equipment"
-          element={
-            <ProtectedRoute>
-              <Equipment />
-            </ProtectedRoute>
-          }
-        />
-
-        <Route
-          path="/users"
-          element={
-            <ProtectedRoute>
-              <Users />
-            </ProtectedRoute>
-          }
-        />
-
-        <Route
-          path="/users/:userId"
-          element={
-            <ProtectedRoute>
-              <Users />
-            </ProtectedRoute>
-          }
-        />
-
-        <Route path="/equipment/:equipmentId" element={<Equipment />} />
-
+        {/* Authentication routes available through either provider */}
         <Route
           path="/logout"
           element={
@@ -175,71 +159,103 @@ export default function App() {
           }
         />
 
-        {/* Staff-only routes */}
-        <Route
-          path="/add-user"
-          element={
-            <StaffRoute>
-              <AddUser />
-            </StaffRoute>
-          }
-        />
+        {/* Resources awaiting Laravel backend migration */}
+        <Route element={<ExpressResourceRoute />}>
+          {/* Authenticated user routes */}
+          <Route
+            path="/equipment"
+            element={
+              <ProtectedRoute>
+                <Equipment />
+              </ProtectedRoute>
+            }
+          />
 
-        <Route
-          path="/view-users"
-          element={
-            <StaffRoute>
-              <ViewUsers />
-            </StaffRoute>
-          }
-        />
-        <Route
-          path="/user-history"
-          element={
-            <StaffRoute>
-              <UserHistory />
-            </StaffRoute>
-          }
-        />
-        <Route
-          path="/active-user-loans"
-          element={
-            <StaffRoute>
-              <ActiveUserLoans />
-            </StaffRoute>
-          }
-        />
+          <Route
+            path="/users"
+            element={
+              <ProtectedRoute>
+                <Users />
+              </ProtectedRoute>
+            }
+          />
 
-        {/* Equipment checkout */}
-        <Route
-          path="/view-loans"
-          element={
-            <StaffRoute>
-              <Loans />
-            </StaffRoute>
-          }
-        />
+          <Route
+            path="/users/:userId"
+            element={
+              <ProtectedRoute>
+                <Users />
+              </ProtectedRoute>
+            }
+          />
 
-        <Route
-          path="/checkout-equipment"
-          element={
-            <StaffRoute>
-              <Checkout />
-            </StaffRoute>
-          }
-        />
+          <Route path="/equipment/:equipmentId" element={<Equipment />} />
 
-        {/* Overdue equipment */}
+          {/* Staff-only routes */}
+          <Route
+            path="/add-user"
+            element={
+              <StaffRoute>
+                <AddUser />
+              </StaffRoute>
+            }
+          />
 
-        {/* Borrower-only routes */}
-        <Route
-          path="/my-loans"
-          element={
-            <BorrowerRoute>
-              <MyLoans />
-            </BorrowerRoute>
-          }
-        />
+          <Route
+            path="/view-users"
+            element={
+              <StaffRoute>
+                <ViewUsers />
+              </StaffRoute>
+            }
+          />
+
+          <Route
+            path="/user-history"
+            element={
+              <StaffRoute>
+                <UserHistory />
+              </StaffRoute>
+            }
+          />
+
+          <Route
+            path="/active-user-loans"
+            element={
+              <StaffRoute>
+                <ActiveUserLoans />
+              </StaffRoute>
+            }
+          />
+
+          <Route
+            path="/view-loans"
+            element={
+              <StaffRoute>
+                <Loans />
+              </StaffRoute>
+            }
+          />
+
+          <Route
+            path="/checkout-equipment"
+            element={
+              <StaffRoute>
+                <Checkout />
+              </StaffRoute>
+            }
+          />
+
+          {/* Borrower-only routes */}
+          <Route
+            path="/my-loans"
+            element={
+              <BorrowerRoute>
+                <MyLoans />
+              </BorrowerRoute>
+            }
+          />
+        </Route>
       </Routes>
       <Footer />
     </BrowserRouter>

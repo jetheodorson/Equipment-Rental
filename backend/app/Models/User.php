@@ -62,6 +62,24 @@ class User extends Authenticatable
     }
 
     /**
+     * Normalize legacy Node.js bcrypt hashes for Laravel authentication.
+     *
+     * Node.js bcrypt generates hashes using the $2b$ prefix.
+     * PHP recognizes the equivalent $2y$ prefix for bcrypt validation.
+     * Normalize in memory without modifying the stored password hash.
+     */
+    public function getAuthPassword(): ?string
+    {
+        $hash = parent::getAuthPassword();
+
+        if (is_string($hash) && str_starts_with($hash, '$2b$')) {
+            return '$2y$' . substr($hash, 4);
+        }
+
+        return $hash;
+    }
+
+    /**
      * Get all loans associated with this borrower.
      */
     public function loans(): HasMany

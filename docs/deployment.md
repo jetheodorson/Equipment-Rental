@@ -14,6 +14,23 @@ requirements.
 
 Production deployment is scheduled for Sprint 4.
 
+Laravel session-based authentication has been implemented and
+verified in isolated development and testing environments.
+
+The authentication implementation uses Laravel Sanctum, the
+Laravel web authentication guard, Eloquent user models,
+server-side sessions, CSRF protection, credentialed CORS
+configuration, and login rate limiting.
+
+Express remains the default authentication provider during
+the transitional backend migration.
+
+Production Laravel authentication requires deployment-specific
+configuration and verification before release.
+
+Laravel resource authorization, remaining application migration,
+and DreamHost production compatibility remain pending.
+
 | Property          | Value          |
 | ----------------- | -------------- |
 | Hosting provider  | DreamHost      |
@@ -156,45 +173,133 @@ The intended request flow is:
 
 During development, Express and Laravel operate concurrently.
 
-| Responsibility        | Transitional Backend | Target Backend |
-| --------------------- | -------------------- | -------------- |
-| Authentication        | Express              | Laravel        |
-| Authorization         | Express              | Laravel        |
-| User management       | Express              | Laravel        |
-| Equipment management  | Express              | Laravel        |
-| Loan management       | Express              | Laravel        |
-| Database access       | Express and Laravel  | Laravel        |
-| API health monitoring | Express and Laravel  | Laravel        |
+The React frontend supports configurable authentication providers
+through the `VITE_AUTH_PROVIDER` environment variable.
+
+| Responsibility        | Transitional Backend                     | Target Backend |
+| --------------------- | ---------------------------------------- | -------------- |
+| Authentication        | Express default, Laravel opt-in          | Laravel        |
+| Session management    | Express SQLite and Laravel file sessions | Laravel        |
+| Authorization         | Express                                  | Laravel        |
+| User management       | Express                                  | Laravel        |
+| Equipment management  | Express                                  | Laravel        |
+| Loan management       | Express                                  | Laravel        |
+| Database access       | Express and Laravel                      | Laravel        |
+| API health monitoring | Express and Laravel                      | Laravel        |
+
+Laravel authentication currently supports:
+
+- Login.
+- Logout.
+- Current session retrieval.
+- Existing bcrypt credential compatibility.
+- Active account verification.
+- Session regeneration and invalidation.
+- CSRF protection.
+- Credentialed CORS configuration.
+- Login rate limiting.
+
+Express and Laravel maintain independent authentication sessions.
+
+The React frontend restricts access to unmigrated Express
+functionality when Laravel authentication is selected.
 
 Production deployment requires completion of the remaining
-Express functionality migration.
+Express functionality migration, Laravel resource authorization,
+and verification of the complete Laravel application.
+
+The production application must operate independently of the
+legacy Express backend and its SQLite session database.
 
 ### 4.3 Production Routing
 
-The proposed production routing structure is:
+The proposed production routing structure uses the same HTTPS
+origin for the compiled React frontend and Laravel backend.
 
-| Route         | Responsibility                    |
-| ------------- | --------------------------------- |
-| `/`           | React application                 |
-| `/login`      | React login page                  |
-| `/equipment`  | React equipment interface         |
-| `/users`      | React user management interface   |
-| `/my-loans`   | React borrower interface          |
-| `/api/*`      | Laravel API endpoints             |
-| `/api/health` | Laravel JSON health endpoint      |
-| `/up`         | Laravel framework health endpoint |
-| `/assets/*`   | Compiled frontend assets          |
+| Route                  | Responsibility                      |
+| ---------------------- | ----------------------------------- |
+| `/`                    | React application                   |
+| `/login`               | React login page                    |
+| `/logout`              | React logout interface              |
+| `/equipment`           | React equipment interface           |
+| `/users`               | React user management interface     |
+| `/my-loans`            | React borrower interface            |
+| `/api/*`               | Laravel API endpoints               |
+| `/api/health`          | Laravel JSON health endpoint        |
+| `/sanctum/csrf-cookie` | Laravel Sanctum CSRF initialization |
+| `/api/login`           | Laravel authentication              |
+| `/api/logout`          | Laravel session invalidation        |
+| `/api/session`         | Laravel authentication state        |
+| `/up`                  | Laravel framework health endpoint   |
+| `/assets/*`            | Compiled frontend assets            |
 
 Production routing must support direct navigation and browser
 refreshes on React routes.
 
-API requests must remain under Laravel control.
+API and Sanctum requests must remain under Laravel control.
 
 Unknown API routes must return appropriate API error responses
 instead of the React application.
 
 The existing Laravel welcome route must be reconciled with
 the React application entry point before deployment.
+
+#### Authentication Routing
+
+| Method | Endpoint               | Expected Behavior              |
+| ------ | ---------------------- | ------------------------------ |
+| GET    | `/sanctum/csrf-cookie` | Initialize CSRF protection     |
+| POST   | `/api/login`           | Authenticate an active account |
+| GET    | `/api/session`         | Retrieve authentication state  |
+| POST   | `/api/logout`          | Invalidate the current session |
+
+Laravel authentication endpoints are registered through
+`backend/routes/web.php` under the `/api` prefix.
+
+The production web server must forward these requests to the
+Laravel application while preserving HTTP methods, request
+headers, cookies, query strings, and request bodies.
+
+The production routing configuration must ensure that:
+
+- Sanctum requests reach Laravel.
+- Authentication requests reach Laravel.
+- React history fallback excludes Laravel API routes.
+- React history fallback excludes Sanctum routes.
+- Compiled frontend assets remain directly accessible.
+- Authentication responses retain their original HTTP status codes.
+- Authentication cookies and CSRF headers are preserved.
+
+#### Production Authentication Request Flow
+
+```mermaid
+sequenceDiagram
+    participant Browser as User Browser
+    participant React as React Frontend
+    participant Web as Production Web Server
+    participant Laravel as Laravel Application
+
+    Browser->>React: Submit login credentials
+    React->>Web: GET /sanctum/csrf-cookie
+    Web->>Laravel: Forward CSRF initialization
+    Laravel-->>React: Session and CSRF cookies
+    React->>Web: POST /api/login with CSRF token
+    Web->>Laravel: Forward authentication request
+    Laravel-->>React: Authentication response
+    React->>Web: GET /api/session
+    Web->>Laravel: Forward session request
+    Laravel-->>React: Current authentication state
+    React-->>Browser: Display authenticated interface
+```
+
+The Vite development proxy is unavailable after the frontend
+has been compiled.
+
+Production routing must provide the required Laravel and React
+routing behavior independently of the development server.
+
+The final DreamHost routing configuration requires staging
+verification before production release.
 
 ---
 
@@ -264,7 +369,8 @@ Laravel's public entry point must remain intact.
 Production credentials must be maintained independently
 from local development and automated testing credentials.
 
-The following example documents the intended configuration.
+The following example documents the intended configuration
+for a same-origin HTTPS deployment.
 
 ```dotenv
 APP_NAME="Equipment Rental"
@@ -283,7 +389,17 @@ DB_DATABASE=production_database
 DB_USERNAME=production_user
 DB_PASSWORD=
 
+SANCTUM_STATEFUL_DOMAINS=example.com
+CORS_ALLOWED_ORIGINS=https://example.com
+
+BCRYPT_ROUNDS=12
+
 SESSION_DRIVER=file
+SESSION_LIFETIME=120
+SESSION_ENCRYPT=false
+SESSION_COOKIE=equipment_rental_session
+SESSION_PATH=/
+SESSION_DOMAIN=null
 SESSION_SECURE_COOKIE=true
 SESSION_HTTP_ONLY=true
 SESSION_SAME_SITE=lax
@@ -294,7 +410,43 @@ QUEUE_CONNECTION=sync
 
 These values are examples only.
 
+Replace `example.com` and all database placeholders with the
+verified production environment configuration.
+
+The application key and database password must be populated
+through protected production configuration.
+
+The proposed file-based session and cache configuration requires
+verification against the selected hosting environment.
+
+The session lifetime, stored session payload encryption setting,
+and bcrypt work factor must be reviewed before production release.
+
 Production secrets must never be committed to Git.
+
+#### Authentication Environment Requirements
+
+| Variable                   | Production Requirement                             |
+| -------------------------- | -------------------------------------------------- |
+| `APP_URL`                  | Verified HTTPS application URL                     |
+| `APP_DEBUG`                | Disabled                                           |
+| `SANCTUM_STATEFUL_DOMAINS` | Approved first-party frontend domains              |
+| `CORS_ALLOWED_ORIGINS`     | Explicit trusted HTTPS origins                     |
+| `BCRYPT_ROUNDS`            | Reviewed password hashing work factor              |
+| `SESSION_DRIVER`           | Verified production session storage                |
+| `SESSION_LIFETIME`         | Approved idle session lifetime                     |
+| `SESSION_ENCRYPT`          | Reviewed stored session encryption policy          |
+| `SESSION_COOKIE`           | Dedicated Laravel session cookie name              |
+| `SESSION_PATH`             | Appropriate application cookie path                |
+| `SESSION_DOMAIN`           | Appropriate production cookie scope                |
+| `SESSION_SECURE_COOKIE`    | Enabled                                            |
+| `SESSION_HTTP_ONLY`        | Enabled                                            |
+| `SESSION_SAME_SITE`        | Reviewed SameSite policy                           |
+| `CACHE_STORE`              | Verified production cache and rate limiter storage |
+
+Local development domains, development ports, and testing
+database credentials must be excluded from active production
+configuration.
 
 ### 6.2 Application Encryption Key
 
@@ -315,28 +467,147 @@ data and existing sessions.
 
 The frontend must use production-compatible API endpoints.
 
-The intended Laravel API base path is:
+The intended configuration following completion of the Laravel
+backend migration is:
 
 ```dotenv
 VITE_LARAVEL_API_URL=/api
+VITE_AUTH_PROVIDER=laravel
 ```
 
-Production frontend builds must exclude dependencies on local
-development addresses and the legacy Express server.
+The production frontend must be compiled using Laravel
+authentication after the remaining backend migration and
+authorization requirements have been satisfied.
+
+Authentication provider selection is incorporated into the
+compiled frontend assets through Vite.
+
+Changing the authentication provider for an existing production
+build requires rebuilding and redeploying the frontend.
+
+Production frontend builds must exclude runtime dependencies
+on local development addresses and the legacy Express server.
 
 Variables exposed through Vite must never contain secrets.
+
+### 6.4 Authentication Session Configuration
+
+Laravel authentication uses server-side session storage.
+
+The proposed production configuration uses the dedicated
+`equipment_rental_session` cookie.
+
+Production session configuration must provide:
+
+- HTTPS-only session cookie transmission.
+- HTTP-only authentication session cookies.
+- An appropriate SameSite policy.
+- An appropriate cookie domain and path.
+- A reviewed session expiration policy.
+- Protected server-side session storage.
+- Session identifier regeneration following successful login.
+- Session invalidation during logout.
+- CSRF token regeneration during logout.
+
+Session cookie encryption and stored session payload encryption
+are separate configuration controls.
+
+The production storage configuration must protect session
+records from unauthorized access.
+
+If file-based sessions are retained, verify the availability,
+permissions, persistence, cleanup behavior, and storage limits
+of the hosting environment.
+
+If database-backed sessions are introduced, review and apply
+the required schema changes through the Laravel migration
+process.
+
+### 6.5 Sanctum and CORS Configuration
+
+Laravel Sanctum supports first-party SPA authentication and
+CSRF initialization.
+
+Production configuration must identify the intended frontend
+domains through `SANCTUM_STATEFUL_DOMAINS`.
+
+Trusted cross-origin frontend locations must be explicitly
+configured through `CORS_ALLOWED_ORIGINS`.
+
+For the proposed same-origin production architecture:
+
+| Configuration            | Example Value          |
+| ------------------------ | ---------------------- |
+| Application URL          | `https://example.com`  |
+| Sanctum stateful domain  | `example.com`          |
+| Trusted frontend origin  | `https://example.com`  |
+| Laravel API base path    | `/api`                 |
+| CSRF initialization path | `/sanctum/csrf-cookie` |
+
+Additional domains and subdomains must be evaluated individually
+before being included in trusted configuration.
+
+Wildcard credentialed origins must not be introduced.
+
+Production authentication must be verified using the actual
+public hostname and HTTPS configuration.
+
+### 6.6 Authentication Rate Limiting
+
+Laravel authentication currently applies two login rate limits.
+
+| Limit                    | Maximum Requests | Window     |
+| ------------------------ | ---------------: | ---------- |
+| IP address               |               30 | One minute |
+| Email and IP combination |                5 | One minute |
+
+The production cache store must reliably support authentication
+rate limiting.
+
+Verify cache permissions, persistence, expiration behavior, and
+storage availability before release.
+
+If a reverse proxy or CDN is introduced, verify trusted proxy
+configuration and client IP identification before relying on
+IP-based authentication rate limiting.
 
 ---
 
 ## 7. Frontend Build Process
 
-React production assets will be generated from the repository
-root.
+React production assets are generated from the repository root.
+
+### 7.1 Transitional Build Verification
+
+During the backend migration, both authentication provider
+configurations must compile successfully.
 
 ```bash
 npm ci
 npm run lint
-npm run build
+VITE_AUTH_PROVIDER=express npm run build
+VITE_AUTH_PROVIDER=laravel npm run build
+```
+
+These commands use Git Bash environment variable syntax.
+
+The two builds verify frontend compatibility with both
+authentication providers.
+
+Each build generates frontend assets in the configured output
+directory. Running the second build may replace the output
+generated by the first build.
+
+### 7.2 Laravel Production Build
+
+Following completion of the Laravel backend migration, generate
+the intended production frontend using the verified production
+environment configuration.
+
+```bash
+npm ci
+npm run lint
+VITE_AUTH_PROVIDER=laravel VITE_LARAVEL_API_URL=/api npm run build
 ```
 
 Vite generates the production build inside:
@@ -345,17 +616,32 @@ Vite generates the production build inside:
 dist/
 ```
 
-The build must be verified before deployment.
+Only the verified release build should be published to the
+production environment.
+
+### 7.3 Production Build Verification
 
 Verification includes:
 
 - Successful compilation.
+- Laravel authentication provider selection.
 - Correct production API configuration.
 - Correct asset references.
 - Working client-side navigation.
 - Working browser refreshes.
+- Successful Sanctum CSRF initialization.
+- Successful login and logout.
+- Authentication state restoration.
 - Absence of development-only health checks.
 - Absence of localhost API dependencies.
+- Absence of runtime dependencies on the legacy Express server.
+- Absence of private credentials in compiled frontend assets.
+
+Successful compilation alone does not establish runtime
+authentication compatibility.
+
+Authentication and session behavior must also be verified
+through the deployed staging application.
 
 The deployment process must preserve Laravel's public entry
 point and web server configuration when publishing frontend
@@ -409,8 +695,22 @@ tests.
 
 ### 9.2 Database Migrations
 
-Laravel migrations will become the authoritative database
-schema management mechanism following migration.
+Laravel migrations manage application schema changes following
+successful baseline registration.
+
+The Laravel baseline supports fresh installation and adoption
+of compatible existing Express database schemas.
+
+The Laravel authentication implementation uses the existing
+application schema and does not require additional application
+database migrations.
+
+Existing user identifiers, account roles, account activation
+states, password hashes, and historical loan relationships
+must be preserved.
+
+Existing compatible bcrypt credentials do not require mandatory
+password resets or bulk password conversion.
 
 Before production migrations are executed:
 
@@ -421,6 +721,31 @@ Before production migrations are executed:
 5. Verify application compatibility.
 6. Establish a recovery procedure.
 
+#### Authentication Data Verification
+
+Before approving production database adoption:
+
+1. Restore a verified database backup into an isolated environment.
+2. Compare existing application records and historical migration ledgers.
+3. Apply the Laravel baseline to the restored database.
+4. Verify unchanged application records and relationships.
+5. Confirm repeated migration execution preserves existing records.
+6. Verify authentication using approved existing accounts.
+7. Verify inactive account rejection and current role retrieval.
+8. Investigate unexpected credential or account modifications.
+
+Complete unchanged-record comparisons before authentication
+testing that may trigger legitimate password rehashing.
+
+The authentication implementation normalizes compatible legacy
+bcrypt prefixes in memory during credential verification.
+
+Normal password rehashing behavior may apply when a stored
+password hash requires rehashing.
+
+See the [Database Migration Guide](database-migration.md)
+for preservation and recovery procedures.
+
 ### 9.3 Prohibited Production Operations
 
 The following development operations must never be executed
@@ -428,6 +753,10 @@ against production databases.
 
 - Database reset scripts.
 - Destructive development seed scripts.
+- Laravel demonstration data seeders.
+- Historical Express demonstration seeders.
+- Development authentication account provisioning.
+- Shared demonstration password provisioning.
 - Automated test suites.
 - `php artisan migrate:fresh`
 - `php artisan migrate:refresh`
@@ -461,6 +790,37 @@ World-writable permissions must be avoided.
 Directory ownership and permissions must be verified against
 the DreamHost account configuration.
 
+### Authentication Storage Permissions
+
+When file-based sessions and cache storage are used, verify
+the following Laravel runtime directories relative to the
+Laravel application root:
+
+```text
+storage/framework/sessions/
+storage/framework/cache/
+storage/framework/cache/data/
+storage/logs/
+bootstrap/cache/
+```
+
+Authentication storage verification must confirm:
+
+- The PHP application can create and update session records.
+- Session records remain inaccessible through public URLs.
+- The application can read and update authentication rate limits.
+- Cache expiration operates correctly.
+- Existing session storage is handled appropriately during releases.
+- Storage ownership and permissions follow least-privilege requirements.
+- Authentication credentials and session identifiers are excluded from logs.
+
+Production session and cache directories must not be replaced
+with development or automated testing data during deployment.
+
+Hosting storage quotas, file limits, and cleanup behavior
+must be evaluated before selecting the final production
+session and cache configuration.
+
 ---
 
 ## 11. Security Requirements
@@ -479,6 +839,70 @@ Production deployment requires the following security controls.
 - Restrict cross-origin requests.
 - Prevent sensitive information disclosure.
 - Apply appropriate authentication rate limiting.
+
+### Authentication Security
+
+Production Laravel authentication requires verification of
+the following controls:
+
+- Secure HTTPS authentication requests.
+- Explicit trusted frontend origins.
+- Explicit Sanctum stateful domains.
+- HTTP-only authentication session cookies.
+- Secure authentication session cookies.
+- Appropriate SameSite configuration.
+- Protected server-side session storage.
+- Session identifier regeneration after successful login.
+- Session invalidation during logout.
+- Session expiration enforcement.
+- Inactive account rejection.
+- Account revocation enforcement.
+- Generic invalid credential responses.
+- Authentication request validation.
+- Approved authentication response attributes.
+- Password hash exclusion from API responses.
+- Credential and IP-based login rate limiting.
+- Server-side authorization of protected resources.
+- Protection against cached authentication responses.
+
+Authentication and authorization controls must be verified
+independently of frontend navigation restrictions.
+
+### CSRF Protection
+
+The production frontend must initialize CSRF protection
+through `/sanctum/csrf-cookie` before submitting state-changing
+Laravel requests.
+
+The frontend must submit the URL-decoded `XSRF-TOKEN`
+cookie value through the `X-XSRF-TOKEN` request header.
+
+The authentication session cookie must remain HTTP-only.
+
+The production web server must preserve authentication cookies
+and CSRF request headers.
+
+Login and logout endpoints must reject requests that fail
+CSRF validation.
+
+Authentication routes must not be exempted from CSRF
+protection to resolve deployment configuration problems.
+
+### Authentication Response and Cache Protection
+
+Authentication responses must exclude sensitive account
+attributes and stored password hashes.
+
+Session retrieval responses must retain their
+`Cache-Control: no-store` behavior.
+
+If a CDN, reverse proxy, or server-side caching layer is
+introduced, verify that authentication, session, and CSRF
+responses are excluded from shared caching.
+
+Authentication credentials, session cookies, CSRF tokens,
+and private application keys must be excluded from application
+diagnostics and deployment logs.
 
 ### Database Security
 
@@ -506,6 +930,36 @@ independent automated testing jobs.
 | -------------- | ------------------------------------------- |
 | `test`         | Express, React, and JavaScript verification |
 | `laravel_test` | Laravel and isolated MySQL verification     |
+
+The Node.js and React verification job includes:
+
+- Existing Express regression testing.
+- Frontend utility regression testing.
+- Authentication provider regression testing.
+- Sanctum client regression testing.
+- Authentication service regression testing.
+- ESLint verification.
+- Express authentication frontend build verification.
+- Laravel authentication frontend build verification.
+
+The Laravel verification job includes:
+
+- Application and database connectivity verification.
+- Database baseline verification.
+- Eloquent model and relationship testing.
+- Development seeder and data preservation testing.
+- Existing bcrypt credential compatibility testing.
+- Authentication functionality testing.
+- Authentication security testing.
+
+Authentication regression testing uses the existing isolated
+testing infrastructure.
+
+Successful CI execution is a release prerequisite.
+
+CI verification does not establish DreamHost hosting
+compatibility, production routing correctness, or production
+authentication readiness.
 
 Both jobs must satisfy applicable repository protection
 requirements.
@@ -539,14 +993,46 @@ release process until automated deployment has been verified.
 ### Application Readiness
 
 - [ ] Complete Express backend migration.
-- [ ] Complete Laravel authentication.
-- [ ] Complete Laravel authorization.
+- [x] Implement Laravel session-based authentication.
+- [x] Verify existing bcrypt credential compatibility in isolated testing.
+- [x] Verify Laravel authentication in isolated development environments.
+- [ ] Complete Laravel resource authorization.
 - [ ] Complete database migration.
 - [ ] Complete production frontend configuration.
 - [ ] Remove development-only functionality.
 - [ ] Verify application routing.
 - [ ] Verify production dependency installation.
 - [ ] Verify production environment configuration.
+
+### Authentication Readiness
+
+- [ ] Configure the production application URL.
+- [ ] Verify the production Laravel application key.
+- [ ] Verify HTTPS enforcement.
+- [ ] Disable application debugging.
+- [ ] Configure trusted Sanctum stateful domains.
+- [ ] Configure trusted CORS origins.
+- [ ] Verify credentialed authentication requests.
+- [ ] Verify production session storage.
+- [ ] Verify production cache storage.
+- [ ] Verify authentication rate limiting.
+- [ ] Enable secure authentication cookies.
+- [ ] Verify HTTP-only session cookies.
+- [ ] Verify SameSite and cookie domain configuration.
+- [ ] Verify CSRF initialization through production routing in staging.
+- [ ] Verify login, logout, and current session retrieval.
+- [ ] Verify session expiration and invalidation.
+- [ ] Verify inactive account rejection.
+- [ ] Verify account revocation across protected resources.
+- [ ] Verify authentication response attribute restrictions.
+- [ ] Verify existing credentials against the adopted staging database.
+- [ ] Verify role-based authorization and resource ownership restrictions.
+- [ ] Verify authentication responses are excluded from shared caching.
+- [ ] Compile and verify the Laravel production frontend.
+- [ ] Confirm production functionality is independent of Express.
+
+Local implementation and isolated authentication verification
+do not establish production authentication readiness.
 
 ### Release Readiness
 
@@ -587,6 +1073,66 @@ connectivity.
 
 Database connectivity must be verified independently.
 
+### Authentication Endpoint Verification
+
+Verify the deployed authentication endpoints through the
+production HTTPS origin.
+
+| Method | Endpoint               | Expected Result                            |
+| ------ | ---------------------- | ------------------------------------------ |
+| GET    | `/sanctum/csrf-cookie` | HTTP 204 and required cookies              |
+| POST   | `/api/login`           | HTTP 200 for approved active credentials   |
+| GET    | `/api/session`         | HTTP 200 with current authentication state |
+| POST   | `/api/logout`          | HTTP 200 and session invalidation          |
+
+Verify that the deployed frontend communicates with Laravel
+without requiring the Vite development proxy or Express server.
+
+### Authentication Browser Verification
+
+Using an approved release verification account:
+
+1. Open the application through the production HTTPS hostname.
+2. Confirm that the React application loads successfully.
+3. Confirm that CSRF initialization succeeds.
+4. Authenticate using approved credentials.
+5. Verify the authenticated account identity and role.
+6. Refresh the browser and confirm session persistence.
+7. Verify access to authorized application functionality.
+8. Log out and confirm authenticated access is removed.
+9. Refresh the browser and confirm the session remains unauthenticated.
+
+### Authentication Security Verification
+
+The following scenarios must be verified in staging before
+production release:
+
+| Scenario                      | Expected Result                |
+| ----------------------------- | ------------------------------ |
+| Invalid login request         | HTTP 400                       |
+| Invalid credentials           | HTTP 401                       |
+| Inactive account              | Authentication rejected        |
+| Invalid CSRF token            | HTTP 419                       |
+| Excessive login requests      | HTTP 429                       |
+| Expired session               | Unauthenticated state          |
+| Invalid session cookie        | Unauthenticated state          |
+| Account deactivation          | Authenticated access revoked   |
+| Unauthorized resource request | Access rejected                |
+| Password hash disclosure      | No stored credentials returned |
+
+Verify session cookie security attributes using browser
+developer tools.
+
+Verify that authentication responses do not expose sensitive
+attributes or become publicly cached.
+
+Rate limit exhaustion, account deactivation, session corruption,
+and other disruptive verification scenarios should use isolated
+staging accounts and environments.
+
+Automated development and database test suites must never
+be executed against production databases.
+
 ---
 
 ## 15. Backup and Recovery
@@ -616,18 +1162,57 @@ If a deployment introduces a critical application failure:
 
 1. Restrict application access when necessary.
 2. Identify the failed release.
-3. Restore the previous compatible application release.
-4. Evaluate database schema compatibility.
-5. Perform database recovery only when necessary.
-6. Verify application configuration.
-7. Verify application functionality.
-8. Document the failure and corrective actions.
+3. Evaluate database schema compatibility with the previous release.
+4. Evaluate authentication, session, and environment compatibility.
+5. Determine whether database recovery is necessary.
+6. Perform verified database recovery only when required.
+7. Restore the previous compatible application release.
+8. Verify application configuration.
+9. Verify authentication, authorization, and application functionality.
+10. Document the failure and corrective actions.
 
 Database rollback must account for production data created
 after deployment.
 
 Application rollback must never automatically trigger
 destructive database operations.
+
+### Authentication Rollback Requirements
+
+Authentication recovery must account for compatibility between
+the deployed frontend, Laravel backend, application database,
+session storage, cache configuration, and application key.
+
+The authentication rollback procedure consists of the following steps:
+
+1. Identify the affected authentication components.
+2. Confirm compatibility with the current database schema.
+3. Confirm compatibility with existing password hashes.
+4. Verify the intended authentication provider configuration.
+5. Preserve the existing application encryption key.
+6. Assess whether existing authentication sessions remain compatible.
+7. Determine whether session invalidation is required.
+8. Restore compatible frontend and backend release artifacts.
+9. Verify login, logout, session retrieval, and resource authorization.
+
+A frontend configured for Express authentication must not be
+deployed unless the corresponding Express infrastructure,
+session storage, and application compatibility have been
+explicitly verified.
+
+Changing the frontend authentication provider alone does not
+constitute a complete application rollback.
+
+If a release introduces an authentication security failure,
+evaluate affected sessions and invalidate them when necessary
+before restoring normal application access.
+
+Authentication recovery must preserve application records,
+existing user identifiers, historical loan relationships, and
+compatible account credentials.
+
+Application keys must not be regenerated as a routine rollback
+operation.
 
 ---
 
@@ -649,6 +1234,7 @@ migration and verification activities are complete.
 
 - [Project README](../README.md)
 - [System Architecture](architecture.md)
+- [Authentication and API Reference](authentication.md)
 - [Database Migration Guide](database-migration.md)
 - [Laravel Backend Migration](adr/0005-laravel-backend-migration.md)
 - [Transitional Backend Architecture](adr/0006-transitional-backend-architecture.md)

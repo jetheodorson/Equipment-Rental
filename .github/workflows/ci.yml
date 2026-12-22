@@ -75,10 +75,31 @@ jobs:
       - name: Run dashboard tests
         run: npm run test:dashboard
 
+      # Verify authentication provider configuration and selection.
+      - name: Run authentication provider tests
+        run: npm run test:auth-provider
+
+      # Verify Laravel Sanctum CSRF handling and API client behavior.
+      - name: Run Sanctum client tests
+        run: npm run test:sanctum
+
+      # Verify Express and Laravel authentication contracts and isolation.
+      - name: Run authentication service tests
+        run: npm run test:auth-service
+
       - name: Run linter
         run: npm run lint
 
-      - name: Build React frontend
+      # Preserve existing Express authentication build compatibility.
+      - name: Build React frontend with Express authentication
+        env:
+          VITE_AUTH_PROVIDER: express
+        run: npm run build
+
+      # Verify Laravel authentication integration builds successfully.
+      - name: Build React frontend with Laravel authentication
+        env:
+          VITE_AUTH_PROVIDER: laravel
         run: npm run build
 
   # Run Laravel tests independently from the existing Node.js CI job.

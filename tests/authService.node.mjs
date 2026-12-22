@@ -1,0 +1,430 @@
+import { describe, test, before, after, afterEach } from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "vite";
+
+const originalFetch = globalThis.fetch;
+const originalWindow = globalThis.window;
+const originalDocument = globalThis.document;
+
+const testUser = {
+  id: 1,
+  name: "Authentication Test",
+  email: "authentication@example.com",
+  role: "borrower",
+};
+
+const credentials = {
+  email: testUser.email,
+  password: "TestPassword123!",
+};
+
+/**
+ * Simulate browser requests and Laravel CSRF initialization.
+ */
+function mockRequests(responseData, status = 200) {
+  const requests = [];
+
+  globalThis.window = {
+    location: {
+      origin: "http://localhost:5173",
+    },
+  };
+
+  globalThis.document = {
+    cookie: "",
+  };
+
+  globalThis.fetch = async (url, options) => {
+    requests.push({ url, options });
+
+    if (url === "http://localhost:5173/sanctum/csrf-cookie") {
+      globalThis.document.cookie = "XSRF-TOKEN=test%2Btoken%3D";
+
+      return new Response(null, { status: 204 });
+    }
+
+    return Response.json(responseData, { status });
+  };
+
+  return requests;
+}
+
+/**
+ * Restore browser globals after each test.
+ */
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+
+  if (originalWindow === undefined) {
+    delete globalThis.window;
+  } else {
+    globalThis.window = originalWindow;
+  }
+
+  if (originalDocument === undefined) {
+    delete globalThis.document;
+  } else {
+    globalThis.document = originalDocument;
+  }
+});
+
+/**
+ * Execute identical authentication contracts against both providers.
+ */
+for (const provider of ["express", "laravel"]) {
+  describe(`${provider} authentication service`, () => {
+    let server;
+    let auth;
+    let client;
+
+    const isLaravel = provider === "laravel";
+
+    const base = isLaravel ? "/api" : "http://localhost:3000";
+
+    before(async () => {
+      server = await createServer({
+        configFile: false,
+        envDir: false,
+        server: {
+          middlewareMode: true,
+          hmr: false,
+          watch: null,
+        },
+        appType: "custom",
+        define: {
+          "import.meta.env.VITE_AUTH_PROVIDER": JSON.stringify(provider),
+          "import.meta.env.VITE_API_URL": JSON.stringify(
+            "http://localhost:3000",
+          ),
+          "import.meta.env.VITE_LARAVEL_API_URL": JSON.stringify("/api"),
+        },
+      });
+
+      auth = await server.ssrLoadModule("/src/authService.mjs");
+      client = await server.ssrLoadModule("/src/api.js");
+    });
+
+    after(async () => {
+      await server?.close();
+    });
+
+    test("Login uses the configured authentication backend", async () => {
+      const requests = mockRequests({
+        message: "Login successful",
+        user: testUser,
+      });
+
+      const result = await auth.login(credentials.email, credentials.password);
+
+      assert.equal(requests.length, isLaravel ? 2 : 1);
+
+      const request = requests.at(-1);
+
+      assert.equal(request.url, `${base}/login`);
+      assert.equal(request.options.method, "POST");
+      assert.equal(request.options.credentials, "include");
+
+      assert.deepEqual(JSON.parse(request.options.body), credentials);
+
+      assert.deepEqual(result, {
+        message: "Login successful",
+        user: testUser,
+      });
+    });
+
+    test("Login applies provider-specific CSRF behavior", async () => {
+      const requests = mockRequests({
+        message: "Login successful",
+        user: testUser,
+      });
+
+      await auth.login(credentials.email, credentials.password);
+
+      const request = requests.at(-1);
+
+      if (isLaravel) {
+        assert.equal(
+          requests[0].url,
+          "http://localhost:5173/sanctum/csrf-cookie",
+        );
+
+        assert.equal(request.options.headers["X-XSRF-TOKEN"], "test+token=");
+      } else {
+        assert.equal(requests.length, 1);
+
+        assert.equal(request.options.headers["X-XSRF-TOKEN"], undefined);
+      }
+    });
+
+    test("Login excludes unexpected sensitive attributes", async () => {
+      mockRequests({
+        message: "Login successful",
+        user: {
+          ...testUser,
+          password_hash: "sensitive-hash",
+          password: "sensitive-password",
+          is_active: true,
+          created_at: "2026-01-01",
+        },
+      });
+
+      const result = await auth.login(credentials.email, credentials.password);
+
+      assert.deepEqual(result.user, testUser);
+    });
+
+    test("Malformed login responses are rejected", async () => {
+      mockRequests({
+        message: "Login successful",
+        user: null,
+      });
+
+      await assert.rejects(
+        auth.login(credentials.email, credentials.password),
+        /Invalid authentication response/,
+      );
+    });
+
+    test("Invalid user identifiers are rejected", async () => {
+      mockRequests({
+        message: "Login successful",
+        user: {
+          ...testUser,
+          id: 0,
+        },
+      });
+
+      await assert.rejects(
+        auth.login(credentials.email, credentials.password),
+        /Invalid authentication response/,
+      );
+    });
+
+    test("Authentication errors preserve HTTP status without fallback", async () => {
+      const requests = mockRequests(
+        { error: "Invalid email or password" },
+        401,
+      );
+
+      await assert.rejects(
+        auth.login(credentials.email, credentials.password),
+        (error) => {
+          assert.equal(error.status, 401);
+          assert.equal(error.message, "Invalid email or password");
+
+          return true;
+        },
+      );
+
+      assert.equal(requests.length, isLaravel ? 2 : 1);
+      assert.equal(requests.at(-1).url, `${base}/login`);
+    });
+
+    test("Rate limiting errors propagate to the frontend", async () => {
+      mockRequests(
+        {
+          error: "Too many login attempts. Please try again later.",
+        },
+        429,
+      );
+
+      await assert.rejects(
+        auth.login(credentials.email, credentials.password),
+        (error) => {
+          assert.equal(error.status, 429);
+
+          assert.equal(
+            error.message,
+            "Too many login attempts. Please try again later.",
+          );
+
+          return true;
+        },
+      );
+    });
+
+    test("Logout uses the configured authentication backend", async () => {
+      const requests = mockRequests({
+        message: "Logged out successfully",
+      });
+
+      const result = await auth.logout();
+
+      assert.equal(requests.length, isLaravel ? 2 : 1);
+
+      const request = requests.at(-1);
+
+      assert.equal(request.url, `${base}/logout`);
+      assert.equal(request.options.method, "POST");
+      assert.equal(request.options.credentials, "include");
+
+      assert.deepEqual(result, {
+        message: "Logged out successfully",
+      });
+    });
+
+    test("Malformed logout responses are rejected", async () => {
+      mockRequests({});
+
+      await assert.rejects(auth.logout(), /Invalid logout response/);
+    });
+
+    test("Authenticated sessions return approved user attributes", async () => {
+      const requests = mockRequests({
+        loggedIn: true,
+        user: {
+          ...testUser,
+          password_hash: "sensitive-hash",
+        },
+      });
+
+      const result = await auth.getSession();
+
+      assert.equal(requests.length, 1);
+      assert.equal(requests[0].url, `${base}/session`);
+      assert.equal(requests[0].options.method, "GET");
+      assert.equal(requests[0].options.credentials, "include");
+
+      assert.deepEqual(result, {
+        loggedIn: true,
+        user: testUser,
+      });
+    });
+
+    test("Guest sessions return a null user", async () => {
+      mockRequests({
+        loggedIn: false,
+        user: null,
+      });
+
+      const result = await auth.getSession();
+
+      assert.deepEqual(result, {
+        loggedIn: false,
+        user: null,
+      });
+    });
+
+    test("Guest sessions cannot retain unexpected user data", async () => {
+      mockRequests({
+        loggedIn: false,
+        user: testUser,
+      });
+
+      const result = await auth.getSession();
+
+      assert.deepEqual(result, {
+        loggedIn: false,
+        user: null,
+      });
+    });
+
+    test("Malformed session responses are rejected", async () => {
+      mockRequests({
+        loggedIn: "true",
+        user: testUser,
+      });
+
+      await assert.rejects(auth.getSession(), /Invalid session response/);
+    });
+
+    test("Authenticated sessions require valid user data", async () => {
+      mockRequests({
+        loggedIn: true,
+        user: null,
+      });
+
+      await assert.rejects(
+        auth.getSession(),
+        /Invalid authentication response/,
+      );
+    });
+
+    /**
+     * Verify legacy resource requests remain isolated from
+     * Laravel authentication during backend migration.
+     */
+    for (const resource of ["/equipment", "/users", "/loans"]) {
+      test(`Provider isolation protects ${resource} requests`, async () => {
+        const requests = mockRequests([]);
+
+        if (isLaravel) {
+          await assert.rejects(
+            client.api(resource),
+            /This feature is unavailable while Laravel authentication is active/,
+          );
+
+          assert.equal(requests.length, 0);
+        } else {
+          const result = await client.api(resource);
+
+          assert.deepEqual(result, []);
+          assert.equal(requests.length, 1);
+          assert.equal(requests[0].url, `${base}${resource}`);
+          assert.equal(requests[0].options.method, "GET");
+          assert.equal(requests[0].options.credentials, "include");
+        }
+      });
+    }
+
+    test("Provider isolation protects legacy state-changing requests", async () => {
+      const requests = mockRequests({
+        message: "Operation successful",
+      });
+
+      const options = {
+        method: "POST",
+        body: {
+          name: "Test Equipment",
+        },
+      };
+
+      if (isLaravel) {
+        await assert.rejects(
+          client.api("/equipment", options),
+          /This feature is unavailable while Laravel authentication is active/,
+        );
+
+        assert.equal(requests.length, 0);
+      } else {
+        const result = await client.api("/equipment", options);
+
+        assert.equal(result.message, "Operation successful");
+        assert.equal(requests.length, 1);
+        assert.equal(requests[0].url, `${base}/equipment`);
+        assert.equal(requests[0].options.method, "POST");
+
+        assert.deepEqual(JSON.parse(requests[0].options.body), options.body);
+      }
+    });
+
+    test("Laravel health checks remain available under either provider", async () => {
+      const requests = mockRequests({
+        app: "Equipment Rental",
+        backend: "Laravel",
+        status: "up",
+      });
+
+      const result = await client.laravelApi("/health");
+
+      assert.equal(requests.length, 1);
+      assert.equal(requests[0].url, "/api/health");
+      assert.equal(requests[0].options.method, "GET");
+      assert.equal(result.backend, "Laravel");
+      assert.equal(result.status, "up");
+    });
+
+    test("Backend failures do not trigger provider fallback", async () => {
+      const requests = mockRequests({ error: "Internal server error" }, 500);
+
+      await assert.rejects(auth.getSession(), (error) => {
+        assert.equal(error.status, 500);
+
+        return true;
+      });
+
+      assert.equal(requests.length, 1);
+      assert.equal(requests[0].url, `${base}/session`);
+    });
+  });
+}
