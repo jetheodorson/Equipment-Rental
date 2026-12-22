@@ -24,7 +24,17 @@ Database backup, restoration, and Laravel adoption have been successfully rehear
 
 Development seeding has also been verified using the Docker local application environment and a separate persistent database volume.
 
-Adoption of the original persistent development database, Laravel authentication and authorization, and deployment to DreamHost are still pending.
+Laravel session-based authentication is implemented using Laravel Sanctum, the web authentication guard, and Eloquent user models. Existing bcrypt credentials remain compatible with Laravel authentication without requiring password resets or bulk password conversion.
+
+Laravel authentication includes login, logout, session retrieval, request validation, session regeneration, account revocation, CSRF protection, credentialed CORS configuration, and login rate limiting.
+
+The React frontend supports configurable Express and Laravel authentication providers. Express remains the default provider to preserve existing application functionality. Laravel authentication mode restricts access to unmigrated Express resources.
+
+Automated authentication testing and isolated browser verification have been completed successfully.
+
+Adoption of the original persistent development database, Laravel role-based authorization, remaining application resource migration, and deployment to DreamHost are still pending.
+
+See the [Authentication and API Reference](docs/authentication.md) for implementation details, configuration, security controls, and verification procedures.
 
 ## Features
 
@@ -77,24 +87,24 @@ The following screenshots represent the existing application interface during th
 
 ## Technology Stack
 
-| Category                         | Technology                       |
-| -------------------------------- | -------------------------------- |
-| Frontend                         | React 19, Vite 8, React Router 7 |
-| Backend                          | PHP 8.4, Laravel 13              |
-| Legacy Backend                   | Node.js, Express 5               |
-| Database                         | MySQL 8.0                        |
-| Current Authentication           | Express sessions, bcrypt         |
-| Current Session Storage          | SQLite                           |
-| Containerization                 | Docker, Docker Compose           |
-| PHP Dependency Management        | Composer                         |
-| JavaScript Dependency Management | npm                              |
-| Backend Testing                  | PHPUnit, Jest, Supertest         |
-| Frontend Utility Testing         | Node.js Test Runner              |
-| Code Quality                     | ESLint, Prettier, Laravel Pint   |
-| Continuous Integration           | GitHub Actions                   |
-| Version Control                  | Git, GitHub                      |
-| Development Environment          | Visual Studio Code, Git Bash     |
-| Planned Production Hosting       | DreamHost                        |
+| Category                         | Technology                                                   |
+| -------------------------------- | ------------------------------------------------------------ |
+| Frontend                         | React 19, Vite 8, React Router 7                             |
+| Backend                          | PHP 8.4, Laravel 13                                          |
+| Legacy Backend                   | Node.js, Express 5                                           |
+| Database                         | MySQL 8.0                                                    |
+| Authentication                   | Laravel Sanctum, Laravel web guard, Express sessions, bcrypt |
+| Session Storage                  | Laravel file sessions, legacy Express SQLite sessions        |
+| Containerization                 | Docker, Docker Compose                                       |
+| PHP Dependency Management        | Composer                                                     |
+| JavaScript Dependency Management | npm                                                          |
+| Backend Testing                  | PHPUnit, Jest, Supertest                                     |
+| Frontend Utility Testing         | Node.js Test Runner                                          |
+| Code Quality                     | ESLint, Prettier, Laravel Pint                               |
+| Continuous Integration           | GitHub Actions                                               |
+| Version Control                  | Git, GitHub                                                  |
+| Development Environment          | Visual Studio Code, Git Bash                                 |
+| Planned Production Hosting       | DreamHost                                                    |
 
 ## Application Architecture
 
@@ -103,19 +113,22 @@ Equipment Rental currently uses a transitional architecture that allows the Lara
 ```mermaid
 flowchart TD
     A[React and Vite Frontend]
-
+    P[Authentication Provider Selection]
     B[Existing Express API]
     C[Laravel API]
-
     D[(MySQL 8)]
-    E[(SQLite Session Storage)]
+    E[(Express SQLite Sessions)]
+    F[Laravel File Sessions]
 
-    A -->|Existing application requests| B
-    A -->|Laravel API requests| C
+    A --> P
+    P -->|Express - default| B
+    P -->|Laravel - opt-in| C
+    A -->|Existing rental workflows in Express mode| B
 
     B --> D
     C --> D
     B --> E
+    C --> F
 ```
 
 ### Current Architecture
@@ -124,9 +137,13 @@ flowchart TD
 - Vite provides frontend development and production builds.
 - Express handles existing application business functionality.
 - Laravel provides health endpoints, manages schema changes after baseline registration, and implements Eloquent models and relationships for application data.
+- Laravel provides session-based authentication through Sanctum and the web authentication guard.
+- React selects the authentication provider through environment configuration.
+- Express and Laravel maintain independent authentication sessions.
+- Laravel authentication mode restricts access to unmigrated Express application functionality.
 - MySQL stores persistent application records.
 - Docker Compose manages local backend and database services.
-- GitHub Actions performs automated verification.
+- GitHub Actions provides automated verification.
 
 ### Target Architecture
 
@@ -328,21 +345,55 @@ The original Express seed files remain available for historical reference. Do no
 
 ### 7. Start the React Frontend
 
+Express authentication remains the default configuration and provides access to the existing application workflows.
+
 ```bash
 npm run dev
 ```
 
+To verify Laravel authentication, set the following value in the root `.env` file before starting Vite:
+
+```dotenv
+VITE_AUTH_PROVIDER=laravel
+```
+
+Alternatively, select Laravel authentication for the current development server invocation:
+
+```bash
+VITE_AUTH_PROVIDER=laravel npm run dev
+```
+
+Laravel authentication mode supports login, logout, session retrieval, and the authenticated landing page. Unmigrated Express application resources remain unavailable in this mode.
+
+To restore the default application functionality, configure:
+
+```dotenv
+VITE_AUTH_PROVIDER=express
+```
+
+Restart the Vite development server after changing the authentication provider.
+
+See the [Authentication and API Reference](docs/authentication.md) for additional configuration and verification instructions.
+
 ## Local Application Endpoints
 
-| Service                  | URL                              |
-| ------------------------ | -------------------------------- |
-| React Frontend           | http://localhost:5173            |
-| Express Backend          | http://127.0.0.1:3000            |
-| Express Health Check     | http://127.0.0.1:3000/health     |
-| Laravel Backend          | http://127.0.0.1:8000            |
-| Laravel Health Check     | http://127.0.0.1:8000/up         |
-| Laravel API Health Check | http://127.0.0.1:8000/api/health |
-| Vite Laravel API Proxy   | http://localhost:5173/api/health |
+| Service                  | URL                                       |
+| ------------------------ | ----------------------------------------- |
+| React Frontend           | http://localhost:5173                     |
+| Express Backend          | http://127.0.0.1:3000                     |
+| Express Health Check     | http://127.0.0.1:3000/health              |
+| Laravel Backend          | http://127.0.0.1:8000                     |
+| Laravel Health Check     | http://127.0.0.1:8000/up                  |
+| Laravel API Health Check | http://127.0.0.1:8000/api/health          |
+| Vite Laravel API Proxy   | http://localhost:5173/api/health          |
+| Laravel CSRF Proxy       | http://localhost:5173/sanctum/csrf-cookie |
+| Laravel Login Proxy      | http://localhost:5173/api/login           |
+| Laravel Logout Proxy     | http://localhost:5173/api/logout          |
+| Laravel Session Proxy    | http://localhost:5173/api/session         |
+
+Laravel login and logout endpoints require POST requests with valid CSRF protection. Session retrieval and CSRF initialization use GET requests.
+
+The authentication endpoints are documented in the [Authentication and API Reference](docs/authentication.md#authentication-api).
 
 ### Local Demonstration Accounts
 
@@ -360,7 +411,9 @@ All demonstration passwords are hashed before being stored in the database.
 
 These accounts support development and testing across all three application roles, including equipment management, administrative workflows, active loans, overdue loans, and rental history.
 
-The demonstration credentials remain compatible with the existing Express authentication implementation during the Laravel transition.
+The demonstration credentials are compatible with both Express and Laravel authentication.
+
+All three application roles have been verified through Laravel login, session retrieval, and logout. Existing equipment management and rental workflows remain available through the Express authentication provider until their Laravel migration is complete.
 
 These accounts are exclusively intended for local development and demonstration purposes. Never provision these accounts or reuse their credentials in production.
 
@@ -439,13 +492,13 @@ Persistent development volumes are preserved.
 
 The application maintains separate environment configurations during the backend migration.
 
-| File                   | Responsibility                                    |
-| ---------------------- | ------------------------------------------------- |
-| `.env.example`         | Express and Docker Compose configuration template |
-| `.env`                 | Local Express and Docker Compose configuration    |
-| `backend/.env.example` | Laravel configuration template                    |
-| `backend/.env`         | Local Laravel configuration                       |
-| `backend/phpunit.xml`  | Laravel automated testing configuration           |
+| File                   | Responsibility                                            |
+| ---------------------- | --------------------------------------------------------- |
+| `.env.example`         | Express, React, and Docker Compose configuration template |
+| `.env`                 | Local Express, React, and Docker Compose configuration    |
+| `backend/.env.example` | Laravel configuration template                            |
+| `backend/.env`         | Local Laravel configuration                               |
+| `backend/phpunit.xml`  | Laravel automated testing configuration                   |
 
 ### Express Environment Variables
 
@@ -462,33 +515,63 @@ The application maintains separate environment configurations during the backend
 
 ### Laravel Environment Variables
 
-| Variable           | Purpose                    |
-| ------------------ | -------------------------- |
-| `APP_NAME`         | Application name           |
-| `APP_ENV`          | Application environment    |
-| `APP_KEY`          | Application encryption key |
-| `APP_DEBUG`        | Debug configuration        |
-| `APP_URL`          | Application URL            |
-| `DB_CONNECTION`    | Database driver            |
-| `DB_HOST`          | Database hostname          |
-| `DB_PORT`          | Database port              |
-| `DB_DATABASE`      | Database name              |
-| `DB_USERNAME`      | Database username          |
-| `DB_PASSWORD`      | Database password          |
-| `SESSION_DRIVER`   | Session storage driver     |
-| `CACHE_STORE`      | Cache storage driver       |
-| `QUEUE_CONNECTION` | Queue processing driver    |
+| Variable                   | Purpose                                         |
+| -------------------------- | ----------------------------------------------- |
+| `APP_NAME`                 | Application name                                |
+| `APP_ENV`                  | Application environment                         |
+| `APP_KEY`                  | Application encryption key                      |
+| `APP_DEBUG`                | Debug configuration                             |
+| `APP_URL`                  | Application URL                                 |
+| `DB_CONNECTION`            | Database driver                                 |
+| `DB_HOST`                  | Database hostname                               |
+| `DB_PORT`                  | Database port                                   |
+| `DB_DATABASE`              | Database name                                   |
+| `DB_USERNAME`              | Database username                               |
+| `DB_PASSWORD`              | Database password                               |
+| `SANCTUM_STATEFUL_DOMAINS` | Trusted first-party SPA domains                 |
+| `CORS_ALLOWED_ORIGINS`     | Trusted credentialed frontend origins           |
+| `BCRYPT_ROUNDS`            | Password hashing work factor                    |
+| `SESSION_DRIVER`           | Session storage driver                          |
+| `SESSION_LIFETIME`         | Session idle lifetime in minutes                |
+| `SESSION_ENCRYPT`          | Stored session payload encryption               |
+| `SESSION_COOKIE`           | Authentication session cookie name              |
+| `SESSION_PATH`             | Session cookie path                             |
+| `SESSION_DOMAIN`           | Session cookie domain                           |
+| `SESSION_HTTP_ONLY`        | Prevent JavaScript access to the session cookie |
+| `SESSION_SAME_SITE`        | Session cookie SameSite policy                  |
+| `SESSION_SECURE_COOKIE`    | Restrict session cookies to HTTPS               |
+| `CACHE_STORE`              | Cache storage driver                            |
+| `QUEUE_CONNECTION`         | Queue processing driver                         |
 
 ### Frontend Environment Variables
 
-| Variable               | Purpose              | Local Default           |
-| ---------------------- | -------------------- | ----------------------- |
-| `VITE_API_URL`         | Express API base URL | `http://localhost:3000` |
-| `VITE_LARAVEL_API_URL` | Laravel API base URL | `/api`                  |
+| Variable               | Purpose                           | Local Default           |
+| ---------------------- | --------------------------------- | ----------------------- |
+| `VITE_API_URL`         | Express API base URL              | `http://localhost:3000` |
+| `VITE_LARAVEL_API_URL` | Laravel API base URL              | `/api`                  |
+| `VITE_AUTH_PROVIDER`   | Authentication provider selection | `express`               |
 
 Docker Compose supplies container-specific database connection settings.
 
 Never commit private credentials, application keys, production secrets, or populated environment files.
+
+Vite environment variables are included in frontend builds. Never store secrets in variables prefixed with `VITE_`.
+
+### Authentication Configuration
+
+The supported authentication providers are `express` and `laravel`. Express is selected when no provider is configured.
+
+Laravel authentication uses a dedicated HTTP-only session cookie named `equipment_rental_session`, file-based session storage, a default idle lifetime of 120 minutes, and a SameSite policy of Lax.
+
+The local development configuration trusts the React frontend at `http://localhost:5173` and `http://127.0.0.1:5173`.
+
+The Vite development proxy forwards `/api` and `/sanctum` requests to Laravel. Authentication requests include credentials, and state-changing Laravel requests initialize Sanctum CSRF protection before submission.
+
+Express and Laravel maintain independent authentication sessions. Authentication through one provider does not establish an authenticated session with the other provider.
+
+Production environments require HTTPS, secure cookies, trusted production origins, and appropriate session and cache storage configuration.
+
+See the [Authentication and API Reference](docs/authentication.md) for complete authentication configuration requirements.
 
 ## Automated Testing
 
@@ -496,17 +579,23 @@ Run these commands from the repository root after configuring both environment f
 
 ### Sprint 2 local verification
 
-| Check                            | Result                                              |
-| -------------------------------- | --------------------------------------------------- |
-| Laravel / PHPUnit                | 106 tests passed with 4,212 assertions              |
-| Eloquent model testing           | 30 tests passed with 749 assertions                 |
-| Development seeder testing       | 25 tests passed with 829 assertions                 |
-| Express / Jest                   | 114 tests across 10 suites passed                   |
-| Node.js utilities                | 5 date, 2 loan display and 2 dashboard tests passed |
-| Total distinct automated tests   | 229 tests passed                                    |
-| ESLint and Vite production build | Both passed                                         |
+| Check                                 | Result                              |
+| ------------------------------------- | ----------------------------------- |
+| Laravel / PHPUnit                     | 193 tests passed                    |
+| Eloquent model testing                | 30 tests passed with 749 assertions |
+| Development seeder testing            | 25 tests passed with 829 assertions |
+| Laravel authentication testing        | 87 tests passed                     |
+| Express / Jest                        | 114 tests across 10 suites passed   |
+| Node.js utilities                     | 9 tests passed                      |
+| Authentication provider testing       | 11 tests passed                     |
+| Sanctum client testing                | 19 tests passed                     |
+| Authentication service testing        | 40 tests passed                     |
+| Total distinct automated tests        | 386 tests passed                    |
+| ESLint                                | Passed                              |
+| Express authentication frontend build | Passed                              |
+| Laravel authentication frontend build | Passed                              |
 
-Eloquent model and development seeder tests are included in the complete Laravel test total.
+Eloquent model, development seeder, and Laravel authentication tests are included in the complete Laravel test total.
 
 Issue #22 verified the Express suite against both the historical SQL schema and a Laravel-created schema.
 
@@ -526,7 +615,28 @@ Manual database verification for Issue #24 also included:
 
 All 229 automated tests, ESLint checks, and the Vite production build passed following the implementation of Issue #24.
 
+Laravel authentication implementation established session-based login, logout, session retrieval, legacy bcrypt compatibility, authentication response validation, session security, CSRF protection, credentialed CORS, login rate limiting, and frontend authentication provider isolation.
+
+Following Laravel authentication implementation, the complete regression suite increased to 386 automated tests. All tests, ESLint checks, and both authentication provider frontend builds passed during local verification.
+
+Isolated browser verification also confirmed:
+
+- Authentication for all three application roles.
+- Session persistence and logout.
+- Invalid credential rejection.
+- Inactive account rejection and subsequent reactivation.
+- Session revocation following account deactivation.
+- Login rate limiting and subsequent recovery.
+- Session expiration.
+- Invalid session cookie rejection.
+- CSRF error handling.
+- Authentication provider isolation.
+
+The original persistent development database and application volumes were preserved during authentication verification.
+
 See the [compatibility and recovery procedures](docs/database-migration.md#6-verification-and-recovery) for database verification and recovery instructions.
+
+See the [Authentication and API Reference](docs/authentication.md#automated-verification) for authentication verification instructions.
 
 ### Laravel Testing
 
@@ -601,6 +711,46 @@ The development seeder test suite verifies:
 
 The development seeder suite contains 25 automated tests. These tests execute against the isolated Laravel MySQL testing database and do not modify persistent development data.
 
+#### Authentication Testing
+
+Laravel authentication is verified through password compatibility, authentication functionality, and authentication security test suites.
+
+| Test suite                   | Tests |
+| ---------------------------- | ----: |
+| `PasswordCompatibilityTest`  |     7 |
+| `AuthenticationTest`         |    49 |
+| `AuthenticationSecurityTest` |    31 |
+| Total                        |    87 |
+
+Run the individual authentication test suites:
+
+```bash
+docker compose run --rm --build laravel_test php artisan test --filter=PasswordCompatibilityTest
+
+docker compose run --rm --build laravel_test php artisan test --filter=AuthenticationTest
+
+docker compose run --rm --build laravel_test php artisan test --filter=AuthenticationSecurityTest
+```
+
+The authentication suites verify:
+
+- Existing bcrypt credential compatibility.
+- Successful authentication for all application roles.
+- Invalid credential and malformed request rejection.
+- Inactive and deleted account handling.
+- Approved user response attributes.
+- Session regeneration and invalidation.
+- Session expiration and account revocation.
+- Current user and role retrieval.
+- Credential and IP-based login rate limiting.
+- CSRF protection and standardized error responses.
+- Trusted and untrusted CORS origins.
+- Authentication cookie security.
+
+Authentication tests execute within the isolated Laravel testing environment and do not modify persistent development records.
+
+See the [Authentication and API Reference](docs/authentication.md#automated-verification) for additional verification details.
+
 ### Express Testing
 
 The `test` service waits for `db_express_test` to become healthy, checks its environment, applies the historical SQL migrations to `equipment_express_test` and runs Jest sequentially.
@@ -621,14 +771,36 @@ docker compose stop db_test db_express_test
 npm run test:dates
 npm run test:loan-display
 npm run test:dashboard
+npm run test:auth-provider
+npm run test:sanctum
+npm run test:auth-service
 ```
+
+Frontend authentication regression testing includes 70 automated tests covering authentication provider configuration, Sanctum CSRF handling, credentialed API requests, authentication response contracts, and Express-to-Laravel provider isolation.
+
+| Test suite              | Tests |
+| ----------------------- | ----: |
+| Date utilities          |     5 |
+| Loan display utilities  |     2 |
+| Dashboard utilities     |     2 |
+| Authentication provider |    11 |
+| Sanctum client          |    19 |
+| Authentication service  |    40 |
+| Total                   |    79 |
 
 ### Code Quality and Production Build
 
+Run ESLint and verify both authentication provider configurations:
+
 ```bash
 npm run lint
-npm run build
+VITE_AUTH_PROVIDER=express npm run build
+VITE_AUTH_PROVIDER=laravel npm run build
 ```
+
+Both authentication provider configurations must build successfully throughout the transitional backend migration.
+
+The authentication provider is selected at build time for production frontend assets. Changing the provider for a production installation requires rebuilding the frontend with the intended configuration.
 
 ### Optional Formatting
 
@@ -667,8 +839,12 @@ The CI workflow supports manual execution and maintains two independent testing 
 - Execute the historical SQL migrations on the temporary CI database.
 - Run Jest and Supertest tests.
 - Run frontend utility regression tests.
+- Run authentication provider regression tests.
+- Run Sanctum client regression tests.
+- Run authentication service regression tests.
 - Execute ESLint.
-- Verify the React production build.
+- Verify the React production build with Express authentication.
+- Verify the React production build with Laravel authentication.
 
 ### Laravel — `laravel_test`
 
@@ -711,9 +887,10 @@ Equipment-Rental/
 ├── docs/                  Application and development documentation
 │   ├── adr/               Architectural decision records
 │   ├── archive/           Historical project documentation
-│   └── screenshots/       Application screenshots
+│   ├── screenshots/       Application screenshots
+│   └── authentication.md  Authentication architecture and API reference
 ├── helpers/               Express testing and development helpers
-├── middleware/            Existing authentication and authorization
+├── middleware/            Existing Express authentication and authorization
 ├── migrations/            Existing SQL database migrations
 ├── public/                Frontend public assets
 ├── routes/                Existing Express API routes
@@ -722,8 +899,11 @@ Equipment-Rental/
 │   ├── components/        Reusable React components
 │   ├── context/           React context providers
 │   ├── utils/             Shared frontend utilities
-│   └── api.js             Shared API communication client
-├── tests/                 Existing JavaScript automated tests
+│   ├── api.js             Shared API communication and provider isolation
+│   ├── authProvider.mjs   Authentication provider configuration
+│   ├── authService.mjs    Centralized authentication operations
+│   └── sanctum.mjs        Laravel Sanctum CSRF handling
+├── tests/                 JavaScript and authentication regression tests
 ├── app.js                 Express application
 ├── server.js              Express server entry point
 ├── db.js                  Express database connection
@@ -769,13 +949,26 @@ All three models use the existing integer primary keys and preserve MySQL-manage
 
 The User model maps Laravel authentication to the existing `password_hash` column, applies password hashing, and excludes password hashes from serialized responses.
 
+Legacy Node.js bcrypt hashes using the `$2b$` prefix are normalized in memory to the PHP-compatible `$2y$` representation during authentication. Prefix normalization does not modify the stored password hash.
+
+Existing compatible credentials do not require password resets or bulk password conversion. Laravel's normal password rehashing behavior may apply when a stored hash requires rehashing.
+
+Authentication responses expose only the approved user attributes:
+
+- `id`
+- `name`
+- `email`
+- `role`
+
 Mass-assignment allowlists restrict attributes that can be populated through bulk assignment. Sensitive account settings, equipment availability, loan associations, and lifecycle timestamps require explicit assignment. MySQL remains responsible for enforcing database constraints.
 
 Loan due dates use date-only casting and serialization. Checkout, return, creation, and modification timestamps use datetime casting.
 
 Model factories provide test data for users, equipment, and loans without requiring changes to the existing application schema.
 
-The Eloquent models establish the Laravel data-access foundation. Authentication workflows, authorization policies, business logic, and replacement API endpoints remain separate migration tasks.
+The Eloquent models establish the Laravel data-access foundation and support the implemented Laravel authentication workflows. Role-based authorization policies, remaining business logic, and replacement resource API endpoints remain separate migration tasks.
+
+See the [Authentication and API Reference](docs/authentication.md#password-compatibility-and-data-preservation) for additional credential compatibility details.
 
 ### Development Database Seeders
 
@@ -952,7 +1145,7 @@ Branch protection rules are intended to preserve application stability throughou
 - [x] Establish Laravel schema management and verify the baseline on isolated MySQL databases.
 - [x] Implement Eloquent models and relationships.
 - [x] Implement protected development seeders and verify database backup, restoration, and data preservation through isolated adoption rehearsals.
-- [ ] Migrate authentication functionality.
+- [x] Implement Laravel session-based authentication, legacy credential compatibility, security controls, and transitional frontend authentication integration.
 - [ ] Implement role-based authorization.
 - [ ] Verify authentication and database security.
 
@@ -987,6 +1180,14 @@ The intended production architecture consists of:
 - HTTPS-enabled application access.
 - Environment-specific production configuration.
 
+Laravel authentication requires HTTPS, secure session cookies, a protected application key, trusted frontend origins, and appropriately configured session and cache storage.
+
+Express remains the default authentication provider until Laravel authorization and application resource migration are complete.
+
+Production frontend assets must be compiled using the intended authentication provider configuration.
+
+Production authentication behavior and deployment-specific security configuration remain subject to verification before release.
+
 Production hosting compatibility and deployment procedures will be verified before release.
 
 See the [Production Deployment Guide](docs/deployment.md) for detailed information regarding:
@@ -1004,15 +1205,16 @@ The original CIS-272 deployment environment is maintained separately from the in
 
 ## Documentation
 
-| Document                                                  | Description                                            |
-| --------------------------------------------------------- | ------------------------------------------------------ |
-| [Application Architecture](docs/architecture.md)          | Application architecture and technical design          |
-| [Database Migration Strategy](docs/database-migration.md) | Database transition and preservation strategy          |
-| [Production Deployment Guide](docs/deployment.md)         | DreamHost hosting, deployment, and recovery procedures |
-| [User Guide](docs/user-guide.md)                          | Application functionality and role-specific workflows  |
-| [UI Design System](docs/ui-design-system.md)              | Shared interface components and styling                |
-| [Architectural Decision Records](docs/adr/)               | Historical and current architectural decisions         |
-| [Application Screenshots](docs/screenshots/)              | Application interface examples                         |
+| Document                                                   | Description                                                                           |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| [Application Architecture](docs/architecture.md)           | Application architecture and technical design                                         |
+| [Authentication and API Reference](docs/authentication.md) | Authentication architecture, API contracts, security, configuration, and verification |
+| [Database Migration Strategy](docs/database-migration.md)  | Database transition and preservation strategy                                         |
+| [Production Deployment Guide](docs/deployment.md)          | DreamHost hosting, deployment, and recovery procedures                                |
+| [User Guide](docs/user-guide.md)                           | Application functionality and role-specific workflows                                 |
+| [UI Design System](docs/ui-design-system.md)               | Shared interface components and styling                                               |
+| [Architectural Decision Records](docs/adr/)                | Historical and current architectural decisions                                        |
+| [Application Screenshots](docs/screenshots/)               | Application interface examples                                                        |
 
 ## Project History
 
