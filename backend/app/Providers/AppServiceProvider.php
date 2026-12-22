@@ -2,9 +2,12 @@
 
 namespace App\Providers;
 
+use App\Enums\UserRole;
+use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
@@ -25,6 +28,37 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureLoginRateLimiting();
+        $this->configureAuthorizationGates();
+    }
+
+    /**
+     * Register shared application role authorization requirements.
+     *
+     * Resource-specific permissions and ownership restrictions
+     * are enforced separately through authorization policies.
+     */
+    private function configureAuthorizationGates(): void
+    {
+        // Restrict personal borrower functionality to active borrowers.
+        Gate::define('access-borrower', static function (User $user): bool {
+            return $user->is_active
+                && $user->role === UserRole::Borrower->value;
+        });
+
+        // Allow shared operational functionality for active staff roles.
+        Gate::define('access-staff', static function (User $user): bool {
+            return $user->is_active
+                && in_array($user->role, [
+                    UserRole::LabStaff->value,
+                    UserRole::DepartmentLead->value,
+                ], true);
+        });
+
+        // Restrict privileged administration to active department leads.
+        Gate::define('access-department-lead', static function (User $user): bool {
+            return $user->is_active
+                && $user->role === UserRole::DepartmentLead->value;
+        });
     }
 
     /**
