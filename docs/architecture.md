@@ -4729,6 +4729,7 @@ These decisions document the transition toward Laravel, the development infrastr
 | [0008](adr/0008-isolated-mysql-testing.md)            | Isolated MySQL Testing Environment         | Accepted |
 | [0009](adr/0009-laravel-continuous-integration.md)    | PHPUnit and Laravel Continuous Integration | Accepted |
 | [0010](adr/0010-dreamhost-production-hosting.md)      | DreamHost Production Hosting Strategy      | Proposed |
+| [0011](adr/0011-laravel-spa-authentication.md)        | Laravel SPA Authentication                 | Accepted |
 
 #### Decision Relationships
 
@@ -4740,6 +4741,7 @@ The independent application architecture builds upon several original technical 
 - ADR 0008 establishes isolated Laravel database testing.
 - ADR 0009 supplements the original Jest testing strategy established in ADR 0003.
 - ADR 0010 proposes replacing the historical deployment strategy established in ADR 0004.
+- ADR 0011 establishes Laravel session-based SPA authentication, existing credential compatibility, and transitional authentication provider isolation under ADR 0005 and ADR 0006.
 
 The original MySQL database decision established in ADR 0002 remains applicable.
 
@@ -4749,7 +4751,7 @@ Express remains the default authentication provider during the transitional arch
 
 The implementation and associated security controls are documented in the [Authentication and API Reference](authentication.md).
 
-The authentication architecture will be recorded in a dedicated architectural decision record.
+The selected authentication architecture, alternatives considered, implementation consequences, and verification requirements are documented in [ADR 0011 — Laravel SPA Authentication](adr/0011-laravel-spa-authentication.md).
 
 Additional architectural decisions will be documented during future development sprints.
 
