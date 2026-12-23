@@ -30,11 +30,15 @@ Laravel authentication includes login, logout, session retrieval, request valida
 
 The React frontend supports configurable Express and Laravel authentication providers. Express remains the default provider to preserve existing application functionality. Laravel authentication mode restricts access to unmigrated Express resources.
 
-Automated authentication testing and isolated browser verification have been completed successfully.
+Story 4 verified authentication with automated tests and an isolated browser session.
 
-Adoption of the original persistent development database, Laravel role-based authorization, remaining application resource migration, and deployment to DreamHost are still pending.
+Laravel now checks active accounts, assigned roles and borrower ownership through middleware, gates, resource policies and a scoped loan query. [Issue #26](https://github.com/jetheodorson/Equipment-Rental/issues/26) covers these checks with 396 tests. Test-only HTTP routes exercise the permissions for all 18 existing Express resource operations.
+
+**Which backend should I use?** Use Express for equipment, loans and user administration. Laravel mode supports sign-in, session restoration, the landing page and sign-out. Sprint 3 will connect the policies to the replacement resource routes. Adoption of the original persistent development database and DreamHost deployment are still pending.
 
 See the [Authentication and API Reference](docs/authentication.md) for implementation details, configuration, security controls, and verification procedures.
+
+See [Role-Based Authorization](docs/authorization.md) for the permission matrix, borrower privacy rules and verification commands.
 
 ## Features
 
@@ -137,6 +141,7 @@ flowchart TD
 - Vite provides frontend development and production builds.
 - Express handles existing application business functionality.
 - Laravel provides health endpoints, manages schema changes after baseline registration, and implements Eloquent models and relationships for application data.
+- Laravel checks permissions through `auth.active`, three role gates and the User, Equipment and Loan policies.
 - Laravel provides session-based authentication through Sanctum and the web authentication guard.
 - React selects the authentication provider through environment configuration.
 - Express and Laravel maintain independent authentication sessions.
@@ -579,23 +584,26 @@ Run these commands from the repository root after configuring both environment f
 
 ### Sprint 2 local verification
 
+**Story 5 · Issue #26 · December 22, 2026**
+
 | Check                                 | Result                              |
 | ------------------------------------- | ----------------------------------- |
-| Laravel / PHPUnit                     | 193 tests passed                    |
+| Laravel / PHPUnit                     | 589 tests with 10,338 assertions    |
+| Laravel authorization (included)       | 396 tests                           |
 | Eloquent model testing                | 30 tests passed with 749 assertions |
 | Development seeder testing            | 25 tests passed with 829 assertions |
 | Laravel authentication testing        | 87 tests passed                     |
-| Express / Jest                        | 114 tests across 10 suites passed   |
+| Express / Jest                        | 114 tests passed                    |
 | Node.js utilities                     | 9 tests passed                      |
 | Authentication provider testing       | 11 tests passed                     |
 | Sanctum client testing                | 19 tests passed                     |
 | Authentication service testing        | 40 tests passed                     |
-| Total distinct automated tests        | 386 tests passed                    |
+| Total distinct automated tests        | 782 tests passed                    |
 | ESLint                                | Passed                              |
 | Express authentication frontend build | Passed                              |
 | Laravel authentication frontend build | Passed                              |
 
-Eloquent model, development seeder, and Laravel authentication tests are included in the complete Laravel test total.
+The Laravel total includes the model, seeder, authentication and authorization suites. The four Node.js groups total 79 tests. GitHub Actions reports branch checks separately.
 
 Issue #22 verified the Express suite against both the historical SQL schema and a Laravel-created schema.
 
@@ -617,9 +625,9 @@ All 229 automated tests, ESLint checks, and the Vite production build passed fol
 
 Laravel authentication implementation established session-based login, logout, session retrieval, legacy bcrypt compatibility, authentication response validation, session security, CSRF protection, credentialed CORS, login rate limiting, and frontend authentication provider isolation.
 
-Following Laravel authentication implementation, the complete regression suite increased to 386 automated tests. All tests, ESLint checks, and both authentication provider frontend builds passed during local verification.
+Story 4 established a baseline of 386 passing tests, including 193 Laravel tests with 5,521 assertions. Story 5 added 396 Laravel tests and increased the assertion count by 4,817. The full suite now contains 782 tests.
 
-Isolated browser verification also confirmed:
+Isolated browser verification during Story 4 also confirmed the following behavior.
 
 - Authentication for all three application roles.
 - Session persistence and logout.
@@ -642,10 +650,12 @@ See the [Authentication and API Reference](docs/authentication.md#automated-veri
 
 The `laravel_test` container connects to `db_test` and selects `equipment_rental_test`. Its baseline tests verify the testing environment and database connection before dropping and recreating known tables. Keep persistent data out of both test databases.
 
+The test image copies the backend during the build. Use `--build` after editing PHP or tests so the runner includes your changes. The development service uses a bind mount and can show newer files than an old test image.
+
 Run the complete Laravel test suite:
 
 ```bash
-docker compose run --rm --build laravel_test
+docker compose --profile test run --build --rm laravel_test php vendor/bin/phpunit
 ```
 
 Run database connectivity tests:
@@ -751,6 +761,18 @@ Authentication tests execute within the isolated Laravel testing environment and
 
 See the [Authentication and API Reference](docs/authentication.md#automated-verification) for additional verification details.
 
+#### Authorization Testing
+
+The [authorization test inventory](docs/authorization.md#13-authorization-verification) covers the role enum, session revocation, gates, policies, loan query and HTTP permissions. The HTTP tests register their own routes under `/api/testing`. The regular application route list contains no test endpoints.
+
+Run the authorization suites from the repository root.
+
+```bash
+docker compose --profile test run --build --rm laravel_test php vendor/bin/phpunit --filter 'UserRoleTest|ActiveAuthenticatedUserTest|AuthorizationGateTest|UserPolicyTest|EquipmentPolicyTest|LoanPolicyTest|BorrowerLoanQueryTest|BorrowerAuthorizationTest|StaffAuthorizationTest|UserAuthorizationTest'
+```
+
+The borrower tests read actual isolated MySQL records. Staff and user administration HTTP tests check permission to proceed. Sprint 3 must verify the resulting writes and response contracts on the migrated routes.
+
 ### Express Testing
 
 The `test` service waits for `db_express_test` to become healthy, checks its environment, applies the historical SQL migrations to `equipment_express_test` and runs Jest sequentially.
@@ -766,6 +788,12 @@ docker compose stop db_test db_express_test
 ```
 
 ### Frontend Regression Testing
+
+Run all 79 Node.js tests together from Git Bash, or use the individual scripts below.
+
+```bash
+node --test tests/*.node.mjs
+```
 
 ```bash
 npm run test:dates
@@ -888,7 +916,8 @@ Equipment-Rental/
 │   ├── adr/               Architectural decision records
 │   ├── archive/           Historical project documentation
 │   ├── screenshots/       Application screenshots
-│   └── authentication.md  Authentication architecture and API reference
+│   ├── authentication.md  Authentication architecture and API reference
+│   └── authorization.md   Role permissions and enforcement tests
 ├── helpers/               Express testing and development helpers
 ├── middleware/            Existing Express authentication and authorization
 ├── migrations/            Existing SQL database migrations
@@ -966,7 +995,7 @@ Loan due dates use date-only casting and serialization. Checkout, return, creati
 
 Model factories provide test data for users, equipment, and loans without requiring changes to the existing application schema.
 
-The Eloquent models establish the Laravel data-access foundation and support the implemented Laravel authentication workflows. Role-based authorization policies, remaining business logic, and replacement resource API endpoints remain separate migration tasks.
+Laravel uses these models for authentication and resource policies. The personal loan query uses the signed-in user's `loans()` relationship. The migration leaves existing keys, roles and relationships in place.
 
 See the [Authentication and API Reference](docs/authentication.md#password-compatibility-and-data-preservation) for additional credential compatibility details.
 
@@ -1146,11 +1175,12 @@ Branch protection rules are intended to preserve application stability throughou
 - [x] Implement Eloquent models and relationships.
 - [x] Implement protected development seeders and verify database backup, restoration, and data preservation through isolated adoption rehearsals.
 - [x] Implement Laravel session-based authentication, legacy credential compatibility, security controls, and transitional frontend authentication integration.
-- [ ] Implement role-based authorization.
+- [x] Implement and test Laravel role gates, resource policies, active-account middleware and borrower query isolation (Issue #26).
 - [ ] Verify authentication and database security.
 
 ### Sprint 3 — Core Application Migration
 
+- Apply the authorization checks to each migrated resource route and verify real reads and writes.
 - Migrate equipment management.
 - Migrate user management.
 - Implement checkout and return functionality.
@@ -1182,7 +1212,7 @@ The intended production architecture consists of:
 
 Laravel authentication requires HTTPS, secure session cookies, a protected application key, trusted frontend origins, and appropriately configured session and cache storage.
 
-Express remains the default authentication provider until Laravel authorization and application resource migration are complete.
+Express remains the default authentication provider until the migrated resource routes enforce the policies and pass end-to-end verification.
 
 Production frontend assets must be compiled using the intended authentication provider configuration.
 
@@ -1209,6 +1239,8 @@ The original CIS-272 deployment environment is maintained separately from the in
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | [Application Architecture](docs/architecture.md)           | Application architecture and technical design                                         |
 | [Authentication and API Reference](docs/authentication.md) | Authentication architecture, API contracts, security, configuration, and verification |
+| [Role-Based Authorization](docs/authorization.md)          | Permissions, ownership rules, policy mapping and HTTP verification                    |
+| [ADR 0012](docs/adr/0012-laravel-role-based-authorization.md) | Laravel authorization design and integration decisions                             |
 | [Database Migration Strategy](docs/database-migration.md)  | Database transition and preservation strategy                                         |
 | [Production Deployment Guide](docs/deployment.md)          | DreamHost hosting, deployment, and recovery procedures                                |
 | [User Guide](docs/user-guide.md)                           | Application functionality and role-specific workflows                                 |
