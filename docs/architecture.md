@@ -29,6 +29,8 @@ The existing React frontend and MySQL database will be retained throughout the m
 
 The Express backend remains responsible for existing application functionality until equivalent Laravel functionality has been implemented, tested, and verified.
 
+**Sprint 2 · Story 5 · Issue #26.** The Laravel authorization layer now covers the permission rules for 18 Express operations. Temporary HTTP routes verify the decisions. The first production use of these policies on rental resources belongs to Sprint 3. See [Role-Based Authorization](authorization.md) and [ADR 0012](adr/0012-laravel-role-based-authorization.md).
+
 This approach allows development to proceed without requiring a complete application rewrite or interrupting existing functionality.
 
 ### Migration Roadmap
@@ -188,7 +190,7 @@ Both backends use the existing MySQL application schema while maintaining indepe
 | Authentication                    | Operational           | Implemented                                |
 | Session management                | SQLite                | File-based development sessions            |
 | Existing bcrypt credentials       | Supported             | Supported                                  |
-| Role-based resource authorization | Operational           | Pending migration                          |
+| Role-based resource authorization | Operational           | Policies tested on temporary routes        |
 | Equipment management              | Operational           | Pending migration                          |
 | User administration               | Operational           | Pending migration                          |
 | Equipment checkout and returns    | Operational           | Pending migration                          |
@@ -340,11 +342,14 @@ Laravel provides the foundation for the application's replacement backend and su
 - Authentication response attribute restrictions.
 - React authentication provider integration.
 - Automated authentication functionality and security verification.
+- Shared session lookup and invalidation for the controller and protected requests.
+- Active-account middleware, three gates and three resource policies.
+- Authenticated borrower query with ownership and output field restrictions.
+- HTTP authorization tests using isolated MySQL data.
 
 #### Planned Functionality
 
-- Role-based authorization policies and middleware.
-- Protected application resource endpoints.
+- Protected application routes wired to the appropriate middleware, policies and handlers.
 - Resource-specific request validation.
 - Equipment management services.
 - Rental transaction processing.
@@ -353,7 +358,7 @@ Laravel provides the foundation for the application's replacement backend and su
 - Remaining Express API replacement.
 - Production authentication and deployment verification.
 
-Laravel authentication establishes user identity and returns the current application role. Resource-specific authorization and protected application operations remain separate migration tasks.
+The permission checks are available for reuse. Equipment, loan and account operations remain in Express until the corresponding Laravel handlers are ready.
 
 ### 3.6 Data Layer
 
@@ -441,13 +446,21 @@ Equipment-Rental/
 │   └── settings.json
 ├── backend/
 │   ├── app/
+│   │   ├── Enums/UserRole.php
 │   │   ├── Http/
 │   │   │   ├── Controllers/
 │   │   │   │   └── AuthController.php
+│   │   │   ├── Middleware/EnsureActiveAuthenticatedUser.php
 │   │   │   └── Requests/
 │   │   │       └── LoginRequest.php
 │   │   ├── Models/
-│   │   └── Providers/
+│   │   ├── Policies/
+│   │   │   ├── EquipmentPolicy.php
+│   │   │   ├── LoanPolicy.php
+│   │   │   └── UserPolicy.php
+│   │   ├── Providers/AppServiceProvider.php
+│   │   ├── Queries/BorrowerLoanQuery.php
+│   │   └── Services/SessionAuthenticationService.php
 │   ├── bootstrap/
 │   │   └── app.php
 │   ├── config/
@@ -464,11 +477,14 @@ Equipment-Rental/
 │   ├── storage/
 │   ├── tests/
 │   │   ├── Feature/
-│   │   │   ├── DatabaseBaselineTest.php
-│   │   │   ├── DatabaseConnectionTest.php
-│   │   │   └── HealthCheckTest.php
+│   │   │   ├── ActiveAuthenticatedUserTest.php
+│   │   │   ├── BorrowerAuthorizationTest.php
+│   │   │   ├── StaffAuthorizationTest.php
+│   │   │   ├── UserAuthorizationTest.php
+│   │   │   └── ...
 │   │   ├── Fixtures/migrations/
 │   │   ├── Unit/
+│   │   │   └── UserRoleTest.php
 │   │   └── TestCase.php
 │   ├── .dockerignore
 │   ├── .env.example
@@ -490,6 +506,7 @@ Equipment-Rental/
 │   ├── screenshots/
 │   ├── architecture.md
 │   ├── authentication.md
+│   ├── authorization.md
 │   ├── database-migration.md
 │   ├── deployment.md
 │   ├── ui-design-system.md
@@ -1047,7 +1064,7 @@ Both implementations operate independently through separate Docker containers.
 | Authentication                    | Operational | Implemented          |
 | Session management                | Operational | Implemented          |
 | Authentication request validation | Operational | Implemented          |
-| Authorization                     | Operational | Sprint 2 — Pending   |
+| Authorization                     | Operational | Policies implemented |
 | Database schema management        | Legacy SQL  | Baseline implemented |
 | Equipment management              | Operational | Sprint 3             |
 | User management                   | Operational | Sprint 3             |
@@ -1146,7 +1163,12 @@ The framework is initialized independently from the existing Express application
 | `backend/routes/web.php`                          | Web routes and session-based authentication endpoints           |
 | `backend/app/Http/Controllers/AuthController.php` | Login, logout, and current session handling                     |
 | `backend/app/Http/Requests/LoginRequest.php`      | Login request validation                                        |
-| `backend/app/Providers/AppServiceProvider.php`    | Authentication rate limiter registration                        |
+| `backend/app/Providers/AppServiceProvider.php` | Login rate limiter and three role gates |
+| `backend/app/Enums/UserRole.php` | Supported MySQL role strings |
+| `backend/app/Services/SessionAuthenticationService.php` | Retrieve the current account and invalidate stale sessions |
+| `backend/app/Http/Middleware/EnsureActiveAuthenticatedUser.php` | Require a session, active user and recognized role |
+| `backend/app/Policies/` | User, equipment and loan permissions |
+| `backend/app/Queries/BorrowerLoanQuery.php` | Outstanding loan reads scoped to the signed-in borrower |
 | `backend/config/auth.php`                         | Authentication guard and Eloquent user provider configuration   |
 | `backend/config/session.php`                      | Session storage and cookie configuration                        |
 | `backend/config/cors.php`                         | Trusted frontend origins and credentialed cross-origin requests |
@@ -1167,11 +1189,11 @@ The User model supports the implemented Laravel authentication workflow through 
 
 Authentication request validation is implemented through Laravel Form Requests.
 
-Resource-specific authorization, transaction management, request validation, and remaining application business logic will be implemented during subsequent migration tasks.
+Resource policies define who may perform each operation. The application handlers still need request validation, transaction management and business logic as each workflow migrates.
 
 Corresponding model factories are maintained in `backend/database/factories/` and provide application records for automated testing.
 
-The models do not replace application-level authorization, request validation, transaction management, or business logic. These responsibilities will be implemented during subsequent migration tasks.
+Eloquent models describe records and relationships. A controller must authorize the operation before returning protected data or modifying a record.
 
 ### 6.4 Laravel API Routing
 
@@ -1207,6 +1229,8 @@ Laravel Sanctum stateful API middleware is also enabled to support first-party S
 | POST   | `/api/logout`          | Authentication session invalidation |
 
 The Laravel framework also registers local storage routes according to its filesystem configuration.
+
+The local Story 5 route inventory contained nine entries, including two framework storage routes. No application route yet uses `auth.active`. Tests register their own `/api/testing` endpoints. They leave the normal route inventory unchanged.
 
 #### Authentication Route Responsibilities
 
@@ -1370,7 +1394,7 @@ Express remains the default authentication provider and continues to enforce exi
 
 Laravel authentication is implemented through Laravel Sanctum, the Laravel web authentication guard, Eloquent user models, and server-side sessions.
 
-Laravel resource authorization policies and the migration of protected application endpoints remain separate development tasks.
+Laravel now has server-side gates and policies. Express continues to handle the protected application operations while the replacement routes are developed.
 
 | Capability                  | Express     | Laravel                         |
 | --------------------------- | ----------- | ------------------------------- |
@@ -1380,7 +1404,7 @@ Laravel resource authorization policies and the migration of protected applicati
 | Existing bcrypt credentials | Supported   | Supported                       |
 | Session storage             | SQLite      | File-based development sessions |
 | Role retrieval              | Implemented | Implemented                     |
-| Resource authorization      | Implemented | Pending migration               |
+| Resource authorization      | Implemented | Verified on test routes         |
 | Rental workflows            | Implemented | Pending migration               |
 
 The complete Laravel authentication API, development configuration, and verification procedures are documented in the [Authentication and API Reference](authentication.md).
@@ -1456,7 +1480,7 @@ The application currently supports three user roles.
 
 | Role            | Primary Responsibilities                                 |
 | --------------- | -------------------------------------------------------- |
-| Borrower        | Equipment browsing and personal loan management          |
+| Borrower        | Equipment browsing and personal outstanding loan access  |
 | Lab Staff       | Equipment, checkout, return, and borrower management     |
 | Department Lead | Administrative oversight and authorized staff management |
 
@@ -1470,9 +1494,38 @@ Responsibilities include:
 - Role-based authorization.
 - Protected resource access controls.
 
-Lab Staff and Department Lead share several administrative capabilities.
+#### Laravel authorization flow
 
-Individual endpoint permissions must be reviewed during the Laravel migration to preserve existing authorization requirements.
+The `auth.active` middleware runs after session startup and before route model binding on protected test routes. Registration in `bootstrap/app.php` makes the alias available. Each resource route must select it and authorize the requested operation.
+
+```mermaid
+flowchart TD
+    A[Session-backed request] --> B{Active account?}
+    B -->|No| C[401 and revoke stale session]
+    B -->|Yes| D{Recognized role?}
+    D -->|No| E[403]
+    D -->|Yes| F{Bound resource missing?}
+    F -->|Yes| G[404]
+    F -->|No| H{Policy allows operation?}
+    H -->|No| E
+    H -->|Yes| I[Continue to handler]
+```
+
+The diagram starts after any applicable CSRF checks. `GET /api/session` remains a separate lookup that returns a signed-out state to guests.
+
+| Gate | Active roles | Use |
+| --- | --- | --- |
+| `access-borrower` | Borrower | Personal outstanding loans |
+| `access-staff` | Lab Staff and Department Lead | Shared operational permissions |
+| `access-department-lead` | Department Lead | Privileged account changes |
+
+Laravel discovers the policies in `app/Policies`. The policies consult these gates using the actor supplied by the authorization system. A Department Lead cannot bypass the borrower-only or self-deletion rules.
+
+- `UserPolicy` checks both the target account and requested role for updates. Lab Staff can only keep an existing borrower in the borrower role. Production writes must preserve that condition if the target changes concurrently.
+- `EquipmentPolicy` permits browsing by all active roles. Equipment history and inventory changes require a staff role.
+- `LoanPolicy` separates personal access from the eight staff operations. For a single personal loan, ownership and a null return date are required. For the collection, `BorrowerLoanQuery` resolves the web guard user, authorizes personal access and limits the SQL query through `loans()`. Only item name, checkout date, due date and status leave the query.
+
+See the [endpoint mapping](authorization.md#4-resource-permission-matrix) for the exact ability assigned to each operation.
 
 ### 7.4 Frontend and Backend Authorization
 
@@ -1510,7 +1563,9 @@ The implementation integrates Laravel Sanctum, the web authentication guard, Elo
 | `AuthController`           | Login, logout, current session retrieval, and approved user responses |
 | `LoginRequest`             | Login request-body validation                                         |
 | `User`                     | Authentication credential mapping and existing bcrypt compatibility   |
-| `AppServiceProvider`       | Credential and IP-based login rate limiting                           |
+| `AppServiceProvider` | Credential and IP-based login rate limiting and role gates |
+| `SessionAuthenticationService` | Shared web guard lookup, logout and stale session revocation |
+| `EnsureActiveAuthenticatedUser` | Enforce session and role requirements on protected routes |
 | Laravel web guard          | Session-based authentication                                          |
 | Laravel Sanctum            | First-party SPA authentication support and CSRF initialization        |
 | Laravel session middleware | Server-side session persistence                                       |
@@ -1767,7 +1822,7 @@ The existing application roles remain:
 
 Express continues to enforce resource authorization for existing application functionality.
 
-Laravel resource authorization policies and protected business operations remain pending migration.
+Story 5 verified the middleware, policies and query in isolation and through temporary HTTP routes. Sprint 3 must repeat the access checks on real handlers, including permitted writes and denial paths.
 
 The following requirements must be maintained during subsequent resource migration:
 
@@ -1785,7 +1840,7 @@ Frontend route restrictions and navigation controls supplement server-side acces
 
 Each migrated Laravel resource must independently enforce its authentication and authorization requirements.
 
-Express authentication will remain operational until the replacement authorization and application resource workflows have been implemented and verified.
+Keep Express available until the replacement workflows pass end-to-end authentication, authorization and data integrity checks.
 
 ## 8. Database Architecture
 
@@ -2129,7 +2184,7 @@ Authentication responses explicitly restrict returned user attributes to `id`, `
 
 Existing user identifiers and historical loan relationships remain compatible with Laravel authentication.
 
-Resource-specific authorization enforcement remains a separate migration task.
+The authorization layer reads existing role and activation fields without changing the model casts or the database schema. Role values remain strings when serialized.
 
 #### Model Factories
 
@@ -3527,14 +3582,26 @@ Laravel automated testing is maintained within:
 ```text
 backend/tests/
 ├── Feature/
+│   ├── ActiveAuthenticatedUserTest.php
+│   ├── AuthenticationSecurityTest.php
+│   ├── AuthenticationTest.php
+│   ├── AuthorizationGateTest.php
+│   ├── BorrowerAuthorizationTest.php
+│   ├── BorrowerLoanQueryTest.php
 │   ├── DatabaseBaselineTest.php
 │   ├── DatabaseConnectionTest.php
 │   ├── DatabaseSeederTest.php
 │   ├── EloquentModelsTest.php
-│   └── HealthCheckTest.php
+│   ├── EquipmentPolicyTest.php
+│   ├── HealthCheckTest.php
+│   ├── LoanPolicyTest.php
+│   ├── PasswordCompatibilityTest.php
+│   ├── StaffAuthorizationTest.php
+│   ├── UserAuthorizationTest.php
+│   └── UserPolicyTest.php
 ├── Fixtures/migrations/
 ├── Unit/
-│   └── .gitkeep
+│   └── UserRoleTest.php
 └── TestCase.php
 ```
 
@@ -3564,7 +3631,12 @@ flowchart TD
     J --> H
     D --> K[Development seeder tests]
     K --> H
+    D --> L[Borrower query and HTTP tests]
+    L --> H
+    E --> M[Role enum tests]
 ```
+
+The test service copies the backend into its image at build time. Rebuild after editing source or tests. If a class is absent from discovery, check the rebuilt image with `docker compose --profile test run --build --rm laravel_test php vendor/bin/phpunit --list-tests`.
 
 The testing environment is independent of the running Laravel development container.
 
@@ -3845,43 +3917,46 @@ Authentication testing verifies:
 Run the authentication test suites independently:
 
 ```bash
-docker compose --profile test run --rm laravel_test php artisan test --filter=PasswordCompatibilityTest
+docker compose --profile test run --build --rm laravel_test php artisan test --filter=PasswordCompatibilityTest
 
-docker compose --profile test run --rm laravel_test php artisan test --filter=AuthenticationTest
+docker compose --profile test run --build --rm laravel_test php artisan test --filter=AuthenticationTest
 
-docker compose --profile test run --rm laravel_test php artisan test --filter=AuthenticationSecurityTest
+docker compose --profile test run --build --rm laravel_test php artisan test --filter=AuthenticationSecurityTest
 ```
 
 Run the complete Laravel regression suite:
 
 ```bash
-docker compose --profile test build laravel_test
-docker compose --profile test run --rm laravel_test php artisan test
+docker compose --profile test run --build --rm laravel_test php vendor/bin/phpunit
 ```
 
 Authentication tests use the dedicated Laravel testing environment and isolated MySQL testing database.
 
-#### Complete Authentication Regression Results
+#### Local Regression Results After Story 5
 
 | Verification                          | Result           |
 | ------------------------------------- | ---------------- |
-| Laravel / PHPUnit                     | 193 tests passed |
+| Laravel / PHPUnit                     | 589 tests passed |
+| Laravel assertions                    | 10,338 passed    |
+| Laravel authorization tests           | 396 tests passed |
 | Laravel authentication tests          | 87 tests passed  |
 | Express / Jest                        | 114 tests passed |
 | Existing frontend utility tests       | 9 tests passed   |
 | Authentication provider tests         | 11 tests passed  |
 | Sanctum client tests                  | 19 tests passed  |
 | Authentication service tests          | 40 tests passed  |
-| Total distinct automated tests        | 386 tests passed |
+| Total distinct automated tests        | 782 tests passed |
 | ESLint                                | Passed           |
 | Express authentication frontend build | Passed           |
 | Laravel authentication frontend build | Passed           |
 
-The 87 Laravel authentication tests are included in the complete Laravel test total.
+The Laravel count includes the 87 authentication tests and 396 Story 5 tests. The four frontend groups total 79. The previous Story 4 run passed 386 tests overall, including 193 Laravel tests with 5,521 assertions.
 
-The complete automated regression suite increased from 229 tests following Issue #24 to 386 tests following Laravel authentication implementation.
+#### Authorization Verification
 
-The reported results describe local verification.
+The [ten new test classes](authorization.md#13-authorization-verification) cover role values, session checks, gate and policy decisions, borrower isolation and HTTP access. The SQL tests use separate accounts with active, overdue and returned loans. The HTTP tests exercise server-side restrictions without React.
+
+The staff and user handlers used in tests return an authorization result. A successful response does not verify an equipment checkout, an account write or a return. Follow the [integration checklist](authorization.md#14-resource-migration-checklist) as Sprint 3 moves those operations to Laravel.
 
 #### Isolated Authentication Browser Verification
 
@@ -3908,7 +3983,7 @@ The original persistent development database and application volumes were preser
 
 These results establish Laravel authentication functionality within the tested development environments.
 
-Laravel resource authorization, remaining application migration, and production authentication verification remain separate requirements.
+These browser checks covered Story 4 authentication. Real resource routes, the remaining application migration and production verification are still pending.
 
 ### 14.9 Existing Express Testing
 
@@ -4069,10 +4144,10 @@ Future Laravel development will expand automated coverage to include:
 - Subsequent database migrations and schema compatibility.
 - Expanded Eloquent model coverage as business functionality evolves.
 - Expanded authentication coverage for newly migrated application resources.
-- Protected resource session validation and account revocation.
-- Authentication and authorization integration testing.
+- Protected resource session validation and account revocation on migrated routes.
+- Authorization integration with real reads, writes and transactional rollback.
 - Production authentication configuration verification.
-- Authorization policies.
+- Policy coverage for new operations and concurrent changes to target roles.
 - Request validation.
 - User account management.
 - Equipment inventory management.
@@ -4250,6 +4325,8 @@ Authentication verification includes request validation, credential compatibilit
 The authentication implementation uses the existing Laravel testing infrastructure without introducing an additional GitHub Actions verification job.
 
 Issue #24 extends the existing Laravel verification job through additional development seeder tests without requiring a separate CI job.
+
+Issue #26 adds one unit test class and nine feature test classes to the same PHPUnit discovery paths. The local Story 5 results are separate from GitHub Actions status for a particular commit.
 
 The development seeder tests use the isolated MySQL testing configuration and verify production rejection, unauthorized database connection rejection, existing record preservation, and transactional rollback.
 
@@ -4730,6 +4807,7 @@ These decisions document the transition toward Laravel, the development infrastr
 | [0009](adr/0009-laravel-continuous-integration.md)    | PHPUnit and Laravel Continuous Integration | Accepted |
 | [0010](adr/0010-dreamhost-production-hosting.md)      | DreamHost Production Hosting Strategy      | Proposed |
 | [0011](adr/0011-laravel-spa-authentication.md)        | Laravel SPA Authentication                 | Accepted |
+| [0012](adr/0012-laravel-role-based-authorization.md) | Laravel Role-Based Authorization | Proposed |
 
 #### Decision Relationships
 
@@ -4742,6 +4820,7 @@ The independent application architecture builds upon several original technical 
 - ADR 0009 supplements the original Jest testing strategy established in ADR 0003.
 - ADR 0010 proposes replacing the historical deployment strategy established in ADR 0004.
 - ADR 0011 establishes Laravel session-based SPA authentication, existing credential compatibility, and transitional authentication provider isolation under ADR 0005 and ADR 0006.
+- ADR 0012 documents how the web guard from ADR 0011 supplies the identity for the policies and borrower query. It retains the transition described in ADR 0006.
 
 The original MySQL database decision established in ADR 0002 remains applicable.
 
@@ -4760,7 +4839,7 @@ Anticipated decision areas include:
 - Future database schema evolution.
 - Eloquent transaction management and service-layer integration.
 - Production authentication session storage and deployment configuration.
-- Role-based authorization.
+- Production resource routing and authorization error contracts.
 - API response conventions.
 - Database transaction management.
 - Production deployment automation.
@@ -5062,6 +5141,7 @@ Application documentation is maintained within the repository to support develop
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | [Project README](../README.md)                        | Project overview, installation, and development instructions                                           |
 | [Authentication and API Reference](authentication.md) | Authentication architecture, API contracts, provider configuration, session security, and verification |
+| [Role-Based Authorization](authorization.md) | Operation permissions, policies, borrower privacy, HTTP tests and resource integration |
 | [Database Migration Strategy](database-migration.md)  | Database transition and data preservation strategy                                                     |
 | [Production Deployment Guide](deployment.md)          | DreamHost hosting, production configuration, and recovery procedures                                   |
 | [User Guide](user-guide.md)                           | Application functionality and role-specific workflows                                                  |
