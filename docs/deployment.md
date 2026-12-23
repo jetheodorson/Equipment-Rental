@@ -28,8 +28,10 @@ the transitional backend migration.
 Production Laravel authentication requires deployment-specific
 configuration and verification before release.
 
-Laravel resource authorization, remaining application migration,
-and DreamHost production compatibility remain pending.
+Story 5 implemented Laravel authorization middleware, role gates,
+policies and a borrower loan query. Local verification used test-only
+routes. Sprint 3 will connect these checks to the resource endpoints.
+DreamHost compatibility and production verification remain pending.
 
 | Property          | Value          |
 | ----------------- | -------------- |
@@ -180,7 +182,7 @@ through the `VITE_AUTH_PROVIDER` environment variable.
 | --------------------- | ---------------------------------------- | -------------- |
 | Authentication        | Express default, Laravel opt-in          | Laravel        |
 | Session management    | Express SQLite and Laravel file sessions | Laravel        |
-| Authorization         | Express                                  | Laravel        |
+| Authorization         | Express routes, Laravel policies tested   | Laravel        |
 | User management       | Express                                  | Laravel        |
 | Equipment management  | Express                                  | Laravel        |
 | Loan management       | Express                                  | Laravel        |
@@ -204,9 +206,9 @@ Express and Laravel maintain independent authentication sessions.
 The React frontend restricts access to unmigrated Express
 functionality when Laravel authentication is selected.
 
-Production deployment requires completion of the remaining
-Express functionality migration, Laravel resource authorization,
-and verification of the complete Laravel application.
+Before switching providers, apply the [authorization policies](authorization.md)
+to each migrated route and verify the actual read and write operations.
+A successful frontend build only confirms that the selected configuration compiles.
 
 The production application must operate independently of the
 legacy Express backend and its SQLite session database.
@@ -996,7 +998,10 @@ release process until automated deployment has been verified.
 - [x] Implement Laravel session-based authentication.
 - [x] Verify existing bcrypt credential compatibility in isolated testing.
 - [x] Verify Laravel authentication in isolated development environments.
-- [ ] Complete Laravel resource authorization.
+- [x] Verify Laravel role gates, policies and borrower isolation in local automated tests.
+- [ ] Apply `auth.active` and the relevant policy to each migrated resource route.
+- [ ] Check the deployed route inventory and ensure test routes are absent.
+- [ ] Verify the permission matrix against the real application handlers in staging.
 - [ ] Complete database migration.
 - [ ] Complete production frontend configuration.
 - [ ] Remove development-only functionality.
@@ -1133,6 +1138,19 @@ staging accounts and environments.
 Automated development and database test suites must never
 be executed against production databases.
 
+### Resource authorization verification in staging
+
+Use isolated staging accounts for two borrowers, a Lab Staff member and a Department Lead. Use a separate staging database with representative active, overdue and returned loans. Confirm the target environment before testing changes.
+
+1. From the deployed Laravel directory, inspect `php artisan route:list -vv`. For each migrated resource, verify session support, `auth.active` before model binding and the intended policy in route or handler code. Check that no `/api/testing` endpoints are present. The nine routes listed during Story 5 describe the development snapshot. The staging route count will grow as resources migrate.
+2. Check a protected read as a guest. Expect 401. A guest checking `GET /api/session` should receive 200 with a signed-out state. Repeat the protected read with a valid session and insufficient permissions to verify 403.
+3. As each borrower, verify that My Loans shows only that account's outstanding items. Confirm that returned items, other borrowers' details and administrative notes stay private. Both staff roles must use the staff loan views.
+4. Exercise a permitted and a denied write for each staff role using valid CSRF credentials. Verify the stored result. Lab Staff may edit borrowers but cannot promote them. No user may delete their own account. Test a CSRF failure separately so a 419 cannot be mistaken for an authorization denial.
+5. Change an account's role during an active session and check the next protected request. Deactivate the account and confirm that the session is revoked. Reactivation must leave that revoked session invalid.
+6. Check the remaining operations against the [18-operation matrix](authorization.md#4-resource-permission-matrix). Record the route, role, expected status, actual status and data changes without session cookies or private account details.
+
+If a restricted operation succeeds or another borrower's information appears, stop the rollout and investigate before switching providers. Use the rollback procedure below if a release is already active.
+
 ---
 
 ## 15. Backup and Recovery
@@ -1221,7 +1239,7 @@ operation.
 | Sprint   | Deployment Responsibility                         |
 | -------- | ------------------------------------------------- |
 | Sprint 1 | Establish architecture and hosting requirements   |
-| Sprint 2 | Implement database and authentication foundations |
+| Sprint 2 | Implement database, authentication and authorization foundations |
 | Sprint 3 | Complete application migration                    |
 | Sprint 4 | Harden, verify, and deploy the application        |
 
@@ -1235,6 +1253,8 @@ migration and verification activities are complete.
 - [Project README](../README.md)
 - [System Architecture](architecture.md)
 - [Authentication and API Reference](authentication.md)
+- [Role-Based Authorization](authorization.md)
+- [ADR 0012 — Laravel Role-Based Authorization](adr/0012-laravel-role-based-authorization.md)
 - [Database Migration Guide](database-migration.md)
 - [Laravel Backend Migration](adr/0005-laravel-backend-migration.md)
 - [Transitional Backend Architecture](adr/0006-transitional-backend-architecture.md)
