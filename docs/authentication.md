@@ -8,8 +8,7 @@ Node.js/Express and Laravel during the transitional backend migration.
 Laravel authentication uses Laravel Sanctum, the Laravel web authentication
 guard, Eloquent user models, and server-side session storage.
 
-Express remains the default authentication provider until the remaining
-application resources and authorization requirements are migrated to Laravel.
+Express remains the default provider while Laravel resource routes are under development. See [Role-Based Authorization](authorization.md) for the permissions implemented in Story 5.
 
 ## Authentication Providers
 
@@ -39,8 +38,10 @@ These frontend restrictions do not replace server-side authorization.
 | `backend/app/Http/Controllers/AuthController.php` | Login, logout, session retrieval, and approved user responses |
 | `backend/app/Http/Requests/LoginRequest.php`      | Login request validation                                      |
 | `backend/app/Models/User.php`                     | User authentication and legacy password compatibility         |
-| `backend/app/Providers/AppServiceProvider.php`    | Login rate limiting                                           |
-| `backend/bootstrap/app.php`                       | Sanctum middleware and authentication CSRF error responses    |
+| `backend/app/Services/SessionAuthenticationService.php` | Shared account lookup, session revocation and logout |
+| `backend/app/Http/Middleware/EnsureActiveAuthenticatedUser.php` | Session and role checks on protected requests |
+| `backend/app/Providers/AppServiceProvider.php` | Login rate limiting and role gates |
+| `backend/bootstrap/app.php` | Sanctum, CSRF responses and `auth.active` registration and priority |
 | `backend/routes/web.php`                          | Session-based authentication routes                           |
 | `backend/config/auth.php`                         | Authentication guard and Eloquent user provider               |
 | `backend/config/session.php`                      | Session storage and cookie configuration                      |
@@ -418,7 +419,7 @@ Authentication session protections include:
 - CSRF token regeneration during logout.
 - Rejection of expired and invalid sessions.
 - Revocation of sessions associated with inactive or deleted accounts
-  during session retrieval.
+  during session retrieval and on requests using `auth.active`.
 - Prevention of cached session responses.
 
 ## CSRF Protection
@@ -509,18 +510,22 @@ The existing application roles are:
 - `lab_staff`
 - `department_lead`
 
-Laravel authentication returns the user's current role but does not
-complete the migration of role-based authorization policies or protected
-resource endpoints.
+### How session checks differ by request
 
-Express continues to enforce authorization for existing Express
-application functionality.
+`AuthController` and the `auth.active` middleware use `SessionAuthenticationService` to resolve the web guard's current user. If the session points to a deleted account or the account is inactive, the service logs out the guard, invalidates the session and regenerates the CSRF token. Logout uses the same invalidation method. React keeps the original login, logout and session response formats.
 
-Laravel authentication mode prevents the React application from accessing
-legacy Express resources through an unrelated Express session.
+| Request | Missing or revoked identity | Active account |
+| --- | --- | --- |
+| `GET /api/session` | HTTP 200 with `loggedIn: false` and `user: null` | HTTP 200 with the current approved user fields |
+| Resource request using `auth.active` | HTTP 401 with `Authentication required` | Check the role and the requested operation. An unknown role or a denied policy returns HTTP 403. |
 
-Server-side Laravel authorization and protected resource access are
-addressed separately during the backend migration.
+An active session alone cannot authorize an operation. The server resolves the account role for each request. Changing a role affects the next permission check. Reactivating an account after the service revoked its session requires a new login.
+
+### Where the checks run
+
+Story 5 tests use session-backed routes with `auth.active` before route model binding. The public session lookup still allows guests to check whether they are signed in. The login and logout routes retain their CSRF handling. A CSRF failure can return 419 before any resource permission check.
+
+Express still serves inventory, loan and account management operations. Laravel mode keeps these pages unavailable while their routes are migrated. The [authorization guide](authorization.md#12-laravel-authorization) describes the gates, policies and borrower query. [ADR 0012](adr/0012-laravel-role-based-authorization.md) explains the design.
 
 ## Automated Verification
 
@@ -550,18 +555,17 @@ The authentication test suites verify:
 Run the authentication suites using the isolated Laravel testing service:
 
 ```bash
-docker compose --profile test run --rm laravel_test php artisan test --filter=PasswordCompatibilityTest
+docker compose --profile test run --build --rm laravel_test php artisan test --filter=PasswordCompatibilityTest
 
-docker compose --profile test run --rm laravel_test php artisan test --filter=AuthenticationTest
+docker compose --profile test run --build --rm laravel_test php artisan test --filter=AuthenticationTest
 
-docker compose --profile test run --rm laravel_test php artisan test --filter=AuthenticationSecurityTest
+docker compose --profile test run --build --rm laravel_test php artisan test --filter=AuthenticationSecurityTest
 ```
 
 Run the complete Laravel regression suite:
 
 ```bash
-docker compose --profile test build laravel_test
-docker compose --profile test run --rm laravel_test php artisan test
+docker compose --profile test run --build --rm laravel_test php vendor/bin/phpunit
 ```
 
 ### Frontend Authentication Tests
@@ -590,18 +594,17 @@ VITE_AUTH_PROVIDER=laravel npm run build
 
 ### Complete Regression Coverage
 
-The Sprint 2 authentication implementation includes the following
-automated regression coverage:
+The Story 5 local regression run included all 87 authentication tests and 396 authorization tests within the 589 Laravel tests. PHPUnit reported 10,338 assertions. The browser checks below describe the earlier Story 4 authentication verification.
 
 | Test category               | Tests |
 | --------------------------- | ----: |
-| Laravel                     |   193 |
+| Laravel                     |   589 |
 | Express                     |   114 |
 | Existing standalone Node.js |     9 |
 | Authentication provider     |    11 |
 | Sanctum client              |    19 |
 | Authentication service      |    40 |
-| Total                       |   386 |
+| Total                       |   782 |
 
 GitHub Actions is configured to execute the existing Express and Laravel
 regression suites, standalone Node.js tests, frontend authentication
@@ -646,8 +649,7 @@ Before enabling Laravel authentication in production:
 - Configure trusted Sanctum domains and CORS origins.
 - Ensure session and cache storage are writable and protected.
 - Verify production authentication and session behavior.
-- Complete Laravel authorization and resource migration before replacing
-  Express as the default authentication provider.
+- Verify the policies on the migrated resource routes before replacing Express as the default authentication provider.
 
 Local development proxy configuration must not be treated as a
 production routing configuration.
@@ -660,3 +662,4 @@ deployment process.
 - [Project README](../README.md)
 - [Application Architecture](architecture.md)
 - [Database Migration](database-migration.md)
+- [Role-Based Authorization](authorization.md)

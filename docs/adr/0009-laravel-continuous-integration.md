@@ -98,3 +98,11 @@ Additional automated tests will accompany future Laravel development.
 - [ADR 0003 — Original Testing Framework](0003-testing-framework.md)
 - [ADR 0007 — Docker Development Environment](0007-docker-development-environment.md)
 - [ADR 0008 — Isolated MySQL Testing](0008-isolated-mysql-testing.md)
+
+---
+
+## Follow-up — December 22, 2026
+
+The existing Laravel job can discover the authorization tests through the configured Unit and Feature suites. Local verification passed 589 PHPUnit tests, including 396 for Issue #26. Verify the branch's `laravel_test` and `test` checks separately before merging. See the [local results](../authorization.md#13-authorization-verification).
+
+See [ADR 0012 — Laravel Role-Based Authorization](0012-laravel-role-based-authorization.md).

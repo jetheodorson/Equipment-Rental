@@ -140,3 +140,11 @@ An alternative hosting environment may be selected if the existing DreamHost env
 - [ADR 0006 — Transitional Backend Architecture](0006-transitional-backend-architecture.md)
 
 This proposed decision establishes a potential replacement for the historical deployment strategy documented in ADR 0004.
+
+---
+
+## Follow-up — December 22, 2026
+
+DreamHost remains the proposed host. Before deployment, verify that each migrated route uses the intended session middleware and policy. Check permitted writes, denials, borrower privacy and revocation on staging as described in the [deployment guide](../deployment.md#resource-authorization-verification-in-staging).
+
+See [ADR 0012 — Laravel Role-Based Authorization](0012-laravel-role-based-authorization.md).

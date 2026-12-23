@@ -8,6 +8,8 @@
 
 **Sprint 2 · Laravel Authentication** — Laravel session-based authentication is implemented using Laravel Sanctum, the web authentication guard and the existing Eloquent User model. Existing bcrypt credential compatibility, active account enforcement, approved authentication response attributes, session management and account revocation during session retrieval have been verified. The authentication implementation uses the existing application schema without requiring additional database migrations.
 
+**Sprint 2 · Issue #26** — Laravel uses the existing account and loan columns for authorization. No schema migration, backfill, role conversion or new grants are required. The [permission matrix](authorization.md#4-resource-permission-matrix) maps the Express operations to Laravel policy methods.
+
 **Starting Express no longer runs migrations.** Provision the schema explicitly before serving requests. Never run the Express SQL runner against a Laravel-created database.
 
 ## 1. Current environments
@@ -209,7 +211,7 @@ Inactive accounts are prevented from authenticating.
 
 Current session retrieval reflects account information and role changes retrieved from the database. Sessions associated with inactive or deleted accounts are invalidated when the session endpoint detects the account change.
 
-Resource-specific authorization and account status enforcement on subsequently migrated protected endpoints remain separate requirements.
+The shared session service also handles revocation for `auth.active`. Story 5 verified this behavior on protected HTTP test routes. Each migrated resource route still needs the middleware and an operation-specific authorization check.
 
 #### Session storage compatibility
 
@@ -231,6 +233,19 @@ Laravel development sessions and authentication rate limiter storage operate ind
 Existing Express sessions do not automatically transfer to Laravel.
 
 The current Laravel authentication implementation has been verified for login, logout, session retrieval, session expiration, session invalidation and account revocation during session retrieval.
+
+### Authorization and record preservation
+
+| Existing data | How Laravel uses it | What to check during migration |
+| --- | --- | --- |
+| `users.id`, `users.role`, `users.is_active` | The web guard resolves the user. Gates check the current role and active flag. | Preserve identifiers, activation state and all three exact role strings. |
+| `loans.borrower_id` | The current user's `loans()` relationship limits personal loan reads. | Verify two borrowers with distinct loans cannot see each other's records. |
+| `loans.return_date`, `loans.due_date` | A null return date selects outstanding loans. Dates before MySQL `CURDATE()` count as overdue. | Include loans due yesterday, today and later. Keep returned rows in history. |
+| `loans.equipment_id`, `equipment.name` | The borrower query joins the item name without exposing internal identifiers. | Preserve equipment associations, historical references and foreign keys. |
+
+`BorrowerLoanQuery` returns the item name, checkout date, due date and status. The query omits internal identifiers, return notes and other account details. Isolated tests compare the users, equipment and loans tables before and after reading the collection.
+
+For Lab Staff updates, validate both the current and requested role. When adding production writes, preserve the Express restriction on the row being changed. Use a conditional write or lock and recheck the target within the transaction. A policy decision made before another request promotes the target can become stale. Preserve the self-deletion check and foreign key restrictions.
 
 ### Remaining authentication and authorization requirements
 
@@ -404,9 +419,8 @@ From the repository root, provide the Compose session secret and backend environ
 
 ```bash
 docker compose --profile test config --quiet
-docker compose build laravel_test test
-docker compose run --rm laravel_test
-docker compose run --rm test
+docker compose --profile test run --build --rm laravel_test php vendor/bin/phpunit
+docker compose --profile test run --build --rm test
 npm run test:dates
 npm run test:loan-display
 npm run test:dashboard
@@ -474,11 +488,11 @@ Laravel authentication testing extends the existing isolated MySQL verification 
 Run the individual authentication test suites:
 
 ```bash
-docker compose --profile test run --rm laravel_test php artisan test --filter=PasswordCompatibilityTest
+docker compose --profile test run --build --rm laravel_test php artisan test --filter=PasswordCompatibilityTest
 
-docker compose --profile test run --rm laravel_test php artisan test --filter=AuthenticationTest
+docker compose --profile test run --build --rm laravel_test php artisan test --filter=AuthenticationTest
 
-docker compose --profile test run --rm laravel_test php artisan test --filter=AuthenticationSecurityTest
+docker compose --profile test run --build --rm laravel_test php artisan test --filter=AuthenticationSecurityTest
 ```
 
 Authentication compatibility verification includes:
@@ -514,7 +528,7 @@ See the [Authentication and API Reference](authentication.md#automated-verificat
 Run these commands in order. Continue only if the fresh installation test passes. The second command overrides the normal Express test startup to skip the SQL runner.
 
 ```bash
-docker compose run --rm laravel_test php artisan test --filter=test_fresh_installation_creates_baseline_schema
+docker compose run --build --rm laravel_test php artisan test --filter=test_fresh_installation_creates_baseline_schema
 docker compose run --rm --no-deps \
   -e DB_HOST=db_test -e DB_NAME=equipment_rental_test \
   -e DB_USER=laravel_test -e DB_PASSWORD=laravel_test_password \
@@ -608,7 +622,7 @@ The independent local development seeding rehearsal verified five users, ten equ
 
 The original persistent development database and production databases were not modified.
 
-### Laravel authentication local verification
+### Story 4 authentication verification
 
 Laravel authentication implementation extended the existing Sprint 2 regression suite while preserving the application database schema and isolated testing infrastructure.
 
@@ -662,7 +676,19 @@ The original persistent development database and application volumes were preser
 
 These verification results establish authentication compatibility within the tested development environments.
 
-Authentication against an adopted copy of the actual persistent development database, Laravel resource authorization and production authentication behavior remain separate verification requirements.
+The original persistent database still requires a separate adoption rehearsal and application-level verification. Production authentication and authorization checks remain pending.
+
+### Story 5 authorization verification
+
+The full local PHPUnit run passed 589 tests with 10,338 assertions, including 396 new authorization tests. The combined local total reached 782 tests across Laravel, Express and Node.js. The [test inventory](authorization.md#13-authorization-verification) separates policy checks from MySQL and HTTP coverage.
+
+Run the borrower database and HTTP tests against the disposable database from the repository root.
+
+```bash
+docker compose --profile test run --build --rm laravel_test php vendor/bin/phpunit --filter 'BorrowerLoanQueryTest|BorrowerAuthorizationTest'
+```
+
+These two classes each passed 15 tests. They verify ownership, limited response fields and historical record preservation. The staff and user HTTP tests check authorization on temporary routes. Successful writes, concurrent account updates and rollback behavior require verification when the application handlers are implemented.
 
 ### Database backup and restoration procedure
 
@@ -1056,7 +1082,7 @@ Development seeder environment restrictions, database connection safeguards, dup
 
 Laravel authentication, existing bcrypt credential compatibility, login, logout, session retrieval, session expiration, inactive account rejection, session revocation during session retrieval and API-level credential exclusion have been verified through automated testing and isolated development verification.
 
-Authentication implementation does not establish completion of Laravel resource authorization or account administration workflows.
+Story 5 verified role policies, protected test requests and the borrower read query. Sprint 3 will connect those checks to application endpoints and database writes.
 
 Before completing the authentication and database transition:
 
@@ -1079,7 +1105,7 @@ Production database recovery, DreamHost hosting compatibility and production dep
 
 Laravel session-based authentication is implemented using the existing application schema, Eloquent User model and compatible bcrypt credentials.
 
-The remaining Sprint 2 work establishes Laravel role-based authorization and completes authentication and database security verification while preserving the verified database schema, Eloquent relationships and development seeding safeguards.
+Issue #26 adds Laravel authorization without changing the schema. The remaining Sprint 2 security review covers authentication and database safeguards.
 
 Sprint 3 migrates equipment, user administration, borrower and loan workflows while preserving the verified database rules, authentication requirements and historical application relationships.
 
@@ -1087,14 +1113,15 @@ Sprint 4 rehearses deployment and recovery on staging with the intended DreamHos
 
 The isolated database recovery and development seeding procedures established during Issue #24 provide the foundation for subsequent persistent database adoption and production recovery verification.
 
-The Laravel authentication implementation provides the foundation for subsequent protected resource migration, authorization enforcement and production authentication verification.
+Use the [resource migration checklist](authorization.md#14-resource-migration-checklist) when connecting each workflow to Laravel.
 
-Express remains the default authentication provider until Laravel authorization and application resource migration are complete.
+Express remains the default authentication provider until the migrated resource routes enforce the policies and pass end-to-end verification.
 
 Adoption of the original persistent development database and production deployment remain pending.
 
 - [Application architecture](architecture.md)
 - [Authentication and API Reference](authentication.md)
+- [Role-Based Authorization](authorization.md)
 - [Isolated MySQL testing](adr/0008-isolated-mysql-testing.md)
 - [UI data formatting and dashboard helpers](ui-design-system.md)
 - [Production deployment guide](deployment.md)

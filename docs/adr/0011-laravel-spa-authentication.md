@@ -562,3 +562,13 @@ A separate architectural decision should be considered if future requirements in
 This decision extends the Laravel backend migration established in ADR 0005 and the transitional architecture established in ADR 0006.
 
 The original MySQL database decision established in ADR 0002 remains applicable.
+
+---
+
+## Follow-up — December 22, 2026
+
+The authentication decision and the verification counts above describe Story 4. Story 5 moved web guard lookup and session invalidation into `SessionAuthenticationService`. The session endpoint still reports a signed-out state with HTTP 200. Resource routes using `auth.active` return 401 for a missing or revoked identity. A denied permission returns 403.
+
+Laravel now implements the role gates, model policies and borrower query. The application resource endpoints remain scheduled for Sprint 3. The [authorization guide](../authorization.md) records current test results and the rollout boundary.
+
+See [ADR 0012 — Laravel Role-Based Authorization](0012-laravel-role-based-authorization.md).

@@ -103,3 +103,11 @@ Automated tests currently verify:
 - [ADR 0002 — Database](0002-database.md)
 - [ADR 0007 — Docker Development Environment](0007-docker-development-environment.md)
 - [ADR 0009 — Laravel Continuous Integration](0009-laravel-continuous-integration.md)
+
+---
+
+## Follow-up — December 22, 2026
+
+Both test runners now use disposable MySQL services. Laravel uses `db_test` and Express uses `db_express_test`. Story 5 checks the actual Laravel write connection before resetting tables and verifies personal loan isolation with two borrowers. See the [database verification procedure](../database-migration.md#6-verification-and-recovery).
+
+See [ADR 0012 — Laravel Role-Based Authorization](0012-laravel-role-based-authorization.md).

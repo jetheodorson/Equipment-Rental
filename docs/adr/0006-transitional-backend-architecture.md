@@ -104,3 +104,11 @@ The transitional architecture will be retired when:
 
 - [ADR 0005 — Laravel Backend Migration](0005-laravel-backend-migration.md)
 - [ADR 0007 — Docker Development Environment](0007-docker-development-environment.md)
+
+---
+
+## Follow-up — December 22, 2026
+
+The frontend still defaults to Express. Selecting Laravel provides session authentication and the landing page. Laravel's HTTP authorization tests register temporary endpoints within PHPUnit. They do not expose a second application API or share an Express session. Verify each [migrated workflow](../authorization.md#14-resource-migration-checklist) before switching providers.
+
+See [ADR 0012 — Laravel Role-Based Authorization](0012-laravel-role-based-authorization.md).
