@@ -71,36 +71,36 @@ For local installation and development instructions, see the [Project README](..
 
 ## 2. User Roles and Permissions
 
-The following permissions describe the existing application workflows for each account role.
+Use this table for the rental features currently available through Express. In Laravel mode you can sign in, return to an existing session, see the landing page and sign out. The equipment, loan and user management pages will become available as those workflows move to Laravel.
 
-During the backend migration, some features may be temporarily unavailable when accessing the Laravel authentication configuration.
-
-An unavailable feature does not necessarily indicate that your account permissions have changed.
-
-Contact an authorized staff member or application administrator if you believe you are missing access to functionality required for your responsibilities.
+If you can sign in but see only the landing page, check which configuration your administrator has enabled before requesting a role change.
 
 | Functionality              | Borrower | Lab Staff | Department Lead |
 | -------------------------- | -------- | --------- | --------------- |
 | View equipment             | Yes      | Yes       | Yes             |
-| View personal loans        | Yes      | No        | No              |
+| View own outstanding loans | Yes      | No        | No              |
 | Add equipment              | No       | Yes       | Yes             |
 | Edit equipment             | No       | Yes       | Yes             |
 | Delete eligible equipment  | No       | Yes       | Yes             |
 | Check out equipment        | No       | Yes       | Yes             |
 | Check in equipment         | No       | Yes       | Yes             |
+| View all and active loans  | No       | Yes       | Yes             |
 | View overdue loans         | No       | Yes       | Yes             |
+| View registered users      | No       | Yes       | Yes             |
 | View equipment history     | No       | Yes       | Yes             |
 | Manage borrower accounts   | No       | Yes       | Yes             |
 | Manage staff accounts      | No       | No        | Yes             |
 | Assign staff roles         | No       | No        | Yes             |
 | View borrower loan history | No       | Yes       | Yes             |
+| View active borrower loans | No       | Yes       | Yes             |
+| Delete own account         | No       | No        | No              |
 
 ### 2.1 Account Management Restrictions
 
 - Lab Staff can view registered users and manage borrower accounts.
-- Lab Staff cannot create, modify, or delete staff accounts.
+- Lab Staff can reactivate inactive borrowers. They cannot change an account’s role or create, edit or delete a Lab Staff or Department Lead account.
 - Department Leads can manage borrower and staff accounts.
-- Only Department Leads can assign staff roles.
+- Ask a Department Lead to promote a borrower or change staff access.
 - Users cannot delete their own accounts.
 
 ### 2.2 Account Status
@@ -111,15 +111,13 @@ An active account is required to sign in.
 
 Deactivated accounts cannot establish a new authenticated session.
 
-If an account is deactivated while a user is signed in, the application may end the existing session when the account status is checked again.
-
-Laravel authentication checks the current account status when retrieving an existing session.
+When an account is deactivated, the next protected request or session check ends access. The server also checks for deleted accounts.
 
 Account deactivation preserves historical equipment and loan records.
 
 If your account has been deactivated or you believe your account status is incorrect, contact an authorized staff member or application administrator.
 
-After an account is reactivated, you may need to sign in again.
+Once a session has been revoked, sign in again after your account is reactivated.
 
 ### 2.3 Authorization
 
@@ -127,11 +125,12 @@ Application permissions are determined by the authenticated user's assigned role
 
 The application server enforces access restrictions for protected application functionality.
 
-Attempting to access restricted functionality may result in an access-denied message.
-
-During the Laravel migration, application functionality may also be unavailable because the corresponding feature has not yet been migrated.
-
-If your assigned role changes, refresh the application or sign in again to retrieve your current account information.
+| What happened | What to do |
+| --- | --- |
+| The application asks you to sign in again (401). | Sign in. If your account is inactive, contact an administrator. |
+| You are signed in and see Access Denied (403). | Check the permissions table above. Staff should use the loan management pages for borrower information. |
+| You can reach only the Laravel landing page. | Ask whether the workflow is available in the selected configuration. |
+| Your role changed while you were signed in. | Refresh the page to update the menu. The server uses the current role on the next protected request. |
 
 Contact an authorized staff member if your available permissions do not match your assigned responsibilities.
 
@@ -318,9 +317,9 @@ Contact a staff member to borrow or return equipment.
 3. Check the checkout date, due date, and loan status.
 4. Return equipment by its assigned due date.
 
-Active loans represent equipment that has not yet been returned. Overdue loans indicate equipment that has passed its required return date.
+My Loans lists your outstanding items in order of due date. Each entry shows the item name, checkout date, due date and status. An item due today becomes overdue the following day if it is still out. Returned items leave this view and remain in the loan history available to authorized staff.
 
-If you have no outstanding loans, the application displays an empty-state message.
+If you have no outstanding loans, the application displays “You currently have no active loans.”
 
 Borrowers cannot access another borrower's loan records or perform administrative operations.
 
@@ -490,8 +489,7 @@ and review loan information.
 
 ![User Management](screenshots/10-users-list.png)
 
-Lab Staff can manage borrower accounts. Staff account management
-and staff role assignments require Department Lead permissions.
+Lab Staff can view the user list and manage borrowers. When editing a borrower, keep the role set to Borrower. Ask a Department Lead to change a role or manage a staff account. To retain an account and its loan history while ending access, deactivate the account.
 
 ### 7.1 Creating a User
 
