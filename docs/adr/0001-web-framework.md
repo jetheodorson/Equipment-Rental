@@ -15,3 +15,11 @@ By choosing Express, we are giving up some built-in features offered by larger f
 
 Team Competency:
 Several team members already have experience with JavaScript, Node.js, and React, allowing the team to begin development quickly without a significant learning curve.
+
+---
+
+## Follow-up — December 22, 2026
+
+The independent application continues to use React and Express for the existing rental workflows. [ADR 0005](0005-laravel-backend-migration.md) records the move to Laravel. The Laravel policies now cover the original Express permission rules while the application routes remain in Express.
+
+See [ADR 0012 — Laravel Role-Based Authorization](0012-laravel-role-based-authorization.md).

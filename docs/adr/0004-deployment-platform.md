@@ -13,3 +13,11 @@ OVHcloud provides affordable VPS hosting and gives us control over our server en
 
 What We Are Giving Up:
 By choosing OVHcloud VPS hosting, we are responsible for configuring, maintaining, and securing our own server. Other platforms offer more automated deployment and server management features.
+
+---
+
+## Follow-up — December 22, 2026
+
+This record describes the original deployment. The independent project is evaluating DreamHost under [ADR 0010](0010-dreamhost-production-hosting.md). The local policy results do not establish production access control on either platform. See the [staging checks](../deployment.md#resource-authorization-verification-in-staging).
+
+See [ADR 0012 — Laravel Role-Based Authorization](0012-laravel-role-based-authorization.md).

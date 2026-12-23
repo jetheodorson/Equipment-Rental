@@ -93,3 +93,11 @@ Laravel source-code bind mounts allow most application changes to be tested with
 - [ADR 0005 — Laravel Backend Migration](0005-laravel-backend-migration.md)
 - [ADR 0006 — Transitional Backend Architecture](0006-transitional-backend-architecture.md)
 - [ADR 0008 — Isolated MySQL Testing](0008-isolated-mysql-testing.md)
+
+---
+
+## Follow-up — December 22, 2026
+
+The development service mounts `./backend` directly. The test runner copies source at image build time. After editing middleware, policies or tests, use `docker compose --profile test run --build --rm laravel_test php vendor/bin/phpunit` so the runner includes the changes. A stale image can omit newly added tests.
+
+See [ADR 0012 — Laravel Role-Based Authorization](0012-laravel-role-based-authorization.md).

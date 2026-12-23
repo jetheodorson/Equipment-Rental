@@ -114,3 +114,11 @@ The Express production runtime can be retired following successful migration and
 - [ADR 0010 — DreamHost Production Hosting](0010-dreamhost-production-hosting.md)
 
 This decision revises the original backend technology direction established in ADR 0001 while retaining React as the frontend framework.
+
+---
+
+## Follow-up — December 22, 2026
+
+The Laravel backend now implements middleware, role gates, three model policies and an authenticated borrower query. The next migration step connects these components to the application routes. [The endpoint matrix](../authorization.md#4-resource-permission-matrix) maps the operations still served by Express.
+
+See [ADR 0012 — Laravel Role-Based Authorization](0012-laravel-role-based-authorization.md).
