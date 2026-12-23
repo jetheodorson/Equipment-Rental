@@ -200,6 +200,89 @@ for (const provider of ["express", "laravel"]) {
       );
     });
 
+    /**
+     * Verify that both authentication providers accept all recognized
+     * application roles during login and session restoration.
+     */
+    for (const role of ["borrower", "lab_staff", "department_lead"]) {
+      test(`Login accepts the ${role} role`, async () => {
+        const user = { ...testUser, role };
+
+        mockRequests({
+          message: "Login successful",
+          user,
+        });
+
+        const result = await auth.login(
+          credentials.email,
+          credentials.password,
+        );
+
+        assert.deepEqual(result.user, user);
+      });
+
+      test(`Session restoration accepts the ${role} role`, async () => {
+        const user = { ...testUser, role };
+
+        mockRequests({
+          loggedIn: true,
+          user,
+        });
+
+        const result = await auth.getSession();
+
+        assert.deepEqual(result, {
+          loggedIn: true,
+          user,
+        });
+      });
+    }
+
+    /**
+     * Reject obsolete, unrecognized, and malformed authentication
+     * roles before they can enter frontend authentication state.
+     */
+    const invalidRoles = [
+      ["legacy administrator", "admin"],
+      ["legacy staff", "staff"],
+      ["unrecognized", "superuser"],
+      ["incorrect capitalization", "BORROWER"],
+      ["surrounding whitespace", " borrower "],
+      ["empty string", ""],
+      ["null", null],
+      ["missing", undefined],
+      ["numeric", 1],
+      ["boolean", true],
+      ["array", ["department_lead"]],
+      ["object", { role: "department_lead" }],
+    ];
+
+    for (const [description, role] of invalidRoles) {
+      test(`Login rejects ${description} roles`, async () => {
+        mockRequests({
+          message: "Login successful",
+          user: { ...testUser, role },
+        });
+
+        await assert.rejects(
+          auth.login(credentials.email, credentials.password),
+          /Invalid authentication response/,
+        );
+      });
+
+      test(`Session restoration rejects ${description} roles`, async () => {
+        mockRequests({
+          loggedIn: true,
+          user: { ...testUser, role },
+        });
+
+        await assert.rejects(
+          auth.getSession(),
+          /Invalid authentication response/,
+        );
+      });
+    }
+
     test("Authentication errors preserve HTTP status without fallback", async () => {
       const requests = mockRequests(
         { error: "Invalid email or password" },

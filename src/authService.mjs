@@ -2,6 +2,11 @@ import { api, laravelApi } from "./api.js";
 import { usesLaravelAuth } from "./authProvider.mjs";
 
 /**
+ * Recognized application roles shared by Express and Laravel.
+ */
+const VALID_ROLES = Object.freeze(["borrower", "lab_staff", "department_lead"]);
+
+/**
  * Select the authentication client configured for the application.
  */
 const authClient = usesLaravelAuth ? laravelApi : api;
@@ -17,7 +22,7 @@ function validateUser(user) {
     user.id <= 0 ||
     typeof user.name !== "string" ||
     typeof user.email !== "string" ||
-    typeof user.role !== "string"
+    !VALID_ROLES.includes(user.role)
   ) {
     throw new Error("Invalid authentication response.");
   }
