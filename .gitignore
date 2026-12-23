@@ -1,4 +1,7 @@
 node_modules/
+# Protect local environment configuration and credentials.
 .env
+.env.*
+!.env.example
 dist/
 sessions.sqlite

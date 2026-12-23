@@ -82,7 +82,7 @@ services:
   app:
     build: .
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     environment:
       WEB_SERVER_PORT: 3000
       DB_HOST: db
@@ -92,6 +92,9 @@ services:
       DB_NAME: equipment_checkout
       SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET must be set}
       SECURE_COOKIES: ${SECURE_COOKIES:-false}
+      # Temporary Laravel-to-Express authentication bridge.
+      AUTH_BRIDGE_ENABLED: ${AUTH_BRIDGE_ENABLED:-false}
+      AUTH_BRIDGE_SECRET: ${AUTH_BRIDGE_SECRET:-}
     depends_on:
       db:
         condition: service_healthy
@@ -116,6 +119,10 @@ services:
       DB_DATABASE: equipment_checkout
       DB_USERNAME: testuser
       DB_PASSWORD: testpassword
+      # Temporary authenticated access to unmigrated Express resources.
+      AUTH_BRIDGE_ENABLED: ${AUTH_BRIDGE_ENABLED:-false}
+      AUTH_BRIDGE_SECRET: ${AUTH_BRIDGE_SECRET:-}
+      AUTH_BRIDGE_URL: http://app:3000
     volumes:
       - ./backend:/app
       - laravel_vendor:/app/vendor
