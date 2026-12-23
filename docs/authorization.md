@@ -1,5 +1,14 @@
 # Equipment Rental — Authorization
 
+**Sprint 2 · Story 5 · [Issue #26](https://github.com/jetheodorson/Equipment-Rental/issues/26)**
+
+Express still serves all 18 rental resource operations. Laravel implements the permission rules and the personal loan query. The HTTP tests exercise them through temporary routes. Sprint 3 will apply them to the application routes as each workflow moves to Laravel.
+
+- [Express endpoints and corresponding Laravel policy abilities](#4-resource-permission-matrix)
+- [Laravel request handling and policy rules](#12-laravel-authorization)
+- [Verification and test coverage](#13-authorization-verification)
+- [Remaining integration work](#14-resource-migration-checklist)
+
 ## 1. Overview
 
 This document describes the role-based authorization requirements, resource
@@ -33,9 +42,7 @@ Express remains responsible for existing application resource authorization
 until the corresponding Laravel functionality has been implemented and
 verified.
 
-The authorization requirements documented below describe the existing
-Express implementation and establish the compatibility requirements for
-Laravel.
+Express defines the existing permission rules and response examples in sections 2–10. The Laravel policy column in section 4 maps each operation to the corresponding implementation. Sections 11–14 cover the transition and the checks still needed for live routes.
 
 ## 2. Application Roles
 
@@ -151,13 +158,13 @@ ownership, validation, and database restrictions apply where documented.
 
 ### 4.1 Equipment Permissions
 
-| Method | Endpoint                 | Borrower | Lab Staff | Department Lead |
-| ------ | ------------------------ | -------- | --------- | --------------- |
-| GET    | `/equipment`             | Yes      | Yes       | Yes             |
-| GET    | `/equipment/:id/history` | No       | Yes       | Yes             |
-| POST   | `/equipment`             | No       | Yes       | Yes             |
-| PUT    | `/equipment/:id`         | No       | Yes       | Yes             |
-| DELETE | `/equipment/:id`         | No       | Yes       | Yes             |
+| Method | Endpoint                 | Borrower | Lab Staff | Department Lead | Laravel policy ability |
+| ------ | ------------------------ | -------- | --------- | --------------- | --- |
+| GET    | `/equipment`             | Yes      | Yes       | Yes             | `EquipmentPolicy::viewAny` |
+| GET    | `/equipment/:id/history` | No       | Yes       | Yes             | `EquipmentPolicy::viewHistory` |
+| POST   | `/equipment`             | No       | Yes       | Yes             | `EquipmentPolicy::create` |
+| PUT    | `/equipment/:id`         | No       | Yes       | Yes             | `EquipmentPolicy::update` |
+| DELETE | `/equipment/:id`         | No       | Yes       | Yes             | `EquipmentPolicy::delete` |
 
 All authenticated users with recognized roles can browse equipment,
 including equipment availability, condition, and assigned locations.
@@ -170,17 +177,17 @@ constraints.
 
 ### 4.2 Loan Permissions
 
-| Method | Endpoint                               | Borrower | Lab Staff | Department Lead |
-| ------ | -------------------------------------- | -------- | --------- | --------------- |
-| GET    | `/loans/my`                            | Yes      | No        | No              |
-| GET    | `/loans`                               | No       | Yes       | Yes             |
-| GET    | `/loans/checkout-options`              | No       | Yes       | Yes             |
-| GET    | `/loans/active`                        | No       | Yes       | Yes             |
-| GET    | `/loans/overdue`                       | No       | Yes       | Yes             |
-| GET    | `/loans/borrower/:borrower_id`         | No       | Yes       | Yes             |
-| GET    | `/loans/borrower/history/:borrower_id` | No       | Yes       | Yes             |
-| POST   | `/loans/checkout`                      | No       | Yes       | Yes             |
-| PATCH  | `/loans/:id/return`                    | No       | Yes       | Yes             |
+| Method | Endpoint                               | Borrower | Lab Staff | Department Lead | Laravel policy ability |
+| ------ | -------------------------------------- | -------- | --------- | --------------- | --- |
+| GET    | `/loans/my`                            | Yes      | No        | No              | `LoanPolicy::viewMyLoans` |
+| GET    | `/loans`                               | No       | Yes       | Yes             | `LoanPolicy::viewAny` |
+| GET    | `/loans/checkout-options`              | No       | Yes       | Yes             | `LoanPolicy::viewCheckoutOptions` |
+| GET    | `/loans/active`                        | No       | Yes       | Yes             | `LoanPolicy::viewActiveLoans` |
+| GET    | `/loans/overdue`                       | No       | Yes       | Yes             | `LoanPolicy::viewOverdueLoans` |
+| GET    | `/loans/borrower/:borrower_id`         | No       | Yes       | Yes             | `LoanPolicy::viewBorrowerLoans` |
+| GET    | `/loans/borrower/history/:borrower_id` | No       | Yes       | Yes             | `LoanPolicy::viewBorrowerHistory` |
+| POST   | `/loans/checkout`                      | No       | Yes       | Yes             | `LoanPolicy::checkout` |
+| PATCH  | `/loans/:id/return`                    | No       | Yes       | Yes             | `LoanPolicy::returnEquipment` |
 
 Borrowers can retrieve their own outstanding loans through the dedicated
 personal loan endpoint.
@@ -193,12 +200,12 @@ Lead permissions.
 
 ### 4.3 User Administration Permissions
 
-| Method | Endpoint     | Borrower | Lab Staff      | Department Lead |
-| ------ | ------------ | -------- | -------------- | --------------- |
-| GET    | `/users`     | No       | Yes            | Yes             |
-| POST   | `/users`     | No       | Borrowers only | Yes             |
-| PUT    | `/users/:id` | No       | Borrowers only | Yes             |
-| DELETE | `/users/:id` | No       | Borrowers only | Yes             |
+| Method | Endpoint     | Borrower | Lab Staff      | Department Lead | Laravel policy ability |
+| ------ | ------------ | -------- | -------------- | --------------- | --- |
+| GET    | `/users`     | No       | Yes            | Yes             | `UserPolicy::viewAny` |
+| POST   | `/users`     | No       | Borrowers only | Yes             | `UserPolicy::create` |
+| PUT    | `/users/:id` | No       | Borrowers only | Yes             | `UserPolicy::update` |
+| DELETE | `/users/:id` | No       | Borrowers only | Yes             | `UserPolicy::delete` |
 
 User administration operations are subject to additional account management
 restrictions.
@@ -599,8 +606,7 @@ The reviewed tests establish regression expectations for:
 
 The reviewed Express tests use mocked database operations.
 
-Laravel authorization verification must additionally exercise applicable
-authorization behavior against the isolated MySQL testing environment.
+The Laravel tests also exercise session revocation, ownership and HTTP access with an isolated MySQL database. See [Authorization verification](#13-authorization-verification).
 
 ## 11. Transitional Architecture
 
@@ -627,7 +633,125 @@ authentication, account status, role, and ownership requirements.
 
 Existing Express functionality must remain operational during migration.
 
-## 12. Related Documentation
+## 12. Laravel Authorization
+
+### 12.1 Request processing
+
+The following sequence describes the protected routes registered by the HTTP tests. The session endpoint has its own contract and remains accessible to guests.
+
+1. The `web` middleware group starts the session. The application uses the same web guard as login and session restoration.
+2. `EnsureActiveAuthenticatedUser` runs under the alias `auth.active`. It first checks that the request has session support. `SessionAuthenticationService` resolves the current account through the web guard. If a session references a deleted user, or the account is inactive, the service logs out the guard, invalidates the session and regenerates the CSRF token.
+3. The middleware returns HTTP 401 for a missing or revoked identity and HTTP 403 for an unrecognized role. `UserRole::tryFrom()` recognizes only the three exact database values in section 2.
+4. The priority configured in `backend/bootstrap/app.php` places this check before `SubstituteBindings`. A guest requesting a missing bound model receives 401. A signed-in user can reach model binding, which can return 404 before a policy runs.
+5. The route or handler authorizes the operation through the relevant policy. A valid identity with insufficient permission receives 403 when the policy denies the request. An allowed operation can proceed to validation, data access and business rules.
+
+For state-changing requests, CSRF protection can reject a request before these checks. The HTTP permission matrix tests use the normal PHPUnit CSRF exemption. Verify CSRF separately when integrating real write routes.
+
+### 12.2 Role gates
+
+`AppServiceProvider::configureAuthorizationGates()` registers three gates. Each gate checks `is_active` and compares the stored role against the string values in `App\Enums\UserRole`. The model continues to expose `role` as a string.
+
+| Gate | Borrower | Lab Staff | Department Lead |
+| --- | --- | --- | --- |
+| `access-borrower` | Allow | Deny | Deny |
+| `access-staff` | Deny | Allow | Allow |
+| `access-department-lead` | Deny | Deny | Allow |
+
+Guest, inactive and unrecognized accounts receive no gate permissions. The staff gate groups two roles for shared operations. A Department Lead cannot use the borrower-only collection or override the self-deletion rule.
+
+### 12.3 Policy decisions
+
+Laravel discovers the three policies under `backend/app/Policies/`. The [permission matrix](#4-resource-permission-matrix) lists their abilities.
+
+- **UserPolicy** allows both staff roles to list users. Creation requires the requested role. Updates require a target account and the requested role. Lab Staff may only update an existing borrower who remains a borrower. This includes reactivating an inactive borrower. Every account is protected from self-deletion, including when a different model instance resolves to the same account.
+- **EquipmentPolicy** permits inventory browsing by all three active roles. Only staff roles can create, update or delete equipment or read its loan history. A successful policy check leaves the database free to reject a deletion that conflicts with loan history.
+- **LoanPolicy** reserves `viewMyLoans` for borrowers. Its separate `viewOwnLoan` check requires a matching borrower ID and an explicitly loaded, null `return_date`. A missing ownership or return field denies access. Staff permissions cover the eight management operations in section 4.2, including checkout and return. The checkout workflow must still check borrower eligibility and equipment availability.
+
+### 12.4 Personal loan data
+
+`BorrowerLoanQuery::outstandingForAuthenticatedBorrower()` takes no arguments. It reads the signed-in user from the web guard, requires a persisted user with an identifier and authorizes `viewMyLoans`. It has no parameter for selecting another borrower.
+
+The query starts from the authenticated user's `loans()` relationship. MySQL restricts the result by `borrower_id` and excludes rows with a return date. It joins equipment to obtain the item name and returns only the four fields in [section 6.3](#63-personal-loan-response-fields). The query orders results by ascending due date. An item due today stays active until the database calendar date advances past its due date.
+
+The query enforces ownership in SQL for the whole collection. The individual `viewOwnLoan` policy is available for checks on a single model. The query returns an empty collection when appropriate. The HTTP handler supplies the empty-state message shown in [section 6.4](#64-empty-personal-loan-results).
+
+### 12.5 Response contracts
+
+| Request or condition | Verified Laravel behavior |
+| --- | --- |
+| Guest or revoked session on `GET /api/session` | HTTP 200 with `loggedIn: false` and `user: null` |
+| No usable identity on an `auth.active` route | HTTP 401 with `{"error":"Authentication required"}` |
+| Active account with an unknown role | HTTP 403 with `{"error":"Unrecognized role"}` |
+| Recognized role denied by a policy | HTTP 403 on the tested JSON requests |
+| Authorized request for a missing bound model | HTTP 404 |
+| Authorized staff or account operation in a test route | HTTP 200 confirms permission to proceed |
+
+The [Express examples](#8-authentication-and-authorization-responses) describe the legacy error bodies. The policy tests establish Laravel denial status codes. Production handlers still need response contract checks, including validation errors, conflicts and the handling of malformed IDs. A denied role assignment in a test handler does not set the future validation status for malformed input.
+
+## 13. Authorization Verification
+
+### 13.1 Test inventory
+
+| PHPUnit class | Tests | Primary checks |
+| --- | ---: | --- |
+| `UserRoleTest` | 18 | Exact role strings and invalid values |
+| `ActiveAuthenticatedUserTest` | 16 | Session checks, revocation, identity overrides and binding priority |
+| `AuthorizationGateTest` | 21 | Active, inactive, unknown and guest permissions |
+| `UserPolicyTest` | 82 | Role assignment, target restrictions and self-deletion |
+| `EquipmentPolicyTest` | 34 | Inventory access and history across equipment statuses |
+| `LoanPolicyTest` | 45 | Personal ownership and staff operations |
+| `BorrowerLoanQueryTest` | 15 | Isolated MySQL results, privacy, dates and preservation |
+| `BorrowerAuthorizationTest` | 15 | Session identity, personal results and denial responses |
+| `StaffAuthorizationTest` | 65 | Equipment and loan operations, role changes and binding |
+| `UserAuthorizationTest` | 85 | Administrative permissions, self-deletion and privilege changes |
+| **Story 5 total** | **396** | Included in the full Laravel suite |
+
+The December 22, 2026 local run passed 589 Laravel tests with 10,338 assertions, 114 Express tests and 79 Node.js tests. The 782 distinct tests include the 396 Story 5 cases. ESLint and both frontend provider builds passed.
+
+### 13.2 Reproduce the checks
+
+From the repository root, use the disposable test services. Rebuild after source edits because the test image copies the PHP files at build time. The MySQL tests reset known tables in `equipment_rental_test` on `db_test`.
+
+```bash
+docker compose --profile test run --build --rm laravel_test php vendor/bin/phpunit
+docker compose --profile test run --build --rm laravel_test php artisan route:list -vv
+```
+
+The first command runs the full Laravel suite. In the second command, the Story 5 application lists nine routes. The `/api/testing` routes exist only during tests. The application has no equipment, loan or user administration routes using `auth.active` at this stage.
+
+To focus on the personal loan query and its HTTP behavior, run the following command.
+
+```bash
+docker compose --profile test run --build --rm laravel_test php vendor/bin/phpunit --filter 'BorrowerLoanQueryTest|BorrowerAuthorizationTest'
+```
+
+### 13.3 Issue #26 review
+
+| Acceptance criteria | Evidence and scope |
+| --- | --- |
+| 1–3 · Existing permissions | Sections 2–5 document the original roles and all 18 operations. The enum and policy tests check compatibility. |
+| 4 · Laravel authorization mechanisms | Section 12 identifies the middleware, gates, policies and borrower query. |
+| 5 · Protected endpoints | Test routes enforce authentication. Enforcement on the application resource endpoints remains open until those routes are migrated. |
+| 6–8 · Three application roles | The gate, policy and HTTP matrices exercise allowed and denied operations for each role. |
+| 9 · Borrower privacy | The query and HTTP tests verify separate borrowers, outstanding items, field selection and rejected identity overrides. |
+| 10–11 · Server-side restrictions | Direct HTTP tests exercise staff and administrative decisions independently of React. Production writes still require the checks in section 14. |
+| 12–13 · HTTP status codes | Section 12.5 distinguishes protected requests from the session lookup. Repeat the denial checks on migrated endpoints. |
+| 14–15 · Automated verification | Section 13.1 lists the new cases and the complete local regression results. |
+| 16 · Documentation | This guide records the baseline and Laravel implementation. [ADR 0012](adr/0012-laravel-role-based-authorization.md) explains the design. |
+
+## 14. Resource Migration Checklist
+
+For each Sprint 3 workflow, verify the following against the actual Laravel route.
+
+- [ ] Start the session, enforce `auth.active` before model binding and apply the policy in section 4. Confirm the middleware order in `route:list -vv`.
+- [ ] Exercise allowed and denied requests directly as a guest and as each role. Include account deactivation, deletion and role changes between requests.
+- [ ] Verify input validation, CSRF behavior, error bodies and missing-resource responses. Check whether response differences disclose a protected record's existence.
+- [ ] Keep the borrower query scoped to the signed-in user. Confirm the response field list, empty state and cross-borrower isolation.
+- [ ] Preserve the target-role restriction during account writes. Recheck eligibility inside the transaction or constrain the write so a concurrent promotion cannot make a privileged account editable by Lab Staff.
+- [ ] Check successful writes and ensure rejected operations leave stored data unchanged. Retain foreign key protections and checkout and return transaction rules.
+- [ ] Verify the React workflow with Laravel before retiring the matching Express operation.
+
+## 15. Related Documentation
 
 - [Project README](../README.md)
 - [Application Architecture](architecture.md)
@@ -637,3 +761,4 @@ Existing Express functionality must remain operational during migration.
 - [User Guide](user-guide.md)
 - [ADR 0006 — Transitional Backend Architecture](adr/0006-transitional-backend-architecture.md)
 - [ADR 0011 — Laravel SPA Authentication](adr/0011-laravel-spa-authentication.md)
+- [ADR 0012 — Laravel Role-Based Authorization](adr/0012-laravel-role-based-authorization.md)
