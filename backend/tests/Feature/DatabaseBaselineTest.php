@@ -12,6 +12,14 @@ use Tests\TestCase;
 
 class DatabaseBaselineTest extends TestCase
 {
+
+    /**
+     * Restrict historical baseline verification to the original
+     * migration independently of subsequent Laravel migrations.
+     */
+    private const BASELINE_MIGRATION =
+        'database/migrations/2026_12_19_044708_establish_equipment_rental_baseline.php';
+
     /**
      * Verify database isolation before each baseline test.
      */
@@ -287,7 +295,7 @@ class DatabaseBaselineTest extends TestCase
         $before = $this->captureLegacyDatabaseSnapshot();
 
         try {
-            $this->artisan('migrate')->assertExitCode(0);
+            $this->artisan('migrate', ['--path' => [self::BASELINE_MIGRATION]])->assertExitCode(0);
 
             $this->fail(
                 'Laravel unexpectedly accepted an incompatible database.'
@@ -350,7 +358,7 @@ class DatabaseBaselineTest extends TestCase
         );
 
         // Execute the Laravel baseline migration.
-        $this->artisan('migrate')
+        $this->artisan('migrate', ['--path' => [self::BASELINE_MIGRATION]])
             ->assertExitCode(0);
 
         // Verify all application tables exist and contain no data.
@@ -373,7 +381,7 @@ class DatabaseBaselineTest extends TestCase
         $this->assertDatabaseCount('migrations', 1);
 
         // Verify repeated execution does not duplicate migrations.
-        $this->artisan('migrate')
+        $this->artisan('migrate', ['--path' => [self::BASELINE_MIGRATION]])
             ->assertExitCode(0);
 
         $this->assertDatabaseCount('migrations', 1);
@@ -505,7 +513,7 @@ class DatabaseBaselineTest extends TestCase
         $before = $this->captureLegacyDatabaseSnapshot();
 
         // Execute the Laravel baseline adoption.
-        $this->artisan('migrate')
+        $this->artisan('migrate', ['--path' => [self::BASELINE_MIGRATION]])
             ->assertExitCode(0);
 
         // Verify Laravel registered the baseline successfully.
@@ -527,7 +535,7 @@ class DatabaseBaselineTest extends TestCase
         );
 
         // Verify repeated execution does not modify existing data.
-        $this->artisan('migrate')
+        $this->artisan('migrate', ['--path' => [self::BASELINE_MIGRATION]])
             ->assertExitCode(0);
 
         $this->assertDatabaseCount('migrations', 1);
@@ -562,7 +570,7 @@ class DatabaseBaselineTest extends TestCase
         unset($before['app_setup']);
 
         try {
-            $this->artisan('migrate')->assertExitCode(0);
+            $this->artisan('migrate', ['--path' => [self::BASELINE_MIGRATION]])->assertExitCode(0);
 
             $this->fail(
                 'Laravel unexpectedly accepted an incomplete database.'
@@ -834,7 +842,7 @@ class DatabaseBaselineTest extends TestCase
             $this->createLegacyApplicationData();
         }
 
-        $this->artisan('migrate')
+        $this->artisan('migrate', ['--path' => [self::BASELINE_MIGRATION]])
             ->assertExitCode(0);
 
         if ($installation === 'fresh') {
@@ -896,7 +904,7 @@ class DatabaseBaselineTest extends TestCase
             $this->createLegacyApplicationData();
         }
 
-        $this->artisan('migrate')
+        $this->artisan('migrate', ['--path' => [self::BASELINE_MIGRATION]])
             ->assertExitCode(0);
 
         if ($installation === 'fresh') {
@@ -973,7 +981,7 @@ class DatabaseBaselineTest extends TestCase
             $this->createLegacyDatabase();
         }
 
-        $this->artisan('migrate')
+        $this->artisan('migrate', ['--path' => [self::BASELINE_MIGRATION]])
             ->assertExitCode(0);
 
         $this->createLegacyApplicationData();
@@ -1127,7 +1135,7 @@ class DatabaseBaselineTest extends TestCase
             $this->createLegacyApplicationData();
         }
 
-        $this->artisan('migrate')
+        $this->artisan('migrate', ['--path' => [self::BASELINE_MIGRATION]])
             ->assertExitCode(0);
 
         if ($installation === 'fresh') {
@@ -1196,7 +1204,7 @@ class DatabaseBaselineTest extends TestCase
             $this->createLegacyApplicationData();
         }
 
-        $this->artisan('migrate')
+        $this->artisan('migrate', ['--path' => [self::BASELINE_MIGRATION]])
             ->assertExitCode(0);
 
         if ($installation === 'fresh') {
