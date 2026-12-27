@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuthBridgeController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\EquipmentController;
+use App\Http\Middleware\ValidateEquipmentManagementRequest;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -42,17 +43,24 @@ Route::prefix('api')->group(function () {
 
         // Shared Lab Staff and Department Lead functionality.
         Route::middleware('can:access-staff')->group(function () {
-            // Equipment management.
+            // Equipment loan history remains bridged until Story 8.
             Route::get('/equipment/{id}/history', AuthBridgeController::class)
                 ->where('id', '[1-9][0-9]*');
 
-            Route::post('/equipment', AuthBridgeController::class);
+            // Native Laravel equipment management.
+            // EquipmentPolicy enforces operation-specific authorization.
+            Route::middleware([
+                'auth:sanctum',
+                ValidateEquipmentManagementRequest::class,
+            ])->group(function () {
+                Route::post('/equipment', [EquipmentController::class, 'store']);
 
-            Route::put('/equipment/{id}', AuthBridgeController::class)
-                ->where('id', '[1-9][0-9]*');
+                Route::put('/equipment/{id}', [EquipmentController::class, 'update'])
+                    ->where('id', '[1-9][0-9]*');
 
-            Route::delete('/equipment/{id}', AuthBridgeController::class)
-                ->where('id', '[1-9][0-9]*');
+                Route::delete('/equipment/{id}', [EquipmentController::class, 'destroy'])
+                    ->where('id', '[1-9][0-9]*');
+            });
 
             // User management.
             Route::get('/users', AuthBridgeController::class);
