@@ -177,13 +177,14 @@ class AuthBridgeCsrfTest extends TestCase
     }
 
     /**
-     * Confirm authenticated read-only requests remain available.
+     * Confirm authenticated read-only bridge requests remain
+     * available without CSRF tokens.
      */
-    public function test_equipment_retrieval_does_not_require_csrf(): void
+    public function test_user_retrieval_does_not_require_csrf(): void
     {
         $response = $this->call(
             'GET',
-            '/api/equipment',
+            '/api/users',
             [],
             [],
             [],

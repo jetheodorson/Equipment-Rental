@@ -14,7 +14,6 @@ final class AuthBridgeEndpoint
      */
     private const ENDPOINTS = [
         'GET' => [
-            '#\A/equipment\z#',
             '#\A/equipment/[1-9][0-9]*/history\z#',
             '#\A/users\z#',
             '#\A/loans\z#',

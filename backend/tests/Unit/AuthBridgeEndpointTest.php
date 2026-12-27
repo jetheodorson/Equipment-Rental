@@ -33,7 +33,6 @@ class AuthBridgeEndpointTest extends TestCase
     public static function approvedEndpointProvider(): array
     {
         return [
-            'browse equipment' => ['GET', '/equipment'],
             'equipment history' => ['GET', '/equipment/42/history'],
             'view users' => ['GET', '/users'],
             'view loans' => ['GET', '/loans'],
@@ -74,6 +73,8 @@ class AuthBridgeEndpointTest extends TestCase
     public static function unsupportedEndpointProvider(): array
     {
         return [
+            // Migrated native Laravel resource endpoints.
+            'native equipment inventory' => ['GET', '/equipment'],
             // Authentication and unrelated endpoints.
             'root' => ['GET', '/'],
             'login' => ['POST', '/login'],
@@ -85,14 +86,14 @@ class AuthBridgeEndpointTest extends TestCase
             'unknown resource' => ['GET', '/unknown'],
 
             // Unsupported HTTP methods.
-            'HEAD' => ['HEAD', '/equipment'],
-            'OPTIONS' => ['OPTIONS', '/equipment'],
-            'TRACE' => ['TRACE', '/equipment'],
-            'CONNECT' => ['CONNECT', '/equipment'],
-            'lowercase method' => ['get', '/equipment'],
-            'mixed capitalization' => ['Get', '/equipment'],
-            'empty method' => ['', '/equipment'],
-            'method whitespace' => [' GET ', '/equipment'],
+            'HEAD' => ['HEAD', '/users'],
+            'OPTIONS' => ['OPTIONS', '/users'],
+            'TRACE' => ['TRACE', '/users'],
+            'CONNECT' => ['CONNECT', '/users'],
+            'lowercase method' => ['get', '/users'],
+            'mixed capitalization' => ['Get', '/users'],
+            'empty method' => ['', '/users'],
+            'method whitespace' => [' GET ', '/users'],
 
             // Incorrect method and endpoint combinations.
             'delete equipment collection' => ['DELETE', '/equipment'],

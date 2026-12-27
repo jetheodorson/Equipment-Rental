@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthBridgeController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\EquipmentController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -19,17 +20,20 @@ Route::prefix('api')->group(function () {
 
     /*
     |--------------------------------------------------------------------------
-    | Transitional authenticated resource endpoints
+    | Authenticated application resource endpoints
     |--------------------------------------------------------------------------
     |
-    | Replace these endpoints incrementally with native Laravel
-    | controllers during the core application migration.
+    | Native Laravel controllers handle migrated application resources.
+    | Remaining resource operations continue through the authenticated
+    | Express bridge until their individual migrations are complete.
     |
     */
 
     Route::middleware('auth.active')->group(function () {
-        // All recognized active application roles.
-        Route::get('/equipment', AuthBridgeController::class);
+        // Native Laravel equipment inventory and availability.
+        // EquipmentPolicy authorizes all recognized active application roles.
+        Route::get('/equipment', [EquipmentController::class, 'index'])
+            ->middleware('auth:sanctum');
 
         // Borrower-exclusive functionality.
         Route::middleware('can:access-borrower')->group(function () {
