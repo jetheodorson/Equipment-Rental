@@ -91,6 +91,8 @@ app.use(
 app.use(express.urlencoded({ extended: true }));
 
 const { authenticateBridge } = require("./middleware/authBridge");
+const { verifyBridgeRequest } = require("./middleware/authBridgeVerifier");
+const { rateLimit, ipKeyGenerator } = require("express-rate-limit");
 
 const equipmentRouter = require("./routes/equipment");
 const loansRouter = require("./routes/loans");
@@ -104,9 +106,49 @@ const usersRouter = require("./routes/users");
  */
 const bridgeRouter = express.Router();
 
-bridgeRouter.use("/equipment", authenticateBridge, equipmentRouter);
-bridgeRouter.use("/users", authenticateBridge, usersRouter);
-bridgeRouter.use("/loans", authenticateBridge, loansRouter);
+/**
+ * Limit bridge requests before nonce consumption and database access.
+ *
+ * Verified requests are limited independently by signed user identity
+ * because Laravel forwards requests through a shared network address.
+ * Unverified requests are limited by their connecting IP address.
+ */
+const bridgeRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 120,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  passOnStoreError: false,
+
+  keyGenerator: (req) => {
+    try {
+      const identity = verifyBridgeRequest(req);
+
+      if (identity) {
+        return `bridge-user:${identity.userId}`;
+      }
+    } catch {
+      // Authentication middleware handles configuration failures.
+    }
+
+    return `bridge-ip:${ipKeyGenerator(req.socket.remoteAddress)}`;
+  },
+
+  message: {
+    error: "Too many requests. Please try again later.",
+  },
+});
+
+bridgeRouter.use(
+  "/equipment",
+  bridgeRateLimiter,
+  authenticateBridge,
+  equipmentRouter,
+);
+
+bridgeRouter.use("/users", bridgeRateLimiter, authenticateBridge, usersRouter);
+
+bridgeRouter.use("/loans", bridgeRateLimiter, authenticateBridge, loansRouter);
 
 /**
  * Prevent bridge requests from reaching unrelated endpoints
