@@ -12,7 +12,9 @@ Equipment Rental is independently developed and maintained by [James Theodorson]
 
 **Active Development — Laravel Migration**
 
-Express serves the rental workflows while the backend moves to PHP and Laravel. React and MySQL remain in place.
+**Sprint 3 · Story 1 · [Issue #34](https://github.com/jetheodorson/Equipment-Rental/issues/34)** — In Laravel mode, React loads inventory from `GET /api/equipment`. Laravel reads MySQL directly and checks for active loans before displaying an item as available. The other 17 protected resource operations still use the signed Express bridge. React and MySQL remain in place.
+
+See the [inventory API](docs/authentication.md#equipment-inventory-api), [availability rules](docs/adr/0014-native-equipment-inventory.md) and [local verification](#sprint-3-inventory-verification).
 
 The [Laravel database baseline](#database-management) passed isolated tests on both a clean MySQL 8 database and a populated schema built from the original Express migrations.
 
@@ -28,13 +30,13 @@ Laravel session-based authentication is implemented using Laravel Sanctum, the w
 
 Laravel authentication includes login, logout, session retrieval, request validation, session regeneration, account revocation, CSRF protection, credentialed CORS configuration, and login rate limiting.
 
-React defaults to Express. In Laravel mode, React uses Sanctum and the Laravel session for both authentication and rental requests. Laravel forwards approved rental operations to Express through a temporary signed bridge.
+React defaults to Express. In Laravel mode, React uses one Sanctum session for both native and forwarded operations.
 
 Story 4 verified authentication with automated tests and an isolated browser session.
 
 Laravel now checks active accounts, assigned roles and borrower ownership through middleware, gates, resource policies and a scoped loan query. [Issue #26](https://github.com/jetheodorson/Equipment-Rental/issues/26) covers these checks with 396 tests. Test-only HTTP routes exercise the permissions for all 18 existing Express resource operations.
 
-**[Story 6 · Issue #27](https://github.com/jetheodorson/Equipment-Rental/issues/27)** — The development database has been adopted. Login, equipment checkout and return worked locally through Laravel. The existing Express controllers still execute rental operations. Sprint 3 replaces them incrementally. GitHub Actions results for this branch and DreamHost deployment remain unconfirmed.
+**Sprint 2 · Story 6** — [PR #33](https://github.com/jetheodorson/Equipment-Rental/pull/33) merged into `develop` at `712d803`. That release established the bridge and verified checkout and return against the adopted development database.
 
 For local setup, choose [Express or Laravel](#7-start-the-react-frontend). See [ADR 0013](docs/adr/0013-react-laravel-authentication-integration.md) for the transition plan.
 
@@ -142,13 +144,13 @@ flowchart TD
 
 - React provides the application interface.
 - Vite provides frontend development and production builds.
-- Express handles existing application business functionality.
+- Express serves direct Express requests and the operations Laravel still forwards.
 - Laravel provides health endpoints, manages schema changes after baseline registration, and implements Eloquent models and relationships for application data.
 - Laravel checks permissions through `auth.active`, three role gates and the User, Equipment and Loan policies.
 - Laravel provides session-based authentication through Sanctum and the web authentication guard.
 - React selects the authentication provider through environment configuration.
 - Express and Laravel maintain independent authentication sessions.
-- Laravel checks the active session and applicable role gate. Express verifies the bridge request and enforces resource permissions.
+- Laravel checks the active session and applicable permissions. Express verifies signed requests for the remaining bridge operations.
 - MySQL stores persistent application records.
 - Docker Compose manages local backend and database services.
 - GitHub Actions provides automated verification.
@@ -373,7 +375,7 @@ Alternatively, select Laravel authentication for the current development server 
 VITE_AUTH_PROVIDER=laravel npm run dev
 ```
 
-Both modes show the same role-based pages. A successful Laravel login alone does not establish that the bridge is ready. Open **Browse Equipment** as a borrower and check that `GET /api/equipment` succeeds.
+In Laravel mode, sign in as a borrower. Open **Browse Equipment** and confirm `GET /api/equipment` succeeds. Then open **My Loans** and check `GET /api/loans/my`. Only the second request exercises the bridge.
 
 To select direct Express authentication again, use the following setting.
 
@@ -601,6 +603,35 @@ See the [Authentication and API Reference](docs/authentication.md) for complete 
 
 Run these commands from the repository root after configuring both environment files. Compose starts the required test database for each suite. The development services can stay stopped.
 
+### Sprint 3 inventory verification
+
+Local results for Story 1 on December 27, 2026. Each suite is counted once. Focused reruns are excluded. Verify GitHub Actions separately on the pull request.
+
+| Suite | Tests passed | PHPUnit assertions |
+| --- | ---: | ---: |
+| Laravel PHPUnit | 1,003 | 13,056 |
+| Express Jest | 401 | — |
+| Express bridge integration | 28 | — |
+| Laravel bridge integration | 98 | 2,756 |
+| Node.js utilities | 270 | — |
+| React Vitest | 182 | — |
+| **Total** | **1,982** | **15,812** |
+
+ESLint and the Vite production build passed. The Laravel total includes 66 new inventory cases. React includes 45 new inventory and editing cases. These are local automated results. They do not establish deployment readiness.
+
+Run the following from the repository root in Git Bash. Rebuild the test images so they include current source files. The serial Node run avoids a WebSocket port 24678 conflict observed during concurrent execution.
+
+```bash
+docker compose --profile test run --rm --build -T laravel_test php vendor/bin/phpunit --no-progress
+docker compose --profile test run --rm --build -T test
+node.exe --test --test-concurrency=1 --test-reporter=tap tests/*.node.mjs
+npm run test:react
+npm run lint
+npm run build
+```
+
+Use `node` in place of `node.exe` outside Windows. Run the [two bridge suites](docs/authentication.md#bridge-integration-tests) separately. Their shared database verifies that Express writes are visible to native Laravel reads.
+
 ### Sprint 2 local verification
 
 **Story 6 · Issue #27 · December 27, 2026**
@@ -827,7 +858,7 @@ docker compose stop db_test db_express_test
 Run all Node.js suites together from Git Bash. Vitest runs separately.
 
 ```bash
-node.exe --test tests/*.node.mjs
+node.exe --test --test-concurrency=1 tests/*.node.mjs
 npm run test:react
 ```
 
@@ -843,7 +874,7 @@ npm run test:auth-errors
 
 The standalone Node.js run passed 270 tests, including 43 for authentication error handling. The individual scripts above cover selected suites. Use the wildcard command to run all Node.js regression files.
 
-Vitest passed 137 tests under each provider. See the [suite breakdown](docs/authentication.md#frontend-authentication-tests).
+The local Vitest run passed 182 tests, including 45 inventory tests. See the [suite breakdown](docs/authentication.md#frontend-authentication-tests).
 
 ### Code Quality and Production Build
 
@@ -1211,12 +1242,13 @@ Branch protection rules are intended to preserve application stability throughou
 - [x] Implement Laravel session-based authentication, legacy credential compatibility, security controls, and transitional frontend authentication integration.
 - [x] Implement and test Laravel role gates, resource policies, active-account middleware and borrower query isolation (Issue #26).
 - [x] Integrate React with Laravel and verify the signed Express bridge locally (Issue #27).
-- [ ] Confirm final regression results, GitHub Actions checks and merge to `develop`.
+- [x] Confirm Sprint 2 regression results, GitHub Actions checks and merge to `develop`.
 
 ### Sprint 3 — Core Application Migration
 
-- Apply the authorization checks to each migrated resource route and verify real reads and writes.
-- Migrate equipment management.
+- [x] Implement native Laravel inventory and availability for all three roles (#34).
+- Verify permissions and stored results as each remaining resource moves to Laravel.
+- Migrate equipment creation, editing and deletion (#35).
 - Migrate user management.
 - Implement checkout and return functionality.
 - Migrate active and overdue loan management.
@@ -1277,6 +1309,7 @@ The original CIS-272 deployment environment is maintained separately from the in
 | [Role-Based Authorization](docs/authorization.md)          | Permissions, ownership rules, policy mapping and HTTP verification                    |
 | [ADR 0012](docs/adr/0012-laravel-role-based-authorization.md) | Laravel authorization design and integration decisions                             |
 | [ADR 0013](docs/adr/0013-react-laravel-authentication-integration.md) | React integration, signed requests and bridge retirement |
+| [ADR 0014](docs/adr/0014-native-equipment-inventory.md) | Native inventory, active loans and status preservation |
 | [Database Migration Strategy](docs/database-migration.md)  | Database transition and preservation strategy                                         |
 | [Production Deployment Guide](docs/deployment.md)          | DreamHost hosting, deployment, and recovery procedures                                |
 | [User Guide](docs/user-guide.md)                           | Application functionality and role-specific workflows                                 |

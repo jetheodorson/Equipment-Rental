@@ -51,7 +51,7 @@ During this transition, the application supports two authentication configuratio
 | Configuration | Available Functionality                                                                                            |
 | ------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Express       | Existing application functionality, including equipment management, borrowing, returns, and account administration |
-| Laravel | Sign-in, session restoration and role-based rental workflows when the development bridge is enabled |
+| Laravel | Sign-in and equipment browsing work independently. The development bridge supports the remaining rental workflows. |
 
 Express remains the default configuration while the remaining application features are migrated.
 
@@ -291,6 +291,9 @@ Open the equipment inventory to review:
 - Location.
 - Availability status.
 - Equipment condition.
+Search by name, asset tag, description or location. Combine **Status** and **Condition** to narrow the list. **Clear Filters** restores all items. The totals above the table always describe the full inventory.
+
+In Laravel mode, an item with an open loan cannot appear as **Available**, even after the due date. An item marked **Maintenance** or **Retired** stays unavailable. Select **View** for details. If you see **Equipment not found.**, return to the list and refresh it before trying again.
 
 Contact a staff member to borrow or return equipment.
 
@@ -328,7 +331,7 @@ and Users according to your assigned permissions.
 
 1. Open Equipment from the navigation menu.
 2. Use the search field to locate equipment.
-3. Apply a status filter to narrow the results.
+3. Combine the status and condition filters as needed. Select **Clear Filters** to reset your search.
 4. Select an equipment record to view its details.
 5. Review equipment information and available loan history.
 
@@ -362,7 +365,9 @@ New equipment defaults to Available status and Good condition.
 4. Save the changes.
 5. Verify the updated equipment record.
 
-Use checkout and check-in operations to manage equipment loans rather than manually changing equipment status to represent a loan.
+Leave **Status** unchanged when editing a location, description or other unrelated field. The application preserves the current stored status, even if someone checked the item out after you opened the form. Use checkout and check-in to record loans.
+
+If the application reports that the save succeeded but the list could not refresh, reload the page and verify the change before submitting again.
 
 #### Deleting Equipment
 
