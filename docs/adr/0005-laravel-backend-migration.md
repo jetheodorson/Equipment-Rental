@@ -122,3 +122,9 @@ This decision revises the original backend technology direction established in A
 The Laravel backend now implements middleware, role gates, three model policies and an authenticated borrower query. The next migration step connects these components to the application routes. [The endpoint matrix](../authorization.md#4-resource-permission-matrix) maps the operations still served by Express.
 
 See [ADR 0012 — Laravel Role-Based Authorization](0012-laravel-role-based-authorization.md).
+
+## Follow-up — December 27, 2026
+
+React integration now precedes controller replacement. Sprint 3 can replace each forwarded operation separately while keeping its public API path and verifying authorization and database effects.
+
+See [ADR 0013 — React Authentication and the Laravel-to-Express Bridge](0013-react-laravel-authentication-integration.md).

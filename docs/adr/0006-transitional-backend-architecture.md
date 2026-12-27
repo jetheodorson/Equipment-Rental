@@ -112,3 +112,9 @@ The transitional architecture will be retired when:
 The frontend still defaults to Express. Selecting Laravel provides session authentication and the landing page. Laravel's HTTP authorization tests register temporary endpoints within PHPUnit. They do not expose a second application API or share an Express session. Verify each [migrated workflow](../authorization.md#14-resource-migration-checklist) before switching providers.
 
 See [ADR 0012 — Laravel Role-Based Authorization](0012-laravel-role-based-authorization.md).
+
+## Follow-up — December 27, 2026
+
+Laravel mode now exposes protected rental routes through signed forwarding. The independent Express session remains available for direct Express mode. A failed Laravel request must never trigger automatic provider switching.
+
+See [ADR 0013 — React Authentication and the Laravel-to-Express Bridge](0013-react-laravel-authentication-integration.md).

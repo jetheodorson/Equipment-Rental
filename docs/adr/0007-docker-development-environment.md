@@ -101,3 +101,9 @@ Laravel source-code bind mounts allow most application changes to be tested with
 The development service mounts `./backend` directly. The test runner copies source at image build time. After editing middleware, policies or tests, use `docker compose --profile test run --build --rm laravel_test php vendor/bin/phpunit` so the runner includes the changes. A stale image can omit newly added tests.
 
 See [ADR 0012 — Laravel Role-Based Authorization](0012-laravel-role-based-authorization.md).
+
+## Follow-up — December 27, 2026
+
+The Laravel server uses `--no-reload` to preserve the Compose database host and bridge settings in HTTP requests. Recreate affected services after environment changes. If dependencies are stale, synchronize the named vendor volume from the lock file.
+
+See [ADR 0013 — React Authentication and the Laravel-to-Express Bridge](0013-react-laravel-authentication-integration.md).

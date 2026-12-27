@@ -111,3 +111,9 @@ Automated tests currently verify:
 Both test runners now use disposable MySQL services. Laravel uses `db_test` and Express uses `db_express_test`. Story 5 checks the actual Laravel write connection before resetting tables and verifies personal loan isolation with two borrowers. See the [database verification procedure](../database-migration.md#6-verification-and-recovery).
 
 See [ADR 0012 — Laravel Role-Based Authorization](0012-laravel-role-based-authorization.md).
+
+## Follow-up — December 27, 2026
+
+The `bridge-test` profile adds `db_bridge_test` on an isolated network. Both integration runners share `equipment_bridge_test` so Laravel migrations and Express verification operate on the same temporary data. Keep the test secret independent of development.
+
+See [ADR 0013 — React Authentication and the Laravel-to-Express Bridge](0013-react-laravel-authentication-integration.md).

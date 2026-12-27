@@ -23,3 +23,9 @@ Several team members already have experience with JavaScript, Node.js, and React
 The independent application continues to use React and Express for the existing rental workflows. [ADR 0005](0005-laravel-backend-migration.md) records the move to Laravel. The Laravel policies now cover the original Express permission rules while the application routes remain in Express.
 
 See [ADR 0012 — Laravel Role-Based Authorization](0012-laravel-role-based-authorization.md).
+
+## Follow-up — December 27, 2026
+
+React now uses a shared route tree for both providers. Laravel can authenticate the browser while existing Express controllers continue to process authorized rental requests.
+
+See [ADR 0013 — React Authentication and the Laravel-to-Express Bridge](0013-react-laravel-authentication-integration.md).
