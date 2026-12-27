@@ -1,10 +1,10 @@
 <?php
 
 use App\Http\Middleware\EnsureActiveAuthenticatedUser;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
-use Illuminate\Routing\Middleware\SubstituteBindings;
 use Symfony\Component\HttpFoundation\Response;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -23,9 +23,10 @@ return Application::configure(basePath: dirname(__DIR__))
             'auth.active' => EnsureActiveAuthenticatedUser::class,
         ]);
 
-        // Verify authentication before resolving protected resource models.
+        // Verify active accounts and revoke stale sessions before
+        // Sanctum authentication and protected resource model binding.
         $middleware->prependToPriorityList(
-            SubstituteBindings::class,
+            AuthenticatesRequests::class,
             EnsureActiveAuthenticatedUser::class
         );
     })

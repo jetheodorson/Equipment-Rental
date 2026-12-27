@@ -131,6 +131,110 @@ class EquipmentBridgeIntegrationTest extends BridgeTestCase
         ]);
     }
 
+    /**
+     * Verify unrelated equipment edits preserve the stored database
+     * status when the inventory response contains a calculated status.
+     */
+    #[DataProvider('staffProvider')]
+    public function test_staff_can_preserve_existing_equipment_status(
+        string $role
+    ): void {
+        $this->authenticateUser($role);
+
+        $payload = [
+            ...$this->equipmentPayload(),
+            'status' => 'available',
+        ];
+
+        $id = DB::table('equipment')->insertGetId($payload);
+
+        $response = $this->putJson("/api/equipment/{$id}", [
+            ...$payload,
+            'location' => 'Updated Inventory Room',
+            'status' => 'checked_out',
+            'preserve_status' => true,
+        ]);
+
+        $response->assertOk();
+
+        $response->assertExactJson([
+            'message' => 'Equipment updated successfully',
+        ]);
+
+        $this->assertDatabaseHas('equipment', [
+            'id' => $id,
+            'location' => 'Updated Inventory Room',
+            'status' => 'available',
+        ]);
+    }
+
+    /**
+     * Verify an equipment status changed after inventory retrieval
+     * remains intact when staff save unrelated information.
+     */
+    #[DataProvider('staffProvider')]
+    public function test_unrelated_edits_preserve_subsequent_status_changes(
+        string $role
+    ): void {
+        $this->authenticateUser($role);
+
+        $payload = [
+            ...$this->equipmentPayload(),
+            'status' => 'available',
+        ];
+
+        $id = DB::table('equipment')->insertGetId($payload);
+
+        // Simulate a status change after the edit form was opened.
+        DB::table('equipment')
+            ->where('id', $id)
+            ->update(['status' => 'maintenance']);
+
+        $response = $this->putJson("/api/equipment/{$id}", [
+            ...$payload,
+            'description' => 'Updated equipment information',
+            'preserve_status' => true,
+        ]);
+
+        $response->assertOk();
+
+        $this->assertDatabaseHas('equipment', [
+            'id' => $id,
+            'description' => 'Updated equipment information',
+            'status' => 'maintenance',
+        ]);
+    }
+
+    /**
+     * Verify explicit status changes remain supported.
+     */
+    #[DataProvider('staffProvider')]
+    public function test_staff_can_explicitly_change_equipment_status(
+        string $role
+    ): void {
+        $this->authenticateUser($role);
+
+        $payload = [
+            ...$this->equipmentPayload(),
+            'status' => 'available',
+        ];
+
+        $id = DB::table('equipment')->insertGetId($payload);
+
+        $response = $this->putJson("/api/equipment/{$id}", [
+            ...$payload,
+            'status' => 'retired',
+            'preserve_status' => false,
+        ]);
+
+        $response->assertOk();
+
+        $this->assertDatabaseHas('equipment', [
+            'id' => $id,
+            'status' => 'retired',
+        ]);
+    }
+
     #[DataProvider('staffProvider')]
     public function test_staff_can_delete_equipment(string $role): void
     {

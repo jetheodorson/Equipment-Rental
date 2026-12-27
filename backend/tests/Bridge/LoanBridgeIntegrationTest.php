@@ -127,6 +127,40 @@ class LoanBridgeIntegrationTest extends BridgeTestCase
         );
     }
 
+    /**
+     * Verify native Laravel inventory reflects equipment changes
+     * performed through the transitional Express backend.
+     */
+    private function assertInventoryStatus(string $expectedStatus): void
+    {
+        $bridgeEnabled = config('auth_bridge.enabled');
+
+        try {
+            // Inventory retrieval must succeed independently of Express.
+            config(['auth_bridge.enabled' => false]);
+
+            $response = $this->getResource('/api/equipment');
+
+            $response->assertOk();
+
+            $inventory = collect($response->json());
+
+            $matches = $inventory->whereStrict('id', $this->equipmentId);
+
+            $this->assertCount(1, $matches);
+
+            $item = $matches->first();
+
+            $this->assertSame(
+                $expectedStatus,
+                $item['status']
+            );
+        } finally {
+            // Restore forwarding for subsequent checkout and return operations.
+            config(['auth_bridge.enabled' => $bridgeEnabled]);
+        }
+    }
+
     public function test_checkout_options_include_eligible_records(): void
     {
         $response = $this->getResource('/api/loans/checkout-options');
@@ -189,6 +223,8 @@ class LoanBridgeIntegrationTest extends BridgeTestCase
             'id' => $this->equipmentId,
             'status' => 'checked_out',
         ]);
+
+        $this->assertInventoryStatus('checked_out');
     }
 
     public function test_duplicate_checkout_is_rejected(): void
@@ -331,6 +367,8 @@ class LoanBridgeIntegrationTest extends BridgeTestCase
                 ->where('id', $loanId)
                 ->value('return_date')
         );
+
+        $this->assertInventoryStatus($expectedStatus);
     }
 
     public function test_duplicate_return_is_rejected(): void
@@ -606,15 +644,27 @@ class LoanBridgeIntegrationTest extends BridgeTestCase
         ]);
     }
 
+    /**
+     * Verify native inventory availability throughout checkout,
+     * return, and subsequent checkout of the same equipment.
+     */
     public function test_returned_equipment_can_be_checked_out_again(): void
     {
+        $this->assertInventoryStatus('available');
+
         $firstLoan = $this->checkoutEquipment();
+
+        $this->assertInventoryStatus('checked_out');
 
         $this->patchJson("/api/loans/{$firstLoan}/return", [
             'condition' => 'good',
         ])->assertOk();
 
+        $this->assertInventoryStatus('available');
+
         $secondLoan = $this->checkoutEquipment();
+
+        $this->assertInventoryStatus('checked_out');
 
         $this->assertNotSame($firstLoan, $secondLoan);
 

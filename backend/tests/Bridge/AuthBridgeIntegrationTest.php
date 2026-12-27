@@ -75,8 +75,15 @@ class AuthBridgeIntegrationTest extends BridgeTestCase
         $this->assertSame('up', $response->json('database'));
     }
 
+    /**
+     * Reject unauthenticated native inventory requests without
+     * communicating with the transitional Express backend.
+     */
     public function test_guest_cannot_access_equipment(): void
     {
+        Http::preventStrayRequests();
+        Http::fake();
+
         $response = $this->call(
             'GET',
             '/api/equipment',
@@ -88,13 +95,30 @@ class AuthBridgeIntegrationTest extends BridgeTestCase
         );
 
         $response->assertStatus(401);
+
+        Http::assertNothingSent();
     }
 
-    public function test_borrower_can_retrieve_equipment_through_bridge(): void
+    /**
+     * Verify native Laravel inventory retrieval remains functional
+     * when transitional Express forwarding is disabled.
+     */
+    public function test_borrower_can_retrieve_equipment_without_bridge(): void
     {
         $user = $this->createBridgeUser('borrower');
 
         $this->actingAs($user, 'web');
+
+        // Disable forwarding after integration isolation is verified.
+        config(['auth_bridge.enabled' => false]);
+
+        Http::preventStrayRequests();
+        Http::fake();
+
+        $expectedIds = DB::table('equipment')
+            ->orderByDesc('id')
+            ->pluck('id')
+            ->all();
 
         $response = $this->call(
             'GET',
@@ -109,6 +133,13 @@ class AuthBridgeIntegrationTest extends BridgeTestCase
         $response->assertOk();
 
         $this->assertIsArray($response->json());
+
+        $this->assertSame(
+            $expectedIds,
+            array_column($response->json(), 'id')
+        );
+
+        Http::assertNothingSent();
     }
 
     public function test_borrower_can_retrieve_personal_loans(): void

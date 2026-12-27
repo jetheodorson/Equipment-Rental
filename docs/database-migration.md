@@ -12,6 +12,10 @@
 
 **Sprint 2 · Issue #27** — Laravel adopted the persistent development database and added a separate nonce table. See [the adoption record](#story-6-development-adoption) for counts before and after migration.
 
+**Sprint 3 · Issue #34** — No new migration, backfill or seed changes are required. The [inventory query](authentication.md#equipment-inventory-api) checks related loans with a non-null generated `active_equipment_id`. It leaves historical loans, equipment timestamps and user records intact. Never update stored statuses as part of an inventory read.
+
+For unrelated edits, the Express UPDATE binds SQL NULL to `COALESCE(?, status)` when `preserve_status` is true. MySQL keeps the value present at write time, including a change made after the form opened. Explicit status edits still bind a validated value. This safeguard applies only to status.
+
 **Starting Express no longer runs migrations.** Provision the schema explicitly before serving requests. Never run the Express SQL runner against a Laravel-created database.
 
 ## 1. Current environments
@@ -1123,7 +1127,7 @@ Development seeder environment restrictions, database connection safeguards, dup
 
 Laravel authentication, existing bcrypt credential compatibility, login, logout, session retrieval, session expiration, inactive account rejection, session revocation during session retrieval and API-level credential exclusion have been verified through automated testing and isolated development verification.
 
-Story 5 verified role policies, protected test requests and the borrower read query. Sprint 3 will connect those checks to application endpoints and database writes.
+Story 5 verified role policies, protected test requests and the borrower read query. Story #34 applies the inventory policy to a live route. The remaining workflows still require native integration.
 
 Before completing the authentication and database transition:
 

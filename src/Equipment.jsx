@@ -112,6 +112,12 @@ function EquipmentForm({ initialData, equipment, onSave, onCancel, saving }) {
       location: formData.location.trim(),
       status: formData.status,
       equipment_condition: formData.equipment_condition,
+
+      // Preserve the stored status when editing unrelated fields.
+      // Inventory availability may reflect an active loan.
+      ...(isEditing && formData.status === initialData.status
+        ? { preserve_status: true }
+        : {}),
     });
   }
 

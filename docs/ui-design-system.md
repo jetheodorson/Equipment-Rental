@@ -49,6 +49,14 @@ Examples assume a page directly inside `src/`. Adjust imports for nested pages. 
 
 Reuse existing variables when adding styles. For equipment and loan statuses, use `StatusBadge` so the component chooses the label and CSS class.
 
+### Inventory status and controls
+
+Use the returned `status` for the badge, status filter and totals. Laravel includes active loans in that value. Keep all four statuses distinct and label `checked_out` as **Checked out**. The results count reflects the filtered rows, while the summary cards count every item.
+
+Search name, asset tag, description and location locally. Treat a null description or location as empty text. Preserve response order. Use **No equipment found.** for empty results and **Equipment not found.** for a missing detail record. Only staff see editing, deletion and history controls.
+
+The [edit contract](authentication.md#preserving-status-during-an-edit) protects a stored status when the selection is unchanged. Compare the final selection with its initial value, including when a user changes the selection and then changes it back.
+
 ## Typography
 
 The font stack is `system-ui, "Segoe UI", Roboto, sans-serif`.
@@ -433,6 +441,8 @@ npm run test:dashboard
 npm run test:auth-errors
 npm run test:react
 ```
+
+For focused inventory checks, run `npm run test:react -- tests/react/EquipmentInventory.vitest.jsx tests/react/EquipmentInteractions.vitest.jsx`. The first suite exercises the API client with mocked HTTP responses. The second mocks the client and checks user interactions, submitted payloads and refresh feedback.
 
 The Express integration suite also runs in CI. For local database-dependent tests, verify that the environment points to a disposable test database before running `npm test -- --runInBand`. See the [README](../README.md) for environment setup.
 
