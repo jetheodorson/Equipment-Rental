@@ -171,6 +171,53 @@ services:
         php artisan config:clear
         php scripts/migrate-bridge-test.php
 
+  # Execute Express integration tests against the shared,
+  # disposable Laravel-managed authentication bridge database.
+  express_bridge_test:
+    profiles: ["bridge-test"]
+
+    build:
+      context: .
+      target: test
+
+    environment:
+      NODE_ENV: test
+
+      DB_HOST: db_bridge_test
+      DB_PORT: 3306
+      DB_USER: bridge_test
+      DB_PASSWORD: bridge_test_password
+      DB_NAME: equipment_bridge_test
+
+      # Disposable credentials exclusively for integration testing.
+      SESSION_SECRET: bridge-integration-test-session-secret
+      SECURE_COOKIES: "false"
+
+    depends_on:
+      db_bridge_test:
+        condition: service_healthy
+
+      laravel_bridge_migrate:
+        condition: service_completed_successfully
+
+    # Reject unexpected database configuration before testing.
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+
+        if [ "$$NODE_ENV" != "test" ] ||
+           [ "$$DB_HOST" != "db_bridge_test" ] ||
+           [ "$$DB_PORT" != "3306" ] ||
+           [ "$$DB_USER" != "bridge_test" ] ||
+           [ "$$DB_NAME" != "equipment_bridge_test" ]; then
+          echo "Unsafe authentication bridge integration database configuration."
+          exit 1
+        fi
+
+        node --test tests/bridge/*.integration.cjs
+
   app:
     build: .
     ports:
