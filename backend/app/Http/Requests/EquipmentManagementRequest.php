@@ -175,6 +175,45 @@ final class EquipmentManagementRequest extends FormRequest
     }
 
     /**
+     * Prepare validated equipment attributes for persistence.
+     *
+     * Preserve existing Express normalization behavior while
+     * excluding protected and unrecognized request attributes.
+     *
+     * @return array<string, mixed>
+     */
+    public function equipmentData(): array
+    {
+        $validated = $this->validated();
+
+        $description = $validated['description'] ?? null;
+        $location = $validated['location'] ?? null;
+
+        $data = [
+            'name' => self::trimEquipmentText($validated['name']),
+            'asset_tag' => self::trimEquipmentText($validated['asset_tag']),
+            'description' => $description === '' ? null : $description,
+            'location' => $location === '' ? null : $location,
+        ];
+
+        // Preserve creation defaults when optional fields are omitted.
+        if (array_key_exists('status', $validated)) {
+            $data['status'] = $validated['status'];
+        }
+
+        if (array_key_exists('equipment_condition', $validated)) {
+            $data['equipment_condition'] = $validated['equipment_condition'];
+        }
+
+        // Status preservation is an update instruction only.
+        if ($this->isMethod('PUT')) {
+            $data['preserve_status'] = $validated['preserve_status'] ?? false;
+        }
+
+        return $data;
+    }
+
+    /**
      * Match JavaScript string length measurements, including
      * characters represented by UTF-16 surrogate pairs.
      */
