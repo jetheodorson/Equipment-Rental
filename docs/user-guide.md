@@ -51,17 +51,15 @@ During this transition, the application supports two authentication configuratio
 | Configuration | Available Functionality                                                                                            |
 | ------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Express       | Existing application functionality, including equipment management, borrowing, returns, and account administration |
-| Laravel       | Login, logout, session restoration, and the authenticated landing page                                             |
+| Laravel | Sign-in, session restoration and role-based rental workflows when the development bridge is enabled |
 
 Express remains the default configuration while the remaining application features are migrated.
 
-Users accessing the Laravel authentication configuration may see fewer navigation options and application features.
+Both configurations use the same menus for each role.
 
 The application configuration is managed by the developer or application administrator. Users do not need to select an authentication provider when signing in.
 
-The equipment, loan, account management, and history instructions in Sections 4 through 8 describe the existing application workflows available through Express.
-
-These workflows will become available through Laravel as their migration is completed.
+The instructions in Sections 4 through 8 apply to both configurations when the rental services are available.
 
 Interface elements, navigation, and screenshots may change as improvements are introduced.
 
@@ -71,9 +69,7 @@ For local installation and development instructions, see the [Project README](..
 
 ## 2. User Roles and Permissions
 
-Use this table for the rental features currently available through Express. In Laravel mode you can sign in, return to an existing session, see the landing page and sign out. The equipment, loan and user management pages will become available as those workflows move to Laravel.
-
-If you can sign in but see only the landing page, check which configuration your administrator has enabled before requesting a role change.
+Use the table below to check which features your account can use.
 
 | Functionality              | Borrower | Lab Staff | Department Lead |
 | -------------------------- | -------- | --------- | --------------- |
@@ -129,7 +125,7 @@ The application server enforces access restrictions for protected application fu
 | --- | --- |
 | The application asks you to sign in again (401). | Sign in. If your account is inactive, contact an administrator. |
 | You are signed in and see Access Denied (403). | Check the permissions table above. Staff should use the loan management pages for borrower information. |
-| You can reach only the Laravel landing page. | Ask whether the workflow is available in the selected configuration. |
+| You can sign in, but inventory or loans will not load. | Report the page, time and message to your administrator. Never send passwords or session cookies. |
 | Your role changed while you were signed in. | Refresh the page to update the menu. The server uses the current role on the next protected request. |
 
 Contact an authorized staff member if your available permissions do not match your assigned responsibilities.
@@ -146,23 +142,23 @@ Contact an authorized staff member if your available permissions do not match yo
 4. Enter your password.
 5. Submit the login form.
 
-After successful authentication, the application displays the authenticated interface available for your account and the current application configuration.
+Borrowers see **Browse Equipment** and **My Loans**. Lab Staff and Department Leads see **Dashboard**, **Equipment**, **Loans** and **Users**. Open your account menu to check your role.
 
-When using the existing Express configuration, navigation options reflect your assigned role and available application permissions.
-
-When using the Laravel authentication configuration, successful login displays the authenticated landing page. Additional application functionality remains restricted while the backend migration is completed.
+During sign-in the button reads **Logging in...**. Wait for it to finish. If your credentials are rejected, the email remains on the form and you must enter the password again.
 
 If you cannot log in, verify your credentials before attempting another login.
 
 ### 3.2 Logging Out
 
 1. Open the user dropdown menu in the application header.
-2. Select Logout.
+2. Select **Log out** and wait for the Login link to appear.
 3. Verify that your authenticated session has ended.
 
 Successful logout ends your current authentication session.
 
 Refreshing the application after logout should not automatically restore the terminated session.
+
+If another tab still shows a protected page, refresh it. You should return to the login page. Close all tabs on a shared computer.
 
 Always log out when finished, especially when using a shared or public computer.
 
@@ -206,7 +202,7 @@ Your session may end when:
 - Your browser removes or rejects the required cookies.
 - The application invalidates your existing session.
 
-If your session is no longer valid, sign in again using your registered credentials.
+If you see **Your session has expired. Please log in again.**, sign in and reopen the page. Dismissing the message only hides it. If you were checking out or returning an item, check the active loan list before submitting again.
 
 Unsaved information may be lost when an authentication session expires.
 
@@ -269,17 +265,7 @@ The same compatible account credentials can be used with either configuration.
 
 Each configuration maintains its own authentication session.
 
-| Behavior                       | Express                            | Laravel           |
-| ------------------------------ | ---------------------------------- | ----------------- |
-| Login                          | Available                          | Available         |
-| Logout                         | Available                          | Available         |
-| Session restoration            | Available                          | Available         |
-| Authenticated landing page     | Available                          | Available         |
-| Equipment browsing             | Available according to permissions | Pending migration |
-| Personal loan management       | Available according to permissions | Pending migration |
-| Equipment administration       | Available according to permissions | Pending migration |
-| Account administration         | Available according to permissions | Pending migration |
-| Checkout and return processing | Available according to permissions | Pending migration |
+With the rental services connected, both configurations support browsing, active borrower loans, equipment and account management, checkout and return. The [role table](#2-user-roles-and-permissions) explains who can use each feature.
 
 If the application configuration changes during development, you may need to sign in again.
 
@@ -433,6 +419,8 @@ Before completing the checkout:
 
 An equipment item cannot have multiple active loans simultaneously.
 
+After checkout, find the new loan in the active list. If the confirmation is missing, search for the item before submitting another checkout.
+
 ### 6.2 Checking In Equipment
 
 ![Equipment Check-In](screenshots/26-check-in.png)
@@ -445,6 +433,7 @@ An equipment item cannot have multiple active loans simultaneously.
 6. Enter optional condition notes.
 7. Confirm the check-in.
 8. Verify the successful return confirmation.
+9. Confirm that the loan leaves the active list. Check the equipment status before lending the item again.
 
 Available return conditions:
 
@@ -618,14 +607,16 @@ Review error messages before attempting an operation again.
 
 ### 9.1 Authentication Messages
 
-The following messages describe Laravel authentication responses that may be encountered during application use.
+Use these messages to decide what to do next.
 
 | Message                                          | Meaning                                                                                     | Recommended Action                        |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| A valid email address and password are required  | The login form contains missing or invalid information.                                     | Enter a valid email address and password. |
-| Invalid email or password                        | The application could not authenticate the account.                                         | Verify your credentials or contact staff. |
-| Too many login attempts. Please try again later. | A temporary login restriction is active.                                                    | Wait before attempting to sign in again.  |
-| CSRF token mismatch.                             | The submitted security token is missing, invalid, or no longer matches the current session. | Refresh the application and try again.    |
+| Please enter a valid email address and password. | The form could not be validated. | Check both fields and try again. |
+| Invalid email or password. | The account could not be authenticated. | Verify your email and re-enter your password. |
+| Too many attempts. Please wait before trying again. | Sign-in is temporarily restricted. | Wait before retrying. |
+| Your security token has expired. Please try again. | The form needs a fresh security token. | Refresh and confirm the current record before retrying. |
+| The service is temporarily unavailable. Please try again later. | A service could not complete the request. | Wait and verify the outcome of any pending change. |
+| You do not have permission to perform this action. | Your role does not permit this action. | Check the role in your account menu. |
 
 The interface may display additional information or use different wording depending on the active authentication configuration.
 
