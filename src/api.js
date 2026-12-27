@@ -2,8 +2,26 @@ import { initializeCsrf, requiresCsrf } from "./sanctum.mjs";
 
 import { usesLaravelAuth } from "./authProvider.mjs";
 
+import { requiresSessionCheck } from "./authErrors.mjs";
+
 const BASE = import.meta.env.VITE_API_URL ?? "http://localhost:3000";
 const LARAVEL_BASE = import.meta.env.VITE_LARAVEL_API_URL ?? "/api";
+
+/**
+ * Notify the active authentication context when protected resource
+ * requests require session verification.
+ */
+let sessionFailureHandler = null;
+
+export function registerSessionFailureHandler(handler) {
+  sessionFailureHandler = handler;
+
+  return () => {
+    if (sessionFailureHandler === handler) {
+      sessionFailureHandler = null;
+    }
+  };
+}
 
 /**
  * Execute a credentialed JSON request against the selected backend.
@@ -50,11 +68,28 @@ async function request(
  * Never fall back to an independent Express session on failure.
  */
 export async function api(path, options = {}) {
-  if (usesLaravelAuth) {
-    return laravelApi(path, options);
-  }
+  // Capture the authentication context that initiated the request.
+  const handler = sessionFailureHandler;
 
-  return request(BASE, path, options);
+  try {
+    if (usesLaravelAuth) {
+      return await laravelApi(path, options);
+    }
+
+    return await request(BASE, path, options);
+  } catch (error) {
+    // Ignore responses belonging to a previous authentication context.
+    if (
+      handler &&
+      handler === sessionFailureHandler &&
+      requiresSessionCheck(error.status, path)
+    ) {
+      handler(error.status);
+    }
+
+    // Preserve the original resource error for the calling component.
+    throw error;
+  }
 }
 
 /**

@@ -28,6 +28,7 @@ import Footer from "./Footer";
 import Header from "./Header";
 import LaravelHealthCheck from "./components/LaravelHealthCheck";
 import { LoadingState } from "./components/Feedback";
+import { Message } from "./components/Feedback";
 
 import "./App.css";
 
@@ -95,6 +96,35 @@ function ProtectedRoute({ allowedRoles }) {
   return <Outlet />;
 }
 
+/**
+ * Display authentication feedback across application routes.
+ */
+function AuthenticationFeedback() {
+  const { authMessage, setAuthMessage } = useUser();
+
+  if (!authMessage) {
+    return null;
+  }
+
+  return (
+    <div className="page-container">
+      <Message type="error">
+        <div className="authentication-feedback">
+          <span>{authMessage}</span>
+
+          <button
+            type="button"
+            onClick={() => setAuthMessage("")}
+            aria-label="Dismiss authentication message"
+          >
+            Dismiss
+          </button>
+        </div>
+      </Message>
+    </div>
+  );
+}
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -103,6 +133,7 @@ export default function App() {
 
       <PageTitle />
       <Header />
+      <AuthenticationFeedback />
 
       <Routes>
         {/* Public routes */}
