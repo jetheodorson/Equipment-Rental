@@ -132,6 +132,7 @@ async function updateEquipment(req, res) {
       status,
       equipment_condition,
       preserve_status = false,
+      preserve_condition = false,
     } = req.body;
 
     // Validate submitted equipment information.
@@ -147,7 +148,8 @@ async function updateEquipment(req, res) {
         (typeof location !== "string" || location.trim().length > 150)) ||
       !validStatuses.includes(status) ||
       !validConditions.includes(equipment_condition) ||
-      typeof preserve_status !== "boolean"
+      typeof preserve_status !== "boolean" ||
+      typeof preserve_condition !== "boolean"
     ) {
       return res.status(400).json({
         error: "Invalid equipment data",
@@ -161,7 +163,7 @@ async function updateEquipment(req, res) {
            description = ?,
            location = ?,
            status = COALESCE(?, status),
-           equipment_condition = ?
+           equipment_condition = COALESCE(?, equipment_condition)
        WHERE id = ?`,
       [
         name.trim(),
@@ -169,7 +171,7 @@ async function updateEquipment(req, res) {
         description || null,
         location?.trim() || null,
         preserve_status ? null : status,
-        equipment_condition,
+        preserve_condition ? null : equipment_condition,
         id,
       ],
     );

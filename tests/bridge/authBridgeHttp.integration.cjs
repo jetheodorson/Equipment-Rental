@@ -16,6 +16,7 @@ const app = require("../../app");
 
 const createdUsers = new Set();
 const createdNonces = new Set();
+const createdEquipmentIds = new Set();
 
 let isolationVerified = false;
 let borrower;
@@ -56,6 +57,10 @@ after(async () => {
         ]);
       }
 
+      for (const id of createdEquipmentIds) {
+        await pool.execute("DELETE FROM equipment WHERE id = ?", [id]);
+      }
+
       for (const id of createdUsers) {
         await pool.execute("DELETE FROM users WHERE id = ?", [id]);
       }
@@ -87,6 +92,37 @@ async function createUser(role) {
     email,
     password,
     role,
+  };
+}
+
+/**
+ * Create an isolated equipment record for direct Express
+ * equipment management integration testing.
+ */
+async function createEquipment() {
+  assert.equal(isolationVerified, true);
+
+  const assetTag = `EXPRESS-${randomBytes(12).toString("hex")}`;
+
+  const [result] = await pool.execute(
+    `INSERT INTO equipment
+       (name, asset_tag, description, location, status, equipment_condition)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [
+      "Express Integration Camera",
+      assetTag,
+      "Original equipment description",
+      "Room 101",
+      "available",
+      "good",
+    ],
+  );
+
+  createdEquipmentIds.add(result.insertId);
+
+  return {
+    id: result.insertId,
+    assetTag,
   };
 }
 
@@ -322,3 +358,132 @@ test("Invalid bridge requests cannot reuse Express sessions", async () => {
 
   await agent.post("/logout").expect(200);
 });
+
+/**
+ * Verify direct Express equipment management preserves independently
+ * committed equipment status and condition changes for both staff roles.
+ */
+for (const role of ["lab_staff", "department_lead"]) {
+  test(`${role} equipment updates preserve independently committed changes`, async () => {
+    const user = role === "lab_staff" ? staff : lead;
+    const agent = request.agent(app);
+
+    const login = await agent.post("/login").send({
+      email: user.email,
+      password: user.password,
+    });
+
+    assert.equal(login.statusCode, 200);
+
+    try {
+      const equipment = await createEquipment();
+
+      const scenarios = [
+        {
+          description: "Preserve both attributes",
+          flags: {
+            preserve_status: true,
+            preserve_condition: true,
+          },
+          expectedStatus: "maintenance",
+          expectedCondition: "damaged",
+        },
+        {
+          description: "Preserve status only",
+          flags: {
+            preserve_status: true,
+            preserve_condition: false,
+          },
+          expectedStatus: "maintenance",
+          expectedCondition: "good",
+        },
+        {
+          description: "Preserve condition only",
+          flags: {
+            preserve_status: false,
+            preserve_condition: true,
+          },
+          expectedStatus: "available",
+          expectedCondition: "damaged",
+        },
+        {
+          description: "Explicitly modify both attributes",
+          flags: {
+            preserve_status: false,
+            preserve_condition: false,
+          },
+          expectedStatus: "available",
+          expectedCondition: "good",
+        },
+        {
+          description: "Preserve legacy behavior with omitted flags",
+          flags: {},
+          expectedStatus: "available",
+          expectedCondition: "good",
+        },
+      ];
+
+      for (const scenario of scenarios) {
+        // Simulate equipment values captured when the edit form opened.
+        const payload = {
+          name: "Updated Express Integration Camera",
+          asset_tag: equipment.assetTag,
+          description: scenario.description,
+          location: "Room 305",
+          status: "available",
+          equipment_condition: "good",
+          ...scenario.flags,
+        };
+
+        // Simulate an equipment return committed after the form opened.
+        await pool.execute(
+          `UPDATE equipment
+           SET status = ?, equipment_condition = ?, location = ?
+           WHERE id = ?`,
+          ["maintenance", "damaged", "Room 101", equipment.id],
+        );
+
+        const response = await agent
+          .put(`/equipment/${equipment.id}`)
+          .send(payload);
+
+        assert.equal(response.statusCode, 200, scenario.description);
+
+        assert.deepEqual(response.body, {
+          message: "Equipment updated successfully",
+        });
+
+        // Verify the actual MySQL record after the Express update.
+        const [rows] = await pool.execute(
+          `SELECT id, name, asset_tag, description, location,
+                  status, equipment_condition
+           FROM equipment
+           WHERE id = ?`,
+          [equipment.id],
+        );
+
+        assert.equal(rows.length, 1);
+
+        assert.equal(rows[0].id, equipment.id);
+        assert.equal(rows[0].asset_tag, equipment.assetTag);
+        assert.equal(rows[0].name, payload.name);
+        assert.equal(rows[0].description, scenario.description);
+        assert.equal(rows[0].location, "Room 305");
+
+        assert.equal(
+          rows[0].status,
+          scenario.expectedStatus,
+          scenario.description,
+        );
+
+        assert.equal(
+          rows[0].equipment_condition,
+          scenario.expectedCondition,
+          scenario.description,
+        );
+      }
+    } finally {
+      await agent.post("/logout").expect(200);
+    }
+  });
+}

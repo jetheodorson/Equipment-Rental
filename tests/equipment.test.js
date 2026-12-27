@@ -150,9 +150,11 @@ describe("Equipment Management CRUD Tests", () => {
         equipment.asset_tag = params[1];
         equipment.description = params[2];
         equipment.location = params[3];
-        // Match SQL COALESCE behavior for preserved equipment status.
+        // Match SQL COALESCE behavior for independently preserved
+        // equipment status and physical condition.
         equipment.status = params[4] ?? equipment.status;
-        equipment.equipment_condition = params[5];
+        equipment.equipment_condition =
+          params[5] ?? equipment.equipment_condition;
 
         return [{ affectedRows: 1 }, []];
       }
@@ -366,6 +368,165 @@ describe("Equipment Management CRUD Tests", () => {
 
     expect(response.body).toEqual({
       error: "Invalid equipment data",
+    });
+  });
+
+  describe("Equipment condition preservation", () => {
+    let conditionEquipmentId;
+
+    beforeEach(() => {
+      conditionEquipmentId = nextId++;
+
+      mockEquipment.push({
+        id: conditionEquipmentId,
+        name: "Condition Test Camera",
+        asset_tag: "CONDITION-001",
+        description: "Original description",
+        location: "Room 101",
+        status: "maintenance",
+        equipment_condition: "damaged",
+      });
+    });
+
+    afterEach(() => {
+      mockEquipment = mockEquipment.filter(
+        (item) => item.id !== conditionEquipmentId,
+      );
+    });
+
+    test.each([
+      ["preserve both", true, true, "maintenance", "damaged"],
+      ["preserve status only", true, false, "maintenance", "excellent"],
+      ["preserve condition only", false, true, "available", "damaged"],
+      ["modify both", false, false, "available", "excellent"],
+    ])(
+      "PUT /equipment/:id - Independently %s",
+      async (
+        _description,
+        preserveStatus,
+        preserveCondition,
+        expectedStatus,
+        expectedCondition,
+      ) => {
+        const response = await agent
+          .put(`/equipment/${conditionEquipmentId}`)
+          .send({
+            name: "Updated Camera",
+            asset_tag: "CONDITION-001",
+            description: "Updated description",
+            location: "Room 305",
+            status: "available",
+            equipment_condition: "excellent",
+            preserve_status: preserveStatus,
+            preserve_condition: preserveCondition,
+          });
+
+        expect(response.statusCode).toBe(200);
+
+        expect(response.body).toEqual({
+          message: "Equipment updated successfully",
+        });
+
+        const [rows] = await pool.execute(
+          "SELECT * FROM equipment WHERE id = ?",
+          [conditionEquipmentId],
+        );
+
+        expect(rows[0].name).toBe("Updated Camera");
+        expect(rows[0].location).toBe("Room 305");
+        expect(rows[0].status).toBe(expectedStatus);
+        expect(rows[0].equipment_condition).toBe(expectedCondition);
+      },
+    );
+
+    test("PUT /equipment/:id - Omitted preservation flags retain legacy behavior", async () => {
+      const response = await agent
+        .put(`/equipment/${conditionEquipmentId}`)
+        .send({
+          name: "Updated Camera",
+          asset_tag: "CONDITION-001",
+          location: "Room 305",
+          status: "available",
+          equipment_condition: "excellent",
+        });
+
+      expect(response.statusCode).toBe(200);
+
+      const [rows] = await pool.execute(
+        "SELECT * FROM equipment WHERE id = ?",
+        [conditionEquipmentId],
+      );
+
+      expect(rows[0].status).toBe("available");
+      expect(rows[0].equipment_condition).toBe("excellent");
+    });
+
+    test.each([
+      ["string true", "true"],
+      ["string false", "false"],
+      ["string one", "1"],
+      ["string zero", "0"],
+      ["integer one", 1],
+      ["integer zero", 0],
+      ["null", null],
+      ["empty string", ""],
+      ["object", {}],
+      ["array", []],
+    ])(
+      "PUT /equipment/:id - Reject invalid preserve_condition value: %s",
+      async (_description, value) => {
+        const original = {
+          ...mockEquipment.find((item) => item.id === conditionEquipmentId),
+        };
+
+        const response = await agent
+          .put(`/equipment/${conditionEquipmentId}`)
+          .send({
+            name: "Invalid Condition Preservation",
+            asset_tag: "CONDITION-001",
+            location: "Room 999",
+            status: "available",
+            equipment_condition: "good",
+            preserve_condition: value,
+          });
+
+        expect(response.statusCode).toBe(400);
+
+        expect(response.body).toEqual({
+          error: "Invalid equipment data",
+        });
+
+        const equipment = mockEquipment.find(
+          (item) => item.id === conditionEquipmentId,
+        );
+
+        expect(equipment).toEqual(original);
+      },
+    );
+
+    test("PUT /equipment/:id - Condition preservation still requires a valid condition", async () => {
+      const response = await agent
+        .put(`/equipment/${conditionEquipmentId}`)
+        .send({
+          name: "Condition Test Camera",
+          asset_tag: "CONDITION-001",
+          status: "maintenance",
+          equipment_condition: "invalid_condition",
+          preserve_condition: true,
+        });
+
+      expect(response.statusCode).toBe(400);
+
+      expect(response.body).toEqual({
+        error: "Invalid equipment data",
+      });
+
+      const [rows] = await pool.execute(
+        "SELECT * FROM equipment WHERE id = ?",
+        [conditionEquipmentId],
+      );
+
+      expect(rows[0].equipment_condition).toBe("damaged");
     });
   });
 
