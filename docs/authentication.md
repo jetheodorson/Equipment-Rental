@@ -15,7 +15,7 @@ Express remains the default provider while Laravel resource routes are under dev
 | Provider | Configuration                | Supported functionality                                          |
 | -------- | ---------------------------- | ---------------------------------------------------------------- |
 | Express  | `VITE_AUTH_PROVIDER=express` | Existing application functionality                               |
-| Laravel  | `VITE_AUTH_PROVIDER=laravel` | Login, logout, session retrieval, and authenticated landing page |
+| Laravel  | `VITE_AUTH_PROVIDER=laravel` | Sanctum session and rental operations through the enabled bridge |
 
 Only one authentication provider is selected by the React application at a
 time.
@@ -23,9 +23,7 @@ time.
 Express and Laravel maintain independent authentication sessions. A session
 established through one backend does not authenticate requests to the other.
 
-Laravel authentication mode prevents access to unmigrated Express resources
-through the frontend API client. Navigation and application routes also
-restrict access to functionality that has not yet been migrated.
+In Laravel mode, React sends rental requests to `/api`. Laravel checks the session and signs each approved request to Express. Express does not need a second browser login. If forwarding fails, React reports the failure without retrying through an independent Express session.
 
 These frontend restrictions do not replace server-side authorization.
 
@@ -68,7 +66,9 @@ first-party React application and subsequent Laravel API migration.
 | `src/Logout.jsx`              | User logout                                      |
 | `src/Header.jsx`              | Authentication-aware navigation and logout       |
 | `src/App.jsx`                 | Application route protection                     |
-| `src/Home.jsx`                | Provider-specific authenticated landing page     |
+| `src/Home.jsx` | Staff dashboard or borrower welcome page |
+| `src/hooks/useLogout.js` | Shared logout action and pending state |
+| `src/authErrors.mjs` | Safe messages and session recheck decisions |
 | `vite.config.mjs`             | Development API proxy configuration              |
 
 The authentication service selects the configured backend and validates
@@ -104,6 +104,50 @@ If the authentication provider is not configured, Express is selected.
 
 Vite environment variables are included in frontend builds. Never store
 passwords, application keys, or other secrets in `VITE_` variables.
+
+### Development bridge
+
+Use the root `.env` for Compose. Preserve the existing `SESSION_SECRET`. Set `AUTH_BRIDGE_ENABLED=true` and assign a **separate** 32-byte random value encoded as 64 hexadecimal characters to `AUTH_BRIDGE_SECRET`. Replace the two template values in place. Do not duplicate keys or copy the secret into React, screenshots or source control.
+
+With both template keys present, this Git Bash command fills a blank secret without displaying it. It stops if the secret is already set or the template is ambiguous.
+
+```bash
+node <<'NODE'
+const fs = require("node:fs");
+const { randomBytes } = require("node:crypto");
+const file = ".env";
+const text = fs.readFileSync(file, "utf8");
+const keys = text.match(/^[ \t]*(?:export[ \t]+)?AUTH_BRIDGE_SECRET[ \t]*=/gm) ?? [];
+const blank = /^AUTH_BRIDGE_SECRET=[ \t]*(?=\r?$)/m;
+if (keys.length !== 1 || !blank.test(text)) {
+  throw new Error("Expected exactly one blank AUTH_BRIDGE_SECRET entry.");
+}
+fs.writeFileSync(file, text.replace(blank, "AUTH_BRIDGE_SECRET=" + randomBytes(32).toString("hex")));
+NODE
+```
+
+1. Confirm that Git ignores the root `.env`. Use the existing secret if already configured. Never reuse a test credential.
+2. Verify the [database and migrations](database-migration.md#story-6-development-adoption) before forwarding requests. Both services must use `db:3306` and `equipment_checkout`.
+3. From the repository root, apply the server configuration after the database is ready.
+
+```bash
+docker compose config --quiet &&
+docker compose up -d --build --force-recreate app laravel
+docker compose ps app laravel db
+```
+
+4. Start Vite with `VITE_AUTH_PROVIDER=laravel npm run dev`. Keep the browser on `http://localhost:5173`. After login, verify an authorized resource read. The health endpoint alone cannot confirm database or bridge access.
+
+Laravel accepts the internal destination `http://app:3000` only. Its default connection timeout is 3 seconds and the overall request timeout is 10 seconds. The development server uses `--no-reload` so its HTTP subprocess retains the environment supplied by Compose.
+
+| Symptom | Check |
+| --- | --- |
+| Laravel exits with a missing Sanctum provider | [Synchronize the persistent vendor volume](../README.md#updating-laravel-dependencies) from the lock file. |
+| Login returns 500 and MySQL reports `127.0.0.1` while Artisan reports `db` | Verify the Compose server command includes `--no-reload`. Recreate Laravel and retry login. Keep the host-side database setting separate. |
+| Login works but resources fail | Check both services, the shared setting and secret, internal URL, clock agreement and nonce migration. Avoid dumping environment values. |
+| Provider changes have no effect | Restart Vite for development. Rebuild the frontend for compiled deployments. |
+
+To return to direct Express development, set `VITE_AUTH_PROVIDER=express`, disable the bridge on both servers, recreate them and restart Vite. Sign in to Express separately. Keep the adopted database and migration history intact.
 
 ### Laravel Environment
 
@@ -525,7 +569,30 @@ An active session alone cannot authorize an operation. The server resolves the a
 
 Story 5 tests use session-backed routes with `auth.active` before route model binding. The public session lookup still allows guests to check whether they are signed in. The login and logout routes retain their CSRF handling. A CSRF failure can return 419 before any resource permission check.
 
-Express still serves inventory, loan and account management operations. Laravel mode keeps these pages unavailable while their routes are migrated. The [authorization guide](authorization.md#12-laravel-authorization) describes the gates, policies and borrower query. [ADR 0012](adr/0012-laravel-role-based-authorization.md) explains the design.
+Laravel protects the 18 rental routes with `auth.active` and applies the relevant role gate. Express verifies the signed request and enforces the existing business rules. See [authorization](authorization.md#12-laravel-authorization) and [ADR 0013](adr/0013-react-laravel-authentication-integration.md).
+
+### Resource failures and session recovery
+
+The shared API client preserves HTTP status and notifies the current session handler on resource failures with status 401 or 419. Login, logout, session and health requests skip that callback to avoid recursive checks.
+
+- Recheck the session once for concurrent failures. Ignore stale results after logout or an identity change.
+- When the session has expired, clear protected state, redirect protected routes to login and display “Your session has expired. Please log in again.”
+- Keep a verified active account signed in. On 419, show the token retry message. On 403, keep the session and show the denial.
+- A temporary service failure does not prove logout. Show safe feedback and check the stored outcome before repeating a write.
+
+### Signed resource requests
+
+Laravel signs the version, HTTP method, path, authenticated user ID, expiration, nonce and SHA-256 body digest with HMAC-SHA-256. Express verifies the signature and checks freshness. A unique nonce prevents a captured request from being accepted twice. Each new submission can carry a different nonce, so repeated user actions still require application-level safeguards.
+
+| Browser request | Access | Purpose |
+| --- | --- | --- |
+| `GET /api/equipment` | Active supported roles | Inventory |
+| `GET /api/loans/my` | Borrower | Own outstanding loans |
+| `GET /api/users`, `GET /api/loans` | Staff | Administrative reads |
+| `POST /api/loans/checkout` | Staff | Create the checkout |
+| `PATCH /api/loans/{id}/return` | Staff | Return the identified loan |
+
+For the complete list, prefix the paths in the [permission matrix](authorization.md#4-resource-permission-matrix) with `/api` and replace route parameters with actual IDs.
 
 ## Automated Verification
 
@@ -575,7 +642,11 @@ docker compose --profile test run --build --rm laravel_test php vendor/bin/phpun
 | Authentication provider             |    11 |
 | Sanctum client                      |    19 |
 | Authentication service              |    40 |
-| Total frontend authentication tests |    70 |
+| Authentication error handling | 43 |
+| React login | 22 |
+| React logout | 17 |
+| React session context | 28 |
+| React route protection | 70 |
 
 Run the frontend authentication regression suites:
 
@@ -583,7 +654,12 @@ Run the frontend authentication regression suites:
 npm run test:auth-provider
 npm run test:sanctum
 npm run test:auth-service
+npm run test:auth-errors
+VITE_AUTH_PROVIDER=express npm run test:react
+VITE_AUTH_PROVIDER=laravel npm run test:react
 ```
+
+Vitest uses jsdom and the shared setup in `tests/react/setup.mjs`. Both provider runs passed the same 137 React cases. The suites mock authentication calls, so verify actual server communication separately. The 43 error tests also passed locally.
 
 Verify both frontend authentication build configurations:
 
@@ -591,6 +667,21 @@ Verify both frontend authentication build configurations:
 VITE_AUTH_PROVIDER=express npm run build
 VITE_AUTH_PROVIDER=laravel npm run build
 ```
+
+### Bridge integration tests
+
+Use the `bridge-test` profile for a separate MySQL database and an internal Express server. Run the following in Git Bash with a fresh test environment. The subshell keeps the temporary test secret out of subsequent commands.
+
+```bash
+(
+  set -e
+  export BRIDGE_TEST_SECRET="$(node -p 'require("node:crypto").randomBytes(32).toString("hex")')"
+  docker compose --profile bridge-test run --build --rm express_bridge_test
+  docker compose --profile bridge-test run --build --rm laravel_bridge_test
+)
+```
+
+The migration service prepares `db_bridge_test`. Express runs `tests/bridge/*.integration.cjs` and Laravel runs `tests/Bridge` against the internal server. Keep both sides on the same test secret. Record these results separately from the normal PHPUnit and Jest runs. The CI workflow shown for Story 6 does not launch this profile.
 
 ### Complete Regression Coverage
 
@@ -611,6 +702,17 @@ regression suites, standalone Node.js tests, frontend authentication
 tests, ESLint, and both authentication provider build configurations.
 
 ## Browser Verification
+
+#### Story 6 checks
+
+Use DevTools **Network** with the log cleared before each action. Inspect the method and path of the submission separately from follow-up reads. Keep request cookies, tokens and credentials private.
+
+1. As a guest, confirm `GET /api/session` returns 200 and `loggedIn: false`. An invalid login should return 401 with generic feedback.
+2. Sign in with each role. Check CSRF initialization, login, refresh, navigation and a permitted read. Verify that a borrower cannot read staff resources and staff cannot use My Loans.
+3. On disposable records, submit one checkout and return that loan. The development run returned 200 for both writes. Confirm the return timestamp and available inventory status in MySQL.
+4. Log out in one tab and refresh a protected page in another. Confirm the redirect and a 401 on a protected JSON request. Test expiration separately by removing only the session cookie before a protected read.
+
+#### Story 4 isolated checks
 
 Laravel authentication was also verified through an isolated Docker
 Compose development environment.
