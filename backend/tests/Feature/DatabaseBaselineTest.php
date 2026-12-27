@@ -1244,4 +1244,67 @@ class DatabaseBaselineTest extends TestCase
             'Reversible migration modified historical application data.'
         );
     }
+
+    /**
+     * Verify the complete Laravel migration sequence adopts an
+     * existing Express database and adds replay protection storage
+     * without modifying historical application data.
+     */
+    public function test_complete_migration_sequence_preserves_legacy_data(): void
+    {
+        $this->resetIsolatedTestDatabase();
+
+        $this->createLegacyDatabase();
+        $this->createLegacyApplicationData();
+
+        $before = $this->captureLegacyDatabaseSnapshot();
+
+        $this->assertFalse(
+            Schema::hasTable('auth_bridge_nonces')
+        );
+
+        // Execute all Laravel migrations against the legacy schema.
+        $this->artisan('migrate', [
+            '--force' => true,
+        ])->assertSuccessful();
+
+        $this->assertTrue(
+            Schema::hasTable('auth_bridge_nonces')
+        );
+
+        $this->assertDatabaseCount('auth_bridge_nonces', 0);
+
+        $this->assertDatabaseHas('migrations', [
+            'migration' =>
+                '2026_12_19_044708_establish_equipment_rental_baseline',
+        ]);
+
+        $this->assertDatabaseHas('migrations', [
+            'migration' =>
+                '2026_12_27_023538_create_auth_bridge_nonces_table',
+        ]);
+
+        $this->assertDatabaseCount('schema_migrations', 8);
+
+        // Verify every historical application record remains unchanged.
+        $this->assertSame(
+            $before,
+            $this->captureLegacyDatabaseSnapshot(),
+            'Complete Laravel migration modified legacy application data.'
+        );
+
+        // Verify repeated migration execution remains safe.
+        $this->artisan('migrate', [
+            '--force' => true,
+        ])->assertSuccessful();
+
+        $this->assertSame(
+            $before,
+            $this->captureLegacyDatabaseSnapshot(),
+            'Repeated migration modified legacy application data.'
+        );
+
+        $this->assertDatabaseCount('auth_bridge_nonces', 0);
+        $this->assertDatabaseCount('schema_migrations', 8);
+    }
 }
