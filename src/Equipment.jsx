@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { api } from "./api";
-import { getSession } from "./authService.mjs";
+import { useUser } from "./context/UserContext";
 
 import ConfirmDialog from "./components/ConfirmDialog";
 import DataTable from "./components/DataTable";
@@ -520,8 +520,9 @@ export default function Equipment() {
   const navigate = useNavigate();
   const { equipmentId } = useParams();
 
-  // Authentication
-  const [role, setRole] = useState(null);
+  // Authentication through the shared application context.
+  const { user } = useUser();
+  const role = user?.role;
 
   // Equipment data
   const [equipment, setEquipment] = useState([]);
@@ -556,7 +557,7 @@ export default function Equipment() {
 
   const canViewHistory = role === "lab_staff" || role === "department_lead";
 
-  // Load authenticated session and equipment
+  // Load equipment using the authenticated application context.
   useEffect(() => {
     let cancelled = false;
 
@@ -565,18 +566,13 @@ export default function Equipment() {
       setError("");
 
       try {
-        const session = await getSession();
-
-        const userRole = session.role ?? session.user?.role;
-
-        if (!["borrower", "lab_staff", "department_lead"].includes(userRole)) {
+        if (!canViewEquipment) {
           throw new Error("You do not have permission to view equipment.");
         }
 
         const data = await api("/equipment");
 
         if (!cancelled) {
-          setRole(userRole);
           setEquipment(data);
         }
       } catch (error) {
@@ -595,7 +591,7 @@ export default function Equipment() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [canViewEquipment, user?.id, role]);
 
   // Reset form when changing routes
   useEffect(() => {
