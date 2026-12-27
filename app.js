@@ -31,11 +31,146 @@ app.use(
   }),
 );
 
-// Middleware to parse incoming JSON
-app.use(express.json());
+/**
+ * Identify authentication bridge requests before body parsing
+ * and Express session initialization.
+ */
+app.use((req, res, next) => {
+  req.isBridgeRequest = Object.keys(req.headers).some((header) =>
+    header.startsWith("x-bridge-"),
+  );
+
+  if (!req.isBridgeRequest) {
+    return next();
+  }
+
+  // Reject compressed request bodies before automatic decompression.
+  const encoding = req.headers["content-encoding"];
+
+  if (encoding !== undefined && encoding !== "identity") {
+    return res.status(415).json({
+      error: "Unsupported content encoding",
+    });
+  }
+
+  const hasBody =
+    req.headers["transfer-encoding"] !== undefined ||
+    (req.headers["content-length"] !== undefined &&
+      req.headers["content-length"] !== "0");
+
+  // Only accept JSON payloads for authenticated bridge requests.
+  if (hasBody && !req.is("application/json")) {
+    return res.status(415).json({
+      error: "Unsupported content type",
+    });
+  }
+
+  // Bodyless requests use the empty payload signature.
+  if (!hasBody) {
+    req.rawBody = Buffer.alloc(0);
+  }
+
+  return next();
+});
+
+/**
+ * Preserve the exact JSON request bytes for authentication bridge
+ * signature verification before Express parses the request body.
+ */
+app.use(
+  express.json({
+    verify(req, res, buffer) {
+      if (req.isBridgeRequest) {
+        req.rawBody = Buffer.from(buffer);
+      }
+    },
+  }),
+);
 
 // Middleware to parse form data
 app.use(express.urlencoded({ extended: true }));
+
+const { authenticateBridge } = require("./middleware/authBridge");
+const { verifyBridgeRequest } = require("./middleware/authBridgeVerifier");
+const { rateLimit, ipKeyGenerator } = require("express-rate-limit");
+
+const equipmentRouter = require("./routes/equipment");
+const loansRouter = require("./routes/loans");
+const usersRouter = require("./routes/users");
+
+/**
+ * Dedicated workspace for Laravel-authenticated resource requests.
+ *
+ * Reuse existing resource routers and authorization requirements
+ * without creating or restoring an Express session.
+ */
+const bridgeRouter = express.Router();
+
+/**
+ * Limit bridge requests before nonce consumption and database access.
+ *
+ * Verified requests are limited independently by signed user identity
+ * because Laravel forwards requests through a shared network address.
+ * Unverified requests are limited by their connecting IP address.
+ */
+const bridgeRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 120,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  passOnStoreError: false,
+
+  keyGenerator: (req) => {
+    try {
+      const identity = verifyBridgeRequest(req);
+
+      if (identity) {
+        return `bridge-user:${identity.userId}`;
+      }
+    } catch {
+      // Authentication middleware handles configuration failures.
+    }
+
+    return `bridge-ip:${ipKeyGenerator(req.socket.remoteAddress)}`;
+  },
+
+  message: {
+    error: "Too many requests. Please try again later.",
+  },
+});
+
+bridgeRouter.use(
+  "/equipment",
+  bridgeRateLimiter,
+  authenticateBridge,
+  equipmentRouter,
+);
+
+bridgeRouter.use("/users", bridgeRateLimiter, authenticateBridge, usersRouter);
+
+bridgeRouter.use("/loans", bridgeRateLimiter, authenticateBridge, loansRouter);
+
+/**
+ * Prevent bridge requests from reaching unrelated endpoints
+ * or falling through to legacy Express session authentication.
+ */
+bridgeRouter.use((req, res) => {
+  return res.status(404).json({
+    error: "Resource not found",
+  });
+});
+
+/**
+ * Dispatch bridge requests independently of Express sessions.
+ * Preserve existing authentication behavior for ordinary requests.
+ */
+app.use((req, res, next) => {
+  if (req.isBridgeRequest) {
+    return bridgeRouter(req, res, next);
+  }
+
+  return next();
+});
 
 // lightweight local file based database to store sessions
 // The browser stores only the session ID in its cookie,
@@ -66,9 +201,6 @@ app.use(
 );
 
 const { authenticate } = require("./middleware/auth");
-const equipmentRouter = require("./routes/equipment");
-const loansRouter = require("./routes/loans");
-const usersRouter = require("./routes/users");
 
 // Register authenticated resource routers.
 app.use("/equipment", authenticate, equipmentRouter);

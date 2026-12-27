@@ -573,3 +573,16 @@ textarea.form-control {
 .confirm-dialog .form-actions {
   justify-content: flex-end;
 }
+
+/* Dismissible authentication feedback */
+.authentication-feedback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.authentication-feedback span {
+  overflow-wrap: anywhere;
+}

@@ -10,6 +10,8 @@
 
 **Sprint 2 · Issue #26** — Laravel uses the existing account and loan columns for authorization. No schema migration, backfill, role conversion or new grants are required. The [permission matrix](authorization.md#4-resource-permission-matrix) maps the Express operations to Laravel policy methods.
 
+**Sprint 2 · Issue #27** — Laravel adopted the persistent development database and added a separate nonce table. See [the adoption record](#story-6-development-adoption) for counts before and after migration.
+
 **Starting Express no longer runs migrations.** Provision the schema explicitly before serving requests. Never run the Express SQL runner against a Laravel-created database.
 
 ## 1. Current environments
@@ -19,9 +21,10 @@
 | Local development | `app`, `laravel`, `db`       | `equipment_checkout`     | Shared application data                 |
 | Laravel tests     | `laravel_test`, `db_test`    | `equipment_rental_test`  | Isolated automated checks               |
 | Express tests     | `test`, `db_express_test`    | `equipment_express_test` | Isolated historical SQL and Jest checks |
+| Bridge integration | `db_bridge_test` and the `bridge-test` services | `equipment_bridge_test` | Temporary database shared only by bridge tests |
 | Express CI        | GitHub Actions MySQL service | `equipment_checkout`     | Temporary database on the CI runner     |
 
-The development database uses the Compose volume `mysql_data`. All three local database services use internal port 3306. Laravel connects through PDO MySQL. A database name alone cannot identify the environment. Check the host and database together.
+The development database uses the Compose volume `mysql_data`. All four local database services use internal port 3306. Laravel connects through PDO MySQL. A database name alone cannot identify the environment. Check the host and database together.
 
 ### Isolated recovery and seeding environments
 
@@ -112,6 +115,8 @@ Retain nullable `return_condition_notes` and all existing return condition value
 ### Supporting tables
 
 Preserve `app_setup` until its dependencies have been reviewed. Retain `schema_migrations` as the historical SQL ledger with its unique filename and application timestamp.
+
+The [nonce migration](../backend/database/migrations/2026_12_27_023538_create_auth_bridge_nonces_table.php) adds `auth_bridge_nonces` after the five-table baseline. Its InnoDB primary key is `nonce CHAR(32)` with `ascii_bin` collation. The indexed unsigned `expires_at` stores Unix seconds. A competing insert of the same nonce cannot succeed twice. Do not clear live entries while signed requests may still be valid.
 
 ## 4. Laravel scaffold and authentication
 
@@ -280,7 +285,7 @@ Both paths verify InnoDB, table default collation `utf8mb4_0900_ai_ci`, columns,
 
 1. Select a dedicated empty MySQL 8 database. The baseline checks only the five application table names, so verify the database identity independently.
 2. Review pending migrations and apply the Laravel baseline.
-3. Inspect migration status and confirm the five application tables and Laravel ledger exist.
+3. Verify both migrations and confirm the five application tables, Laravel ledger and nonce table exist.
 4. Confirm that the application tables are empty before development data provisioning.
 5. Run the migration again and confirm there are no pending changes or duplicate records.
 6. For an approved local development environment, execute the Laravel development seeders.
@@ -315,7 +320,35 @@ Development seeding is optional and must never be used to provision production a
 
 Development demonstration seeders must not be used to repair, supplement or replace existing application records.
 
-Issue #24 completed the backup, restoration and baseline adoption rehearsal using representative historical Express data. Adoption of the original persistent development database remains pending.
+Issue #24 rehearsed backup, restoration and adoption using representative historical data.
+
+### Story 6 development adoption
+
+On December 27, 2026, Laravel adopted the existing `equipment_checkout` database on Compose host `db`. A local SQL dump completed before migration. It included five table definitions and INSERT statements for the four populated tables. The empty `app_setup` table had no data rows. The actual dump was inspected, with no separate restore result recorded for that file.
+
+| Table | Before | Immediately after |
+| --- | ---: | ---: |
+| `users` | 5 | 5 |
+| `equipment` | 10 | 10 |
+| `loans` | 2 | 2 |
+| `app_setup` | 0 | 0 |
+| `schema_migrations` | 8 | 8 |
+| `migrations` | Absent | 2 |
+| `auth_bridge_nonces` | Absent | 0 |
+
+These figures verify row counts at adoption. They do not establish byte-for-byte equality. The two Laravel migrations registered the baseline and created nonce storage. No reseeding was required.
+
+A subsequent checkout and return intentionally added loan 3 for borrower 3 and equipment 6. Both requests returned HTTP 200. MySQL recorded `return_date = 2026-12-27 14:51:04`, `return_condition = working` and equipment status `available`. Preserve this history. Later nonce counts can vary with traffic and expiry.
+
+For another installation, follow the backup and rehearsal procedure above. Verify the actual database target, review pending migrations, then use the following commands from the repository root with Laravel running.
+
+```bash
+docker compose exec -T laravel php artisan migrate:status
+docker compose exec -T laravel php artisan migrate
+docker compose exec -T laravel php artisan migrate:status
+```
+
+A missing ledger can be expected before first adoption. Stop on unexpected tables, a different database, incompatible schema or a failed validation. Compare records before browser writes. Never run a reset or seed command to repair adoption.
 
 ### Development data provisioning
 
@@ -427,10 +460,14 @@ npm run test:dashboard
 npm run test:auth-provider
 npm run test:sanctum
 npm run test:auth-service
+npm run test:auth-errors
+npm run test:react
 npm run lint
 VITE_AUTH_PROVIDER=express npm run build
 VITE_AUTH_PROVIDER=laravel npm run build
 ```
+
+Run the [bridge integration suites](authentication.md#bridge-integration-tests) separately against `db_bridge_test`.
 
 The [baseline tests](../backend/tests/Feature/DatabaseBaselineTest.php) check the testing environment, MySQL host, port, user and selected write database before resetting tables. The Laravel test service reads the eight original SQL files through a read-only mount. Keep the development database out of all reset operations.
 
@@ -571,7 +608,7 @@ Issue #23 verifies Eloquent compatibility with the isolated Laravel-created sche
 
 Issue #24 subsequently verified backup restoration and baseline adoption using representative historical application records in an independent recovery environment.
 
-Adoption of the original persistent development database remains pending.
+This earlier test used fixtures. See [Story 6 development adoption](#story-6-development-adoption) for the subsequent persistent installation.
 
 ### Issue #24 local verification
 
@@ -676,7 +713,7 @@ The original persistent development database and application volumes were preser
 
 These verification results establish authentication compatibility within the tested development environments.
 
-The original persistent database still requires a separate adoption rehearsal and application-level verification. Production authentication and authorization checks remain pending.
+Story 6 exercised the adopted local database. Production authentication, authorization and recovery remain unverified.
 
 ### Story 5 authorization verification
 
@@ -876,6 +913,8 @@ docker compose -p equipment-rental-recovery run --rm --build \
 
 Inspect migration status:
 
+The path filter deliberately excludes the Story 6 nonce migration. It can remain pending in this baseline-only rehearsal. Apply it separately on the verified rehearsal database before exercising the bridge.
+
 ```bash
 docker compose -p equipment-rental-recovery run --rm \
     laravel_test php artisan migrate:status
@@ -928,7 +967,7 @@ A successful recovery rehearsal requires:
 
 Keep the backup, checksum files and recovery evidence outside version control.
 
-The Issue #24 rehearsal verified these requirements using representative historical records. The original persistent development database and production databases require separate recovery verification before adoption.
+Issue #24 used representative records. Rehearse each new target independently and record restoration results before production adoption.
 
 ### Independent local development seeding rehearsal
 
@@ -1042,6 +1081,8 @@ Starting the application services does not automatically adopt or migrate the or
 
 The baseline deliberately refuses rollback on both installation paths. Tests confirmed that the ledger entry and application data survived. A [test-only migration](../backend/tests/Fixtures/migrations/2026_12_20_000001_add_rollback_test_column.php) added and removed a temporary equipment column on both paths. Future migrations should reverse only their own changes.
 
+**Rollback boundary.** The baseline and nonce migrations can share a batch. An unrestricted rollback could drop nonce storage before the baseline refuses rollback. For a provider change, disable forwarding, stop bridge traffic and keep both migrations. If removal is required later, review the exact scope and backup first. Retire the table with a dedicated migration after all senders and verifiers have stopped using it.
+
 If execution stops, inspect both ledgers and the physical schema before retrying. Table creation may have partially completed. Never insert fabricated historical filenames or remove the baseline registration to bypass validation.
 
 If a rehearsal fails, stop writes and compare the schema with both migration ledgers. Preserve diagnostics without credentials. Rebuild the disposable rehearsal copy from the verified backup before repeating the test. Resolve any divergence before touching shared data.
@@ -1066,7 +1107,7 @@ The independent local development seeding rehearsal has also been completed usin
 
 The original persistent development database remains unmodified by these rehearsals.
 
-Before persistent database adoption:
+For a new persistent adoption or a recovery rehearsal, use this checklist.
 
 1. Create and verify a current backup of the actual persistent database.
 2. Restore the backup into an independently verified recovery environment.
@@ -1105,19 +1146,19 @@ Production database recovery, DreamHost hosting compatibility and production dep
 
 Laravel session-based authentication is implemented using the existing application schema, Eloquent User model and compatible bcrypt credentials.
 
-Issue #26 adds Laravel authorization without changing the schema. The remaining Sprint 2 security review covers authentication and database safeguards.
+Issue #26 preserved the schema. Issue #27 added replay protection and verified local adoption.
 
 Sprint 3 migrates equipment, user administration, borrower and loan workflows while preserving the verified database rules, authentication requirements and historical application relationships.
 
 Sprint 4 rehearses deployment and recovery on staging with the intended DreamHost database privileges.
 
-The isolated database recovery and development seeding procedures established during Issue #24 provide the foundation for subsequent persistent database adoption and production recovery verification.
+Use the Issue #24 recovery procedure when rehearsing a new installation or recovering an existing one.
 
 Use the [resource migration checklist](authorization.md#14-resource-migration-checklist) when connecting each workflow to Laravel.
 
 Express remains the default authentication provider until the migrated resource routes enforce the policies and pass end-to-end verification.
 
-Adoption of the original persistent development database and production deployment remain pending.
+Persistent development adoption is complete. Production deployment and recovery remain pending.
 
 - [Application architecture](architecture.md)
 - [Authentication and API Reference](authentication.md)

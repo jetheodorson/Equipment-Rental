@@ -148,3 +148,9 @@ This proposed decision establishes a potential replacement for the historical de
 DreamHost remains the proposed host. Before deployment, verify that each migrated route uses the intended session middleware and policy. Check permitted writes, denials, borrower privacy and revocation on staging as described in the [deployment guide](../deployment.md#resource-authorization-verification-in-staging).
 
 See [ADR 0012 — Laravel Role-Based Authorization](0012-laravel-role-based-authorization.md).
+
+## Follow-up — December 27, 2026
+
+The development bridge requires an internal Express service. Before a Laravel-only release, exercise every protected route with the bridge disabled and Express unavailable. Keep both bridge credentials out of the deployment.
+
+See [ADR 0013 — React Authentication and the Laravel-to-Express Bridge](0013-react-laravel-authentication-integration.md).

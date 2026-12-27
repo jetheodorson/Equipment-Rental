@@ -151,6 +151,22 @@ Tables should use horizontal dividers, consistent padding, readable column headi
 
 Reuse the same form for adding and editing a resource. Set the native `disabled` attribute when a button or control is unavailable. Disabled buttons and form controls use 50% opacity and a blocked cursor.
 
+### Authentication and session feedback
+
+Use the same interface for both authentication providers. [Login](../src/Login.jsx) submits through the shared authentication service. [App](../src/App.jsx) renders feedback across route changes. [Header](../src/Header.jsx) and the logout page use [useLogout](../src/hooks/useLogout.js).
+
+| State | Display and interaction |
+| --- | --- |
+| Restoring a session | Render `LoadingState` with **Checking session...**. Keep the guest menu and protected content hidden until the check resolves. |
+| Entering credentials | Associate visible Email and Password labels with required inputs. Use `autocomplete="username"` and `autocomplete="current-password"`. Mask the password. |
+| Login in progress | Disable the inputs and submit button. Display **Logging in...** and prevent repeated submissions. |
+| Failed login | Announce the safe message as an alert. Keep the email, clear the password and re-enable the form. |
+| Expired session | Show the shared error above the route. The **Dismiss** button has the accessible name **Dismiss authentication message**. |
+| Role denied | Display **Access denied** and an explanation. Leave the account signed in. |
+| Logout in progress | Disable the action and display **Logging out...** until the request settles. |
+
+Borrowers see Browse Equipment and My Loans. Staff see Dashboard, Equipment, Loans and Users. Only staff request the overdue count. The Loans badge hides zero, caps its visual count at `99+` and exposes the actual overdue count in its accessible label.
+
 ## Shared React Components
 
 ### PageHeader
@@ -388,6 +404,9 @@ Global keyboard focus uses a 2px link-colored outline with a 3px offset. Preserv
 
 ## Verification checklist
 
+- [ ] Check that a slow session response never exposes the wrong menu or protected page.
+- [ ] Verify keyboard login, retry, dismissal and logout. Confirm only one request is submitted on a double click.
+- [ ] Switch accounts and check that the previous account’s details and overdue count do not persist.
 Use this checklist when a frontend change affects the relevant workflow. Record results in the pull request.
 
 - [ ] Check the affected page on desktop and at 320px, 768px and 769px.
@@ -411,6 +430,8 @@ npm run build
 npm run test:dates
 npm run test:loan-display
 npm run test:dashboard
+npm run test:auth-errors
+npm run test:react
 ```
 
 The Express integration suite also runs in CI. For local database-dependent tests, verify that the environment points to a disposable test database before running `npm test -- --runInBand`. See the [README](../README.md) for environment setup.

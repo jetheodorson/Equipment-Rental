@@ -106,3 +106,9 @@ Additional automated tests will accompany future Laravel development.
 The existing Laravel job can discover the authorization tests through the configured Unit and Feature suites. Local verification passed 589 PHPUnit tests, including 396 for Issue #26. Verify the branch's `laravel_test` and `test` checks separately before merging. See the [local results](../authorization.md#13-authorization-verification).
 
 See [ADR 0012 — Laravel Role-Based Authorization](0012-laravel-role-based-authorization.md).
+
+## Follow-up — December 27, 2026
+
+The Node.js job now runs `test:auth-errors` and `test:react` before lint and both provider builds. These steps do not run the separate bridge integration profile. Record branch CI status from GitHub Actions.
+
+See [ADR 0013 — React Authentication and the Laravel-to-Express Bridge](0013-react-laravel-authentication-integration.md).

@@ -28,13 +28,15 @@ Laravel session-based authentication is implemented using Laravel Sanctum, the w
 
 Laravel authentication includes login, logout, session retrieval, request validation, session regeneration, account revocation, CSRF protection, credentialed CORS configuration, and login rate limiting.
 
-The React frontend supports configurable Express and Laravel authentication providers. Express remains the default provider to preserve existing application functionality. Laravel authentication mode restricts access to unmigrated Express resources.
+React defaults to Express. In Laravel mode, React uses Sanctum and the Laravel session for both authentication and rental requests. Laravel forwards approved rental operations to Express through a temporary signed bridge.
 
 Story 4 verified authentication with automated tests and an isolated browser session.
 
 Laravel now checks active accounts, assigned roles and borrower ownership through middleware, gates, resource policies and a scoped loan query. [Issue #26](https://github.com/jetheodorson/Equipment-Rental/issues/26) covers these checks with 396 tests. Test-only HTTP routes exercise the permissions for all 18 existing Express resource operations.
 
-**Which backend should I use?** Use Express for equipment, loans and user administration. Laravel mode supports sign-in, session restoration, the landing page and sign-out. Sprint 3 will connect the policies to the replacement resource routes. Adoption of the original persistent development database and DreamHost deployment are still pending.
+**[Story 6 · Issue #27](https://github.com/jetheodorson/Equipment-Rental/issues/27)** — The development database has been adopted. Login, equipment checkout and return worked locally through Laravel. The existing Express controllers still execute rental operations. Sprint 3 replaces them incrementally. GitHub Actions results for this branch and DreamHost deployment remain unconfirmed.
+
+For local setup, choose [Express or Laravel](#7-start-the-react-frontend). See [ADR 0013](docs/adr/0013-react-laravel-authentication-integration.md) for the transition plan.
 
 See the [Authentication and API Reference](docs/authentication.md) for implementation details, configuration, security controls, and verification procedures.
 
@@ -103,6 +105,7 @@ The following screenshots represent the existing application interface during th
 | PHP Dependency Management        | Composer                                                     |
 | JavaScript Dependency Management | npm                                                          |
 | Backend Testing                  | PHPUnit, Jest, Supertest                                     |
+| React component testing          | Vitest, jsdom, React Testing Library and user-event          |
 | Frontend Utility Testing         | Node.js Test Runner                                          |
 | Code Quality                     | ESLint, Prettier, Laravel Pint                               |
 | Continuous Integration           | GitHub Actions                                               |
@@ -127,7 +130,7 @@ flowchart TD
     A --> P
     P -->|Express - default| B
     P -->|Laravel - opt-in| C
-    A -->|Existing rental workflows in Express mode| B
+    C -->|Signed rental requests| B
 
     B --> D
     C --> D
@@ -145,7 +148,7 @@ flowchart TD
 - Laravel provides session-based authentication through Sanctum and the web authentication guard.
 - React selects the authentication provider through environment configuration.
 - Express and Laravel maintain independent authentication sessions.
-- Laravel authentication mode restricts access to unmigrated Express application functionality.
+- Laravel checks the active session and applicable role gate. Express verifies the bridge request and enforces resource permissions.
 - MySQL stores persistent application records.
 - Docker Compose manages local backend and database services.
 - GitHub Actions provides automated verification.
@@ -280,7 +283,7 @@ docker compose exec laravel php artisan db:show
 
 Confirm that the connection points to the local `db` service, the database is `equipment_checkout` and it contains no tables. If the volume already contains tables or the target is uncertain, stop here and follow the existing installation instructions.
 
-On the confirmed empty database, create the schema and verify that the baseline is listed as applied.
+On the confirmed empty database, create the schema and verify that both the baseline and nonce migrations are listed as applied.
 
 ```bash
 docker compose exec laravel php artisan migrate
@@ -290,6 +293,8 @@ docker compose exec laravel php artisan migrate:status
 #### Existing installation
 
 If the application schema is already in place, skip initialization and seeding. Starting the services leaves migration ownership unchanged. To adopt an Express database, first back it up and rehearse on a restored copy using the [adoption procedure](docs/database-migration.md#5-installation-and-adoption).
+
+For an adopted database, check `php artisan migrate:status` inside Laravel. Apply the reviewed nonce migration before using the bridge. If the Laravel ledger is missing on a populated database, follow the adoption procedure first.
 
 #### Start both backends and verify connectivity
 
@@ -356,7 +361,7 @@ Express authentication remains the default configuration and provides access to 
 npm run dev
 ```
 
-To verify Laravel authentication, set the following value in the root `.env` file before starting Vite:
+For the full Laravel workflow, first [configure the development bridge](docs/authentication.md#development-bridge). Then set the provider in the root `.env` and restart Vite.
 
 ```dotenv
 VITE_AUTH_PROVIDER=laravel
@@ -368,9 +373,9 @@ Alternatively, select Laravel authentication for the current development server 
 VITE_AUTH_PROVIDER=laravel npm run dev
 ```
 
-Laravel authentication mode supports login, logout, session retrieval, and the authenticated landing page. Unmigrated Express application resources remain unavailable in this mode.
+Both modes show the same role-based pages. A successful Laravel login alone does not establish that the bridge is ready. Open **Browse Equipment** as a borrower and check that `GET /api/equipment` succeeds.
 
-To restore the default application functionality, configure:
+To select direct Express authentication again, use the following setting.
 
 ```dotenv
 VITE_AUTH_PROVIDER=express
@@ -418,7 +423,7 @@ These accounts support development and testing across all three application role
 
 The demonstration credentials are compatible with both Express and Laravel authentication.
 
-All three application roles have been verified through Laravel login, session retrieval, and logout. Existing equipment management and rental workflows remain available through the Express authentication provider until their Laravel migration is complete.
+A provider change can require a fresh login. Protect existing accounts when adopting a database. The sample accounts above apply only where the corresponding fixtures exist.
 
 These accounts are exclusively intended for local development and demonstration purposes. Never provision these accounts or reuse their credentials in production.
 
@@ -433,6 +438,9 @@ These accounts are exclusively intended for local development and demonstration 
 | `laravel_test`    | Laravel automated testing          | Internal only |
 | `db_express_test` | Temporary Express testing database | Internal only |
 | `test`            | Express automated testing          | Internal only |
+| `db_bridge_test` | Shared disposable MySQL database for bridge tests | Internal only |
+| `laravel_bridge_migrate`, `express_bridge_test` | Bridge schema setup and Express integration tests | Internal only |
+| `express_bridge_server`, `laravel_bridge_test` | Internal Express service and Laravel HTTP tests | Internal only |
 
 ### Persistent Volumes
 
@@ -460,6 +468,15 @@ docker compose exec laravel composer check-platform-reqs
 ```
 
 The container's Composer dependencies are maintained separately from the local `backend/vendor` directory.
+
+If Laravel exits with a missing `SanctumServiceProvider`, the existing vendor volume may predate the lock file. Install into the same volume using a one-off container, then restart Laravel.
+
+```bash
+docker compose run --rm --no-deps laravel composer install --no-interaction --prefer-dist
+docker compose up -d laravel
+```
+
+The development command uses `php artisan serve --no-reload` to preserve Compose settings in HTTP requests. Recreate the affected services after environment changes. PHP source remains bind-mounted.
 
 ### Starting the Testing Databases
 
@@ -566,6 +583,8 @@ Vite environment variables are included in frontend builds. Never store secrets 
 
 The supported authentication providers are `express` and `laravel`. Express is selected when no provider is configured.
 
+The root `.env` controls the development bridge. `AUTH_BRIDGE_ENABLED` defaults to `false`. When enabled, both servers require the same private 64-character hexadecimal `AUTH_BRIDGE_SECRET`. Compose supplies `AUTH_BRIDGE_URL=http://app:3000` to Laravel. Keep `BRIDGE_TEST_SECRET` separate for the disposable [integration environment](docs/authentication.md#bridge-integration-tests).
+
 Laravel authentication uses a dedicated HTTP-only session cookie named `equipment_rental_session`, file-based session storage, a default idle lifetime of 120 minutes, and a SameSite policy of Lax.
 
 The local development configuration trusts the React frontend at `http://localhost:5173` and `http://127.0.0.1:5173`.
@@ -584,7 +603,23 @@ Run these commands from the repository root after configuring both environment f
 
 ### Sprint 2 local verification
 
-**Story 5 · Issue #26 · December 22, 2026**
+**Story 6 · Issue #27 · December 27, 2026**
+
+| Local suite | Tests passed | PHPUnit assertions |
+| --- | ---: | ---: |
+| Laravel PHPUnit | 940 | 11,533 |
+| Express Jest | 384 | — |
+| Express bridge integration | 28 | — |
+| Laravel bridge integration | 92 | 2,556 |
+| Node.js regression | 270 | — |
+| React Vitest | 137 | — |
+| **Total** | **1,851** | **14,089** |
+
+Both provider runs passed the same 137 React tests, counted once. The 270 Node.js tests include the 43 authentication error cases. The bridge suites run separately from the standard backend suites. See [bridge integration tests](docs/authentication.md#bridge-integration-tests).
+
+ESLint and both Vite builds passed locally. Browser checkout and return each returned HTTP 200. MySQL confirmed the return timestamp, condition and available equipment status in the [adopted development database](docs/database-migration.md#story-6-development-adoption). GitHub Actions results must be verified on the pull request.
+
+**Historical baseline · Story 5 · Issue #26 · December 22, 2026**
 
 | Check                                 | Result                              |
 | ------------------------------------- | ----------------------------------- |
@@ -625,7 +660,7 @@ All 229 automated tests, ESLint checks, and the Vite production build passed fol
 
 Laravel authentication implementation established session-based login, logout, session retrieval, legacy bcrypt compatibility, authentication response validation, session security, CSRF protection, credentialed CORS, login rate limiting, and frontend authentication provider isolation.
 
-Story 4 established a baseline of 386 passing tests, including 193 Laravel tests with 5,521 assertions. Story 5 added 396 Laravel tests and increased the assertion count by 4,817. The full suite now contains 782 tests.
+Story 4 established a baseline of 386 passing tests, including 193 Laravel tests with 5,521 assertions. Story 5 added 396 Laravel tests and increased the assertion count by 4,817. The Story 5 run passed 782 tests in total.
 
 Isolated browser verification during Story 4 also confirmed the following behavior.
 
@@ -789,10 +824,11 @@ docker compose stop db_test db_express_test
 
 ### Frontend Regression Testing
 
-Run all 79 Node.js tests together from Git Bash, or use the individual scripts below.
+Run all Node.js suites together from Git Bash. Vitest runs separately.
 
 ```bash
-node --test tests/*.node.mjs
+node.exe --test tests/*.node.mjs
+npm run test:react
 ```
 
 ```bash
@@ -802,19 +838,12 @@ npm run test:dashboard
 npm run test:auth-provider
 npm run test:sanctum
 npm run test:auth-service
+npm run test:auth-errors
 ```
 
-Frontend authentication regression testing includes 70 automated tests covering authentication provider configuration, Sanctum CSRF handling, credentialed API requests, authentication response contracts, and Express-to-Laravel provider isolation.
+The standalone Node.js run passed 270 tests, including 43 for authentication error handling. The individual scripts above cover selected suites. Use the wildcard command to run all Node.js regression files.
 
-| Test suite              | Tests |
-| ----------------------- | ----: |
-| Date utilities          |     5 |
-| Loan display utilities  |     2 |
-| Dashboard utilities     |     2 |
-| Authentication provider |    11 |
-| Sanctum client          |    19 |
-| Authentication service  |    40 |
-| Total                   |    79 |
+Vitest passed 137 tests under each provider. See the [suite breakdown](docs/authentication.md#frontend-authentication-tests).
 
 ### Code Quality and Production Build
 
@@ -870,6 +899,7 @@ The CI workflow supports manual execution and maintains two independent testing 
 - Run authentication provider regression tests.
 - Run Sanctum client regression tests.
 - Run authentication service regression tests.
+- Run `npm run test:auth-errors` and `npm run test:react` before linting. CI runs Vitest once and builds both providers separately.
 - Execute ESLint.
 - Verify the React production build with Express authentication.
 - Verify the React production build with Laravel authentication.
@@ -927,7 +957,9 @@ Equipment-Rental/
 ├── src/                   React frontend
 │   ├── components/        Reusable React components
 │   ├── context/           React context providers
+│   ├── hooks/             Shared logout action
 │   ├── utils/             Shared frontend utilities
+│   ├── authErrors.mjs     Error feedback and session revalidation rules
 │   ├── api.js             Shared API communication and provider isolation
 │   ├── authProvider.mjs   Authentication provider configuration
 │   ├── authService.mjs    Centralized authentication operations
@@ -939,6 +971,7 @@ Equipment-Rental/
 ├── Dockerfile             Express container configuration
 ├── compose.yaml           Docker Compose services
 ├── package.json           JavaScript dependency configuration
+├── vitest.config.mjs      React testing configuration
 └── vite.config.mjs        Vite and development proxy configuration
 ```
 
@@ -963,6 +996,7 @@ Both paths validate table properties, column definitions, generated values, inde
 | `schema_migrations` | Historical Express SQL migration records |
 | `migrations`        | Laravel baseline and subsequent changes  |
 | `users`             | User accounts and roles                  |
+| `auth_bridge_nonces` | Replay protection for signed requests |
 
 ### Eloquent Models and Relationships
 
@@ -1176,7 +1210,8 @@ Branch protection rules are intended to preserve application stability throughou
 - [x] Implement protected development seeders and verify database backup, restoration, and data preservation through isolated adoption rehearsals.
 - [x] Implement Laravel session-based authentication, legacy credential compatibility, security controls, and transitional frontend authentication integration.
 - [x] Implement and test Laravel role gates, resource policies, active-account middleware and borrower query isolation (Issue #26).
-- [ ] Verify authentication and database security.
+- [x] Integrate React with Laravel and verify the signed Express bridge locally (Issue #27).
+- [ ] Confirm final regression results, GitHub Actions checks and merge to `develop`.
 
 ### Sprint 3 — Core Application Migration
 
@@ -1241,6 +1276,7 @@ The original CIS-272 deployment environment is maintained separately from the in
 | [Authentication and API Reference](docs/authentication.md) | Authentication architecture, API contracts, security, configuration, and verification |
 | [Role-Based Authorization](docs/authorization.md)          | Permissions, ownership rules, policy mapping and HTTP verification                    |
 | [ADR 0012](docs/adr/0012-laravel-role-based-authorization.md) | Laravel authorization design and integration decisions                             |
+| [ADR 0013](docs/adr/0013-react-laravel-authentication-integration.md) | React integration, signed requests and bridge retirement |
 | [Database Migration Strategy](docs/database-migration.md)  | Database transition and preservation strategy                                         |
 | [Production Deployment Guide](docs/deployment.md)          | DreamHost hosting, deployment, and recovery procedures                                |
 | [User Guide](docs/user-guide.md)                           | Application functionality and role-specific workflows                                 |

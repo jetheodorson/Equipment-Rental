@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AuthBridgeController;
 use App\Http\Controllers\AuthController;
 use Illuminate\Support\Facades\Route;
 
@@ -15,4 +16,70 @@ Route::prefix('api')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
 
     Route::get('/session', [AuthController::class, 'session']);
+
+    /*
+    |--------------------------------------------------------------------------
+    | Transitional authenticated resource endpoints
+    |--------------------------------------------------------------------------
+    |
+    | Replace these endpoints incrementally with native Laravel
+    | controllers during the core application migration.
+    |
+    */
+
+    Route::middleware('auth.active')->group(function () {
+        // All recognized active application roles.
+        Route::get('/equipment', AuthBridgeController::class);
+
+        // Borrower-exclusive functionality.
+        Route::middleware('can:access-borrower')->group(function () {
+            Route::get('/loans/my', AuthBridgeController::class);
+        });
+
+        // Shared Lab Staff and Department Lead functionality.
+        Route::middleware('can:access-staff')->group(function () {
+            // Equipment management.
+            Route::get('/equipment/{id}/history', AuthBridgeController::class)
+                ->where('id', '[1-9][0-9]*');
+
+            Route::post('/equipment', AuthBridgeController::class);
+
+            Route::put('/equipment/{id}', AuthBridgeController::class)
+                ->where('id', '[1-9][0-9]*');
+
+            Route::delete('/equipment/{id}', AuthBridgeController::class)
+                ->where('id', '[1-9][0-9]*');
+
+            // User management.
+            Route::get('/users', AuthBridgeController::class);
+
+            Route::post('/users', AuthBridgeController::class);
+
+            Route::put('/users/{id}', AuthBridgeController::class)
+                ->where('id', '[1-9][0-9]*');
+
+            Route::delete('/users/{id}', AuthBridgeController::class)
+                ->where('id', '[1-9][0-9]*');
+
+            // Loan management.
+            Route::get('/loans', AuthBridgeController::class);
+
+            Route::get('/loans/active', AuthBridgeController::class);
+
+            Route::get('/loans/overdue', AuthBridgeController::class);
+
+            Route::get('/loans/checkout-options', AuthBridgeController::class);
+
+            Route::get('/loans/borrower/{borrower_id}', AuthBridgeController::class)
+                ->where('borrower_id', '[1-9][0-9]*');
+
+            Route::get('/loans/borrower/history/{borrower_id}', AuthBridgeController::class)
+                ->where('borrower_id', '[1-9][0-9]*');
+
+            Route::post('/loans/checkout', AuthBridgeController::class);
+
+            Route::patch('/loans/{id}/return', AuthBridgeController::class)
+                ->where('id', '[1-9][0-9]*');
+        });
+    });
 });

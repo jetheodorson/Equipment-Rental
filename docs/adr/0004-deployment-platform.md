@@ -21,3 +21,9 @@ By choosing OVHcloud VPS hosting, we are responsible for configuring, maintainin
 This record describes the original deployment. The independent project is evaluating DreamHost under [ADR 0010](0010-dreamhost-production-hosting.md). The local policy results do not establish production access control on either platform. See the [staging checks](../deployment.md#resource-authorization-verification-in-staging).
 
 See [ADR 0012 — Laravel Role-Based Authorization](0012-laravel-role-based-authorization.md).
+
+## Follow-up — December 27, 2026
+
+The signed bridge depends on internal Docker routing in development. The original deployment does not establish support for this topology on DreamHost. The proposed production release still targets Laravel without Express.
+
+See [ADR 0013 — React Authentication and the Laravel-to-Express Bridge](0013-react-laravel-authentication-integration.md).

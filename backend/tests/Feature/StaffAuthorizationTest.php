@@ -10,7 +10,6 @@ use Illuminate\Auth\SessionGuard;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -31,7 +30,7 @@ class StaffAuthorizationTest extends TestCase
 
         $this->assertIsolatedTestDatabase();
 
-        $this->resetTestDatabase();
+        $this->resetIsolatedTestDatabase();
 
         $this->artisan('migrate', [
             '--force' => true,
@@ -49,27 +48,6 @@ class StaffAuthorizationTest extends TestCase
         ]);
 
         $this->registerTestingRoutes();
-    }
-
-    /**
-     * Remove known application tables in dependency order.
-     */
-    private function resetTestDatabase(): void
-    {
-        $this->assertIsolatedTestDatabase();
-
-        $tables = [
-            'loans',
-            'equipment',
-            'users',
-            'schema_migrations',
-            'app_setup',
-            'migrations',
-        ];
-
-        foreach ($tables as $table) {
-            Schema::dropIfExists($table);
-        }
     }
 
     /**

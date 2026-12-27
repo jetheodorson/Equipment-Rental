@@ -1,8 +1,8 @@
 # Equipment Rental — Authorization
 
-**Sprint 2 · Story 5 · [Issue #26](https://github.com/jetheodorson/Equipment-Rental/issues/26)**
+**Sprint 2 · [Story 5](https://github.com/jetheodorson/Equipment-Rental/issues/26) and [Story 6](https://github.com/jetheodorson/Equipment-Rental/issues/27)**
 
-Express still serves all 18 rental resource operations. Laravel implements the permission rules and the personal loan query. The HTTP tests exercise them through temporary routes. Sprint 3 will apply them to the application routes as each workflow moves to Laravel.
+Laravel now exposes all 18 operations through protected bridge routes. Laravel checks the current user and the required role. Express executes the operation and enforces ownership and target-account restrictions. The policy column below guides the native Laravel replacements planned for Sprint 3.
 
 - [Express endpoints and corresponding Laravel policy abilities](#4-resource-permission-matrix)
 - [Laravel request handling and policy rules](#12-laravel-authorization)
@@ -85,6 +85,7 @@ authorization checks, and database query restrictions.
 | ------------------------------------- | ----------------------------------------------- |
 | `app.js`                              | Session configuration and protected routers     |
 | `middleware/auth.js`                  | Authentication, account verification, and roles |
+| `middleware/authBridgeVerifier.js` | Verify signed Laravel requests before accepting a forwarded identity |
 | `routes/equipment.js`                 | Equipment endpoint authorization                |
 | `routes/loans.js`                     | Loan endpoint authorization                     |
 | `routes/users.js`                     | User administration endpoint authorization      |
@@ -102,7 +103,7 @@ The `authenticate` middleware protects the following resource groups.
 | `/loans`       | Yes                     |
 | `/users`       | Yes                     |
 
-For each protected request, the middleware:
+For direct Express session requests, the middleware performs these checks.
 
 1. Verifies that an authenticated session exists.
 2. Validates the session user identifier.
@@ -112,8 +113,7 @@ For each protected request, the middleware:
 6. Establishes the authenticated request identity.
 7. Allows subsequent authorization checks to execute.
 
-The authenticated identity is established using the server-managed session
-and current database account information.
+For a bridged request, the verified signature identifies the forwarded account. Express checks the current account before applying its resource rules. See [the bridge access checks](#11-transitional-architecture).
 
 Client-supplied identity headers do not establish an authenticated identity.
 
@@ -625,8 +625,17 @@ VITE_AUTH_PROVIDER=laravel
 Laravel authentication establishes the user's identity and retrieves the
 current application role.
 
-Laravel authentication mode restricts access to application functionality
-that still depends on Express authentication and authorization.
+In Laravel mode, prefix each Express path in section 4 with `/api`. Laravel resolves the active account from the session. The browser cannot select a different actor by submitting a user ID. Express verifies each signed request before its existing authorization checks.
+
+| Protected route group | Laravel entry check | Express responsibility |
+| --- | --- | --- |
+| `GET /api/equipment` | Active recognized account | Inventory access |
+| `GET /api/loans/my` | `auth.active` and `access-borrower` | Scope active loans to the verified borrower |
+| Other 16 operations | `auth.active` and `access-staff` | Validate the operation, resource, target account and requested role |
+
+Lab Staff and Department Leads pass the same staff gate. For example, the gate permits entry to user administration, but a Lab Staff member still cannot promote a borrower. Test this restriction at the API and confirm the stored role is unchanged.
+
+For direct HTTP checks, request JSON. Expect 401 for a missing session on a protected read and 403 for a signed-in user with a disallowed role. A write without a valid CSRF token can return 419 before authorization. Use valid CSRF credentials when testing role restrictions.
 
 Each protected Laravel resource must independently enforce its applicable
 authentication, account status, role, and ownership requirements.
@@ -717,7 +726,7 @@ docker compose --profile test run --build --rm laravel_test php vendor/bin/phpun
 docker compose --profile test run --build --rm laravel_test php artisan route:list -vv
 ```
 
-The first command runs the full Laravel suite. In the second command, the Story 5 application lists nine routes. The `/api/testing` routes exist only during tests. The application has no equipment, loan or user administration routes using `auth.active` at this stage.
+The route list now includes `AuthBridgeController` and the applicable middleware. Compare its 18 method and path pairs with section 4. The temporary `/api/testing` routes remain confined to tests.
 
 To focus on the personal loan query and its HTTP behavior, run the following command.
 
@@ -731,7 +740,7 @@ docker compose --profile test run --build --rm laravel_test php vendor/bin/phpun
 | --- | --- |
 | 1–3 · Existing permissions | Sections 2–5 document the original roles and all 18 operations. The enum and policy tests check compatibility. |
 | 4 · Laravel authorization mechanisms | Section 12 identifies the middleware, gates, policies and borrower query. |
-| 5 · Protected endpoints | Test routes enforce authentication. Enforcement on the application resource endpoints remains open until those routes are migrated. |
+| 5 · Protected endpoints | Story 6 applies active-session and role checks to bridge routes. Sprint 3 must preserve them in native handlers. |
 | 6–8 · Three application roles | The gate, policy and HTTP matrices exercise allowed and denied operations for each role. |
 | 9 · Borrower privacy | The query and HTTP tests verify separate borrowers, outstanding items, field selection and rejected identity overrides. |
 | 10–11 · Server-side restrictions | Direct HTTP tests exercise staff and administrative decisions independently of React. Production writes still require the checks in section 14. |
@@ -762,3 +771,4 @@ For each Sprint 3 workflow, verify the following against the actual Laravel rout
 - [ADR 0006 — Transitional Backend Architecture](adr/0006-transitional-backend-architecture.md)
 - [ADR 0011 — Laravel SPA Authentication](adr/0011-laravel-spa-authentication.md)
 - [ADR 0012 — Laravel Role-Based Authorization](adr/0012-laravel-role-based-authorization.md)
+- [ADR 0013 — React Authentication and the Laravel-to-Express Bridge](adr/0013-react-laravel-authentication-integration.md)

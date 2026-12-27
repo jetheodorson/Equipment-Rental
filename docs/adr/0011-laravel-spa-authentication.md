@@ -572,3 +572,9 @@ The authentication decision and the verification counts above describe Story 4. 
 Laravel now implements the role gates, model policies and borrower query. The application resource endpoints remain scheduled for Sprint 3. The [authorization guide](../authorization.md) records current test results and the rollout boundary.
 
 See [ADR 0012 — Laravel Role-Based Authorization](0012-laravel-role-based-authorization.md).
+
+## Follow-up — December 27, 2026
+
+The SPA now rechecks resource failures, shares logout handling and preserves the selected provider during errors. In Laravel mode the server forwards approved operations without creating an Express browser login.
+
+See [ADR 0013 — React Authentication and the Laravel-to-Express Bridge](0013-react-laravel-authentication-integration.md).

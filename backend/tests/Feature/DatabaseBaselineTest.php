@@ -12,6 +12,14 @@ use Tests\TestCase;
 
 class DatabaseBaselineTest extends TestCase
 {
+
+    /**
+     * Restrict historical baseline verification to the original
+     * migration independently of subsequent Laravel migrations.
+     */
+    private const BASELINE_MIGRATION =
+        'database/migrations/2026_12_19_044708_establish_equipment_rental_baseline.php';
+
     /**
      * Verify database isolation before each baseline test.
      */
@@ -20,30 +28,6 @@ class DatabaseBaselineTest extends TestCase
         parent::setUp();
 
         $this->assertIsolatedTestDatabase();
-    }
-
-    /**
-     * Remove known baseline tables from the isolated testing
-     * database before preparing a new installation scenario.
-     */
-    private function resetBaselineDatabase(): void
-    {
-        // Reconfirm isolation immediately before destructive operations.
-        $this->assertIsolatedTestDatabase();
-
-        // Drop dependent tables before their referenced tables.
-        $tables = [
-            'loans',
-            'equipment',
-            'users',
-            'schema_migrations',
-            'app_setup',
-            'migrations',
-        ];
-
-        foreach ($tables as $table) {
-            Schema::dropIfExists($table);
-        }
     }
 
     /**
@@ -287,7 +271,7 @@ class DatabaseBaselineTest extends TestCase
         $before = $this->captureLegacyDatabaseSnapshot();
 
         try {
-            $this->artisan('migrate')->assertExitCode(0);
+            $this->artisan('migrate', ['--path' => [self::BASELINE_MIGRATION]])->assertExitCode(0);
 
             $this->fail(
                 'Laravel unexpectedly accepted an incompatible database.'
@@ -328,7 +312,7 @@ class DatabaseBaselineTest extends TestCase
      */
     public function test_fresh_installation_creates_baseline_schema(): void
     {
-        $this->resetBaselineDatabase();
+        $this->resetIsolatedTestDatabase();
 
         $tables = [
             'app_setup',
@@ -350,7 +334,7 @@ class DatabaseBaselineTest extends TestCase
         );
 
         // Execute the Laravel baseline migration.
-        $this->artisan('migrate')
+        $this->artisan('migrate', ['--path' => [self::BASELINE_MIGRATION]])
             ->assertExitCode(0);
 
         // Verify all application tables exist and contain no data.
@@ -373,7 +357,7 @@ class DatabaseBaselineTest extends TestCase
         $this->assertDatabaseCount('migrations', 1);
 
         // Verify repeated execution does not duplicate migrations.
-        $this->artisan('migrate')
+        $this->artisan('migrate', ['--path' => [self::BASELINE_MIGRATION]])
             ->assertExitCode(0);
 
         $this->assertDatabaseCount('migrations', 1);
@@ -387,7 +371,7 @@ class DatabaseBaselineTest extends TestCase
      */
     public function test_legacy_express_schema_can_be_created(): void
     {
-        $this->resetBaselineDatabase();
+        $this->resetIsolatedTestDatabase();
         $this->createLegacyDatabase();
 
         $tables = [
@@ -440,7 +424,7 @@ class DatabaseBaselineTest extends TestCase
      */
     public function test_legacy_application_data_can_be_created(): void
     {
-        $this->resetBaselineDatabase();
+        $this->resetIsolatedTestDatabase();
         $this->createLegacyDatabase();
         $this->createLegacyApplicationData();
 
@@ -492,7 +476,7 @@ class DatabaseBaselineTest extends TestCase
      */
     public function test_existing_database_is_adopted_without_data_loss(): void
     {
-        $this->resetBaselineDatabase();
+        $this->resetIsolatedTestDatabase();
         $this->createLegacyDatabase();
         $this->createLegacyApplicationData();
 
@@ -505,7 +489,7 @@ class DatabaseBaselineTest extends TestCase
         $before = $this->captureLegacyDatabaseSnapshot();
 
         // Execute the Laravel baseline adoption.
-        $this->artisan('migrate')
+        $this->artisan('migrate', ['--path' => [self::BASELINE_MIGRATION]])
             ->assertExitCode(0);
 
         // Verify Laravel registered the baseline successfully.
@@ -527,7 +511,7 @@ class DatabaseBaselineTest extends TestCase
         );
 
         // Verify repeated execution does not modify existing data.
-        $this->artisan('migrate')
+        $this->artisan('migrate', ['--path' => [self::BASELINE_MIGRATION]])
             ->assertExitCode(0);
 
         $this->assertDatabaseCount('migrations', 1);
@@ -545,7 +529,7 @@ class DatabaseBaselineTest extends TestCase
      */
     public function test_incomplete_database_is_rejected_without_data_loss(): void
     {
-        $this->resetBaselineDatabase();
+        $this->resetIsolatedTestDatabase();
         $this->createLegacyDatabase();
         $this->createLegacyApplicationData();
 
@@ -562,7 +546,7 @@ class DatabaseBaselineTest extends TestCase
         unset($before['app_setup']);
 
         try {
-            $this->artisan('migrate')->assertExitCode(0);
+            $this->artisan('migrate', ['--path' => [self::BASELINE_MIGRATION]])->assertExitCode(0);
 
             $this->fail(
                 'Laravel unexpectedly accepted an incomplete database.'
@@ -603,7 +587,7 @@ class DatabaseBaselineTest extends TestCase
      */
     public function test_missing_historical_migration_is_rejected(): void
     {
-        $this->resetBaselineDatabase();
+        $this->resetIsolatedTestDatabase();
         $this->createLegacyDatabase();
         $this->createLegacyApplicationData();
 
@@ -623,7 +607,7 @@ class DatabaseBaselineTest extends TestCase
      */
     public function test_unexpected_historical_migration_is_rejected(): void
     {
-        $this->resetBaselineDatabase();
+        $this->resetIsolatedTestDatabase();
         $this->createLegacyDatabase();
         $this->createLegacyApplicationData();
 
@@ -643,7 +627,7 @@ class DatabaseBaselineTest extends TestCase
      */
     public function test_duplicate_historical_migration_is_rejected(): void
     {
-        $this->resetBaselineDatabase();
+        $this->resetIsolatedTestDatabase();
         $this->createLegacyDatabase();
         $this->createLegacyApplicationData();
 
@@ -741,7 +725,7 @@ class DatabaseBaselineTest extends TestCase
         string $statement,
         string $expectedMessage
     ): void {
-        $this->resetBaselineDatabase();
+        $this->resetIsolatedTestDatabase();
         $this->createLegacyDatabase();
         $this->createLegacyApplicationData();
 
@@ -827,14 +811,14 @@ class DatabaseBaselineTest extends TestCase
         int $expectedError,
         string $expectedConstraint
     ): void {
-        $this->resetBaselineDatabase();
+        $this->resetIsolatedTestDatabase();
 
         if ($installation === 'adopted') {
             $this->createLegacyDatabase();
             $this->createLegacyApplicationData();
         }
 
-        $this->artisan('migrate')
+        $this->artisan('migrate', ['--path' => [self::BASELINE_MIGRATION]])
             ->assertExitCode(0);
 
         if ($installation === 'fresh') {
@@ -889,14 +873,14 @@ class DatabaseBaselineTest extends TestCase
     public function test_returned_equipment_can_be_checked_out_again(
         string $installation
     ): void {
-        $this->resetBaselineDatabase();
+        $this->resetIsolatedTestDatabase();
 
         if ($installation === 'adopted') {
             $this->createLegacyDatabase();
             $this->createLegacyApplicationData();
         }
 
-        $this->artisan('migrate')
+        $this->artisan('migrate', ['--path' => [self::BASELINE_MIGRATION]])
             ->assertExitCode(0);
 
         if ($installation === 'fresh') {
@@ -967,13 +951,13 @@ class DatabaseBaselineTest extends TestCase
     public function test_concurrent_equipment_checkout_is_rejected(
         string $installation
     ): void {
-        $this->resetBaselineDatabase();
+        $this->resetIsolatedTestDatabase();
 
         if ($installation === 'adopted') {
             $this->createLegacyDatabase();
         }
 
-        $this->artisan('migrate')
+        $this->artisan('migrate', ['--path' => [self::BASELINE_MIGRATION]])
             ->assertExitCode(0);
 
         $this->createLegacyApplicationData();
@@ -1120,14 +1104,14 @@ class DatabaseBaselineTest extends TestCase
     public function test_baseline_rollback_preserves_application_data(
         string $installation
     ): void {
-        $this->resetBaselineDatabase();
+        $this->resetIsolatedTestDatabase();
 
         if ($installation === 'adopted') {
             $this->createLegacyDatabase();
             $this->createLegacyApplicationData();
         }
 
-        $this->artisan('migrate')
+        $this->artisan('migrate', ['--path' => [self::BASELINE_MIGRATION]])
             ->assertExitCode(0);
 
         if ($installation === 'fresh') {
@@ -1189,14 +1173,14 @@ class DatabaseBaselineTest extends TestCase
     public function test_subsequent_migration_can_be_rolled_back(
         string $installation
     ): void {
-        $this->resetBaselineDatabase();
+        $this->resetIsolatedTestDatabase();
 
         if ($installation === 'adopted') {
             $this->createLegacyDatabase();
             $this->createLegacyApplicationData();
         }
 
-        $this->artisan('migrate')
+        $this->artisan('migrate', ['--path' => [self::BASELINE_MIGRATION]])
             ->assertExitCode(0);
 
         if ($installation === 'fresh') {
@@ -1259,5 +1243,68 @@ class DatabaseBaselineTest extends TestCase
             $this->captureLegacyDatabaseSnapshot(),
             'Reversible migration modified historical application data.'
         );
+    }
+
+    /**
+     * Verify the complete Laravel migration sequence adopts an
+     * existing Express database and adds replay protection storage
+     * without modifying historical application data.
+     */
+    public function test_complete_migration_sequence_preserves_legacy_data(): void
+    {
+        $this->resetIsolatedTestDatabase();
+
+        $this->createLegacyDatabase();
+        $this->createLegacyApplicationData();
+
+        $before = $this->captureLegacyDatabaseSnapshot();
+
+        $this->assertFalse(
+            Schema::hasTable('auth_bridge_nonces')
+        );
+
+        // Execute all Laravel migrations against the legacy schema.
+        $this->artisan('migrate', [
+            '--force' => true,
+        ])->assertSuccessful();
+
+        $this->assertTrue(
+            Schema::hasTable('auth_bridge_nonces')
+        );
+
+        $this->assertDatabaseCount('auth_bridge_nonces', 0);
+
+        $this->assertDatabaseHas('migrations', [
+            'migration' =>
+                '2026_12_19_044708_establish_equipment_rental_baseline',
+        ]);
+
+        $this->assertDatabaseHas('migrations', [
+            'migration' =>
+                '2026_12_27_023538_create_auth_bridge_nonces_table',
+        ]);
+
+        $this->assertDatabaseCount('schema_migrations', 8);
+
+        // Verify every historical application record remains unchanged.
+        $this->assertSame(
+            $before,
+            $this->captureLegacyDatabaseSnapshot(),
+            'Complete Laravel migration modified legacy application data.'
+        );
+
+        // Verify repeated migration execution remains safe.
+        $this->artisan('migrate', [
+            '--force' => true,
+        ])->assertSuccessful();
+
+        $this->assertSame(
+            $before,
+            $this->captureLegacyDatabaseSnapshot(),
+            'Repeated migration modified legacy application data.'
+        );
+
+        $this->assertDatabaseCount('auth_bridge_nonces', 0);
+        $this->assertDatabaseCount('schema_migrations', 8);
     }
 }

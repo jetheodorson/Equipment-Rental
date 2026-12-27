@@ -30,11 +30,21 @@ return Application::configure(basePath: dirname(__DIR__))
         );
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        // Preserve consistent JSON errors for authentication CSRF failures.
+        // Preserve consistent JSON errors for authentication
+        // and protected resource CSRF failures.
         $exceptions->respond(function (Response $response): Response {
             if (
                 $response->getStatusCode() === 419
-                && request()->is('api/login', 'api/logout')
+                && request()->is(
+                    'api/login',
+                    'api/logout',
+                    'api/equipment',
+                    'api/equipment/*',
+                    'api/users',
+                    'api/users/*',
+                    'api/loans',
+                    'api/loans/*'
+                )
             ) {
                 return response()->json([
                     'error' => 'CSRF token mismatch.',

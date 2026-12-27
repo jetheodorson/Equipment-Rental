@@ -27,34 +27,13 @@ class UserAuthorizationTest extends TestCase
 
         $this->assertIsolatedTestDatabase();
 
-        $this->resetTestDatabase();
+        $this->resetIsolatedTestDatabase();
 
         $this->artisan('migrate', [
             '--force' => true,
         ])->assertSuccessful();
 
         $this->registerTestingRoutes();
-    }
-
-    /**
-     * Remove known application tables in dependency order.
-     */
-    private function resetTestDatabase(): void
-    {
-        $this->assertIsolatedTestDatabase();
-
-        $tables = [
-            'loans',
-            'equipment',
-            'users',
-            'schema_migrations',
-            'app_setup',
-            'migrations',
-        ];
-
-        foreach ($tables as $table) {
-            Schema::dropIfExists($table);
-        }
     }
 
     /**

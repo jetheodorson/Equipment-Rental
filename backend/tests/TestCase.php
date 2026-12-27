@@ -4,6 +4,7 @@ namespace Tests;
 
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -69,5 +70,34 @@ abstract class TestCase extends BaseTestCase
             $result->database_name,
             'Connected database is not the isolated testing database.'
         );
+    }
+
+    /**
+     * Remove known application tables from the isolated testing
+     * database in dependency order.
+     *
+     * Keep this list synchronized with Laravel-managed migrations.
+     * Unknown tables are intentionally preserved to prevent
+     * unintended destructive database operations.
+     */
+    protected function resetIsolatedTestDatabase(): void
+    {
+        // Reconfirm isolation immediately before destructive operations.
+        $this->assertIsolatedTestDatabase();
+
+        // Drop dependent tables before their referenced tables.
+        $tables = [
+            'auth_bridge_nonces',
+            'loans',
+            'equipment',
+            'users',
+            'schema_migrations',
+            'app_setup',
+            'migrations',
+        ];
+
+        foreach ($tables as $table) {
+            Schema::dropIfExists($table);
+        }
     }
 }

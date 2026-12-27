@@ -1,15 +1,14 @@
 import { useUser } from "./context/UserContext";
 import { api } from "./api";
-import { usesLaravelAuth } from "./authProvider.mjs";
-import { logout } from "./authService.mjs";
-import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { useLogout } from "./hooks/useLogout";
+import { NavLink, useLocation } from "react-router-dom";
 import { useState, useEffect, Fragment } from "react";
 
 export default function Header() {
-  const { user, loading, setUser } = useUser();
+  const { user, loading } = useUser();
+  const { handleLogout, loggingOut } = useLogout();
   const { pathname: currentPath } = useLocation();
   const [matchCount, setMatchCount] = useState(0);
-  const navigate = useNavigate();
 
   const handleLoanNotification = async () => {
     try {
@@ -19,17 +18,6 @@ export default function Header() {
       setMatchCount(loans.length);
     } catch (error) {
       console.error(error);
-    }
-  };
-  const handleLogout = async () => {
-    try {
-      await logout();
-      setUser(null);
-
-      // Redirect to login page
-      navigate("/login");
-    } catch (error) {
-      console.error(error.message);
     }
   };
 
@@ -51,32 +39,23 @@ export default function Header() {
   }
 
   const roleOutput = displayRole();
-  // Resource management remains available through Express
-  // until the corresponding Laravel endpoints are migrated.
-  const adminPaths = usesLaravelAuth
-    ? [{ label: "Home", href: "/" }]
-    : [
-        { label: "Dashboard", href: "/" },
-        { label: "Equipment", href: "/equipment" },
-        { label: "Loans", href: "/view-loans" },
-        { label: "Users", href: "/users" },
-      ];
 
-  const borrowerPaths = usesLaravelAuth
-    ? [{ label: "Home", href: "/" }]
-    : [
-        { label: "Browse Equipment", href: "/equipment" },
-        { label: "My Loans", href: "/my-loans" },
-      ];
+  // Shared navigation for both authentication providers.
+  const adminPaths = [
+    { label: "Dashboard", href: "/" },
+    { label: "Equipment", href: "/equipment" },
+    { label: "Loans", href: "/view-loans" },
+    { label: "Users", href: "/users" },
+  ];
+
+  const borrowerPaths = [
+    { label: "Browse Equipment", href: "/equipment" },
+    { label: "My Loans", href: "/my-loans" },
+  ];
 
   const noRolePaths = [{ label: "Login", href: "/login" }];
 
   useEffect(() => {
-    // Overdue loan notifications still depend on Express.
-    if (usesLaravelAuth) {
-      return;
-    }
-
     if (user?.role === "lab_staff" || user?.role === "department_lead") {
       handleLoanNotification();
     }
@@ -154,9 +133,9 @@ export default function Header() {
                     </span>
                   </div>
                   <hr />
-                  <form action={handleLogout}>
-                    <button type="submit" role="menuitem">
-                      Log out
+                  <form onSubmit={handleLogout}>
+                    <button type="submit" role="menuitem" disabled={loggingOut}>
+                      {loggingOut ? "Logging out..." : "Log out"}
                     </button>
                   </form>
                 </div>
@@ -229,9 +208,9 @@ export default function Header() {
                     </span>
                   </div>
                   <hr />
-                  <form action={handleLogout}>
-                    <button type="submit" role="menuitem">
-                      Log out
+                  <form onSubmit={handleLogout}>
+                    <button type="submit" role="menuitem" disabled={loggingOut}>
+                      {loggingOut ? "Logging out..." : "Log out"}
                     </button>
                   </form>
                 </div>

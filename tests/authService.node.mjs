@@ -200,6 +200,89 @@ for (const provider of ["express", "laravel"]) {
       );
     });
 
+    /**
+     * Verify that both authentication providers accept all recognized
+     * application roles during login and session restoration.
+     */
+    for (const role of ["borrower", "lab_staff", "department_lead"]) {
+      test(`Login accepts the ${role} role`, async () => {
+        const user = { ...testUser, role };
+
+        mockRequests({
+          message: "Login successful",
+          user,
+        });
+
+        const result = await auth.login(
+          credentials.email,
+          credentials.password,
+        );
+
+        assert.deepEqual(result.user, user);
+      });
+
+      test(`Session restoration accepts the ${role} role`, async () => {
+        const user = { ...testUser, role };
+
+        mockRequests({
+          loggedIn: true,
+          user,
+        });
+
+        const result = await auth.getSession();
+
+        assert.deepEqual(result, {
+          loggedIn: true,
+          user,
+        });
+      });
+    }
+
+    /**
+     * Reject obsolete, unrecognized, and malformed authentication
+     * roles before they can enter frontend authentication state.
+     */
+    const invalidRoles = [
+      ["legacy administrator", "admin"],
+      ["legacy staff", "staff"],
+      ["unrecognized", "superuser"],
+      ["incorrect capitalization", "BORROWER"],
+      ["surrounding whitespace", " borrower "],
+      ["empty string", ""],
+      ["null", null],
+      ["missing", undefined],
+      ["numeric", 1],
+      ["boolean", true],
+      ["array", ["department_lead"]],
+      ["object", { role: "department_lead" }],
+    ];
+
+    for (const [description, role] of invalidRoles) {
+      test(`Login rejects ${description} roles`, async () => {
+        mockRequests({
+          message: "Login successful",
+          user: { ...testUser, role },
+        });
+
+        await assert.rejects(
+          auth.login(credentials.email, credentials.password),
+          /Invalid authentication response/,
+        );
+      });
+
+      test(`Session restoration rejects ${description} roles`, async () => {
+        mockRequests({
+          loggedIn: true,
+          user: { ...testUser, role },
+        });
+
+        await assert.rejects(
+          auth.getSession(),
+          /Invalid authentication response/,
+        );
+      });
+    }
+
     test("Authentication errors preserve HTTP status without fallback", async () => {
       const requests = mockRequests(
         { error: "Invalid email or password" },
@@ -341,60 +424,292 @@ for (const provider of ["express", "laravel"]) {
     });
 
     /**
-     * Verify legacy resource requests remain isolated from
-     * Laravel authentication during backend migration.
+     * Verify every transitional resource endpoint uses the
+     * configured authentication provider.
      */
-    for (const resource of ["/equipment", "/users", "/loans"]) {
-      test(`Provider isolation protects ${resource} requests`, async () => {
+    const readOnlyResources = [
+      "/equipment",
+      "/equipment/42/history",
+      "/users",
+      "/loans",
+      "/loans/my",
+      "/loans/active",
+      "/loans/overdue",
+      "/loans/checkout-options",
+      "/loans/borrower/42",
+      "/loans/borrower/history/42",
+    ];
+
+    for (const resource of readOnlyResources) {
+      test(`GET ${resource} uses the configured provider`, async () => {
         const requests = mockRequests([]);
 
+        const result = await client.api(resource);
+
+        assert.deepEqual(result, []);
+        assert.equal(requests.length, 1);
+
+        const request = requests[0];
+
+        assert.equal(request.url, `${base}${resource}`);
+        assert.equal(request.options.method, "GET");
+        assert.equal(request.options.credentials, "include");
+
+        assert.equal(request.options.headers["X-XSRF-TOKEN"], undefined);
+
+        assert.equal(request.options.body, undefined);
+      });
+    }
+
+    /**
+     * Verify state-changing requests preserve the HTTP method,
+     * request payload, credentials, and provider-specific CSRF
+     * requirements.
+     */
+    const stateChangingResources = [
+      ["POST", "/equipment"],
+      ["PUT", "/equipment/42"],
+      ["DELETE", "/equipment/42"],
+      ["POST", "/users"],
+      ["PUT", "/users/42"],
+      ["DELETE", "/users/42"],
+      ["POST", "/loans/checkout"],
+      ["PATCH", "/loans/42/return"],
+    ];
+
+    for (const [method, resource] of stateChangingResources) {
+      test(`${method} ${resource} uses the configured provider`, async () => {
+        const requests = mockRequests({
+          message: "Operation successful",
+        });
+
+        const options = {
+          method,
+          ...(method !== "DELETE" && {
+            body: { name: "Test Resource" },
+          }),
+        };
+
+        const result = await client.api(resource, options);
+
+        assert.equal(result.message, "Operation successful");
+        assert.equal(requests.length, isLaravel ? 2 : 1);
+
+        const request = requests.at(-1);
+
+        assert.equal(request.url, `${base}${resource}`);
+        assert.equal(request.options.method, method);
+        assert.equal(request.options.credentials, "include");
+
+        if (options.body !== undefined) {
+          assert.deepEqual(JSON.parse(request.options.body), options.body);
+
+          assert.equal(
+            request.options.headers["Content-Type"],
+            "application/json",
+          );
+        } else {
+          assert.equal(request.options.body, undefined);
+        }
+
         if (isLaravel) {
-          await assert.rejects(
-            client.api(resource),
-            /This feature is unavailable while Laravel authentication is active/,
+          assert.equal(
+            requests[0].url,
+            "http://localhost:5173/sanctum/csrf-cookie",
           );
 
-          assert.equal(requests.length, 0);
+          assert.equal(request.options.headers["X-XSRF-TOKEN"], "test+token=");
         } else {
-          const result = await client.api(resource);
-
-          assert.deepEqual(result, []);
-          assert.equal(requests.length, 1);
-          assert.equal(requests[0].url, `${base}${resource}`);
-          assert.equal(requests[0].options.method, "GET");
-          assert.equal(requests[0].options.credentials, "include");
+          assert.equal(request.options.headers["X-XSRF-TOKEN"], undefined);
         }
       });
     }
 
-    test("Provider isolation protects legacy state-changing requests", async () => {
-      const requests = mockRequests({
-        message: "Operation successful",
-      });
-
-      const options = {
-        method: "POST",
-        body: {
-          name: "Test Equipment",
-        },
-      };
-
-      if (isLaravel) {
-        await assert.rejects(
-          client.api("/equipment", options),
-          /This feature is unavailable while Laravel authentication is active/,
+    /**
+     * Resource failures must never trigger authentication
+     * provider fallback or duplicate resource requests.
+     */
+    for (const status of [401, 403, 419, 500, 502, 503]) {
+      test(`HTTP ${status} resource errors prevent provider fallback`, async () => {
+        const requests = mockRequests(
+          { error: "Resource request failed" },
+          status,
         );
 
-        assert.equal(requests.length, 0);
-      } else {
-        const result = await client.api("/equipment", options);
+        await assert.rejects(client.api("/equipment"), (error) => {
+          assert.equal(error.status, status);
+          assert.equal(error.message, "Resource request failed");
 
-        assert.equal(result.message, "Operation successful");
+          return true;
+        });
+
         assert.equal(requests.length, 1);
         assert.equal(requests[0].url, `${base}/equipment`);
-        assert.equal(requests[0].options.method, "POST");
+      });
+    }
 
-        assert.deepEqual(JSON.parse(requests[0].options.body), options.body);
+    /**
+     * Verify protected resource failures notify the active
+     * authentication context exactly once.
+     */
+    for (const status of [401, 419]) {
+      test(`HTTP ${status} triggers session verification`, async () => {
+        const requests = mockRequests({ error: "Session failure" }, status);
+        const notifications = [];
+
+        const unregister = client.registerSessionFailureHandler((value) => {
+          notifications.push(value);
+        });
+
+        try {
+          await assert.rejects(client.api("/equipment"), {
+            status,
+            message: "Session failure",
+          });
+
+          assert.deepEqual(notifications, [status]);
+          assert.equal(requests.length, 1);
+        } finally {
+          unregister();
+        }
+      });
+    }
+
+    /**
+     * Permission, validation, rate limiting, and server failures
+     * must not invalidate authentication.
+     */
+    for (const status of [400, 403, 404, 409, 422, 429, 500, 502, 503, 504]) {
+      test(`HTTP ${status} does not trigger session verification`, async () => {
+        mockRequests({ error: "Request failed" }, status);
+        const notifications = [];
+
+        const unregister = client.registerSessionFailureHandler((value) => {
+          notifications.push(value);
+        });
+
+        try {
+          await assert.rejects(client.api("/equipment"), { status });
+
+          assert.deepEqual(notifications, []);
+        } finally {
+          unregister();
+        }
+      });
+    }
+
+    /**
+     * Prevent recursive session verification and interference
+     * with authentication-specific error handling.
+     */
+    for (const path of ["/login", "/logout", "/session", "/health"]) {
+      for (const status of [401, 419]) {
+        test(`${path} HTTP ${status} skips session verification`, async () => {
+          mockRequests({ error: "Authentication failure" }, status);
+          const notifications = [];
+
+          const unregister = client.registerSessionFailureHandler((value) => {
+            notifications.push(value);
+          });
+
+          try {
+            const method = ["/login", "/logout"].includes(path)
+              ? "POST"
+              : "GET";
+
+            await assert.rejects(client.api(path, { method }), { status });
+
+            assert.deepEqual(notifications, []);
+          } finally {
+            unregister();
+          }
+        });
+      }
+    }
+
+    test("Successful requests do not trigger session verification", async () => {
+      mockRequests([]);
+      const notifications = [];
+
+      const unregister = client.registerSessionFailureHandler((value) => {
+        notifications.push(value);
+      });
+
+      try {
+        await client.api("/equipment");
+
+        assert.deepEqual(notifications, []);
+      } finally {
+        unregister();
+      }
+    });
+
+    test("Unregistered handlers receive no notifications", async () => {
+      mockRequests({ error: "Authentication required" }, 401);
+      const notifications = [];
+
+      const unregister = client.registerSessionFailureHandler((value) => {
+        notifications.push(value);
+      });
+
+      unregister();
+
+      await assert.rejects(client.api("/equipment"), { status: 401 });
+
+      assert.deepEqual(notifications, []);
+    });
+
+    test("Previous handler cleanup preserves the active handler", async () => {
+      mockRequests({ error: "Authentication required" }, 401);
+
+      const previous = [];
+      const current = [];
+
+      const unregisterPrevious = client.registerSessionFailureHandler((value) =>
+        previous.push(value),
+      );
+
+      const unregisterCurrent = client.registerSessionFailureHandler((value) =>
+        current.push(value),
+      );
+
+      try {
+        unregisterPrevious();
+
+        await assert.rejects(client.api("/equipment"), { status: 401 });
+
+        assert.deepEqual(previous, []);
+        assert.deepEqual(current, [401]);
+      } finally {
+        unregisterCurrent();
+      }
+    });
+
+    test("Stale requests cannot affect a new authentication context", async () => {
+      mockRequests({ error: "Authentication required" }, 401);
+
+      const previous = [];
+      const current = [];
+
+      const unregisterPrevious = client.registerSessionFailureHandler((value) =>
+        previous.push(value),
+      );
+
+      const pendingRequest = client.api("/equipment");
+
+      unregisterPrevious();
+
+      const unregisterCurrent = client.registerSessionFailureHandler((value) =>
+        current.push(value),
+      );
+
+      try {
+        await assert.rejects(pendingRequest, { status: 401 });
+
+        assert.deepEqual(previous, []);
+        assert.deepEqual(current, []);
+      } finally {
+        unregisterCurrent();
       }
     });
 

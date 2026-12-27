@@ -79,10 +79,304 @@ services:
       timeout: 5s
       retries: 15
 
+  # Shared disposable MySQL database for authentication bridge
+  # integration, concurrency, and replay protection testing.
+  db_bridge_test:
+    image: mysql:8.0
+
+    # Start only when explicitly requested.
+    profiles: ["bridge-test"]
+
+    networks:
+      - bridge_test_network
+
+    environment:
+      MYSQL_DATABASE: equipment_bridge_test
+      MYSQL_USER: bridge_test
+      MYSQL_PASSWORD: bridge_test_password
+      MYSQL_ROOT_PASSWORD: bridge_test_root_password
+
+    # Discard all database contents when the container stops.
+    tmpfs:
+      - /var/lib/mysql
+
+    # Verify authenticated database connectivity before testing.
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'MYSQL_PWD="$$MYSQL_PASSWORD" mysql --protocol=TCP -h 127.0.0.1 -u "$$MYSQL_USER" "$$MYSQL_DATABASE" -e ''SELECT 1'' > /dev/null 2>&1',
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  # Establish the Laravel-managed schema exclusively within the
+  # disposable authentication bridge integration database.
+  laravel_bridge_migrate:
+    profiles: ["bridge-test"]
+
+    networks:
+      - bridge_test_network
+
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+
+    working_dir: /app
+
+    environment:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+
+      # Disposable application key for automated testing only.
+      APP_KEY: "testing-only-key-0123456789abcde"
+
+      # Dedicated authentication bridge testing database.
+      DB_CONNECTION: mysql
+      DB_HOST: db_bridge_test
+      DB_PORT: 3306
+      DB_DATABASE: equipment_bridge_test
+      DB_USERNAME: bridge_test
+      DB_PASSWORD: bridge_test_password
+      DB_URL: ""
+
+      # Isolate application state and external services.
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      MAIL_MAILER: array
+      BROADCAST_CONNECTION: "null"
+      QUEUE_CONNECTION: sync
+
+      # Authentication forwarding is unnecessary during migration.
+      AUTH_BRIDGE_ENABLED: "false"
+
+    depends_on:
+      db_bridge_test:
+        condition: service_healthy
+
+    # Verify database configuration before executing migrations.
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+
+        if [ "$$APP_ENV" != "testing" ] ||
+           [ "$$DB_CONNECTION" != "mysql" ] ||
+           [ "$$DB_HOST" != "db_bridge_test" ] ||
+           [ "$$DB_PORT" != "3306" ] ||
+           [ "$$DB_DATABASE" != "equipment_bridge_test" ] ||
+           [ "$$DB_USERNAME" != "bridge_test" ] ||
+           [ -n "$$DB_URL" ]; then
+          echo "Unsafe authentication bridge database configuration detected."
+          exit 1
+        fi
+
+        touch .env
+        php artisan config:clear
+        php scripts/migrate-bridge-test.php
+
+  # Execute Express integration tests against the shared,
+  # disposable Laravel-managed authentication bridge database.
+  express_bridge_test:
+    profiles: ["bridge-test"]
+
+    networks:
+      - bridge_test_network
+
+    build:
+      context: .
+      target: test
+
+    environment:
+      NODE_ENV: test
+
+      DB_HOST: db_bridge_test
+      DB_PORT: 3306
+      DB_USER: bridge_test
+      DB_PASSWORD: bridge_test_password
+      DB_NAME: equipment_bridge_test
+
+      # Disposable credentials exclusively for integration testing.
+      SESSION_SECRET: bridge-integration-test-session-secret
+      SECURE_COOKIES: "false"
+
+    depends_on:
+      db_bridge_test:
+        condition: service_healthy
+
+      laravel_bridge_migrate:
+        condition: service_completed_successfully
+
+    # Reject unexpected database configuration before testing.
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+
+        if [ "$$NODE_ENV" != "test" ] ||
+           [ "$$DB_HOST" != "db_bridge_test" ] ||
+           [ "$$DB_PORT" != "3306" ] ||
+           [ "$$DB_USER" != "bridge_test" ] ||
+           [ "$$DB_NAME" != "equipment_bridge_test" ]; then
+          echo "Unsafe authentication bridge integration database configuration."
+          exit 1
+        fi
+
+        node --test tests/bridge/*.integration.cjs
+
+  # Dedicated Express HTTP server for end-to-end bridge testing.
+  express_bridge_server:
+    profiles: ["bridge-test"]
+
+    build:
+      context: .
+      target: test
+
+    # Preserve the approved Laravel forwarding destination without
+    # connecting to the development Express application.
+    networks:
+      bridge_test_network:
+        aliases:
+          - app
+
+    environment:
+      NODE_ENV: test
+      WEB_SERVER_PORT: 3000
+
+      DB_HOST: db_bridge_test
+      DB_PORT: 3306
+      DB_USER: bridge_test
+      DB_PASSWORD: bridge_test_password
+      DB_NAME: equipment_bridge_test
+
+      SESSION_SECRET: bridge-http-test-session-secret
+      SECURE_COOKIES: "false"
+
+      AUTH_BRIDGE_ENABLED: "true"
+      AUTH_BRIDGE_SECRET: ${BRIDGE_TEST_SECRET:-}
+
+    depends_on:
+      db_bridge_test:
+        condition: service_healthy
+
+      laravel_bridge_migrate:
+        condition: service_completed_successfully
+
+    # Reject unsafe configuration before starting Express.
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+
+        if [ "$$NODE_ENV" != "test" ] ||
+           [ "$$DB_HOST" != "db_bridge_test" ] ||
+           [ "$$DB_PORT" != "3306" ] ||
+           [ "$$DB_USER" != "bridge_test" ] ||
+           [ "$$DB_NAME" != "equipment_bridge_test" ]; then
+          echo "Unsafe Express bridge server configuration."
+          exit 1
+        fi
+
+        node -e "require('./middleware/authBridgeConfig').getAuthBridgeConfig()"
+
+        exec node server.js
+
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  # Execute Laravel-to-Express HTTP integration tests using
+  # the isolated bridge network and shared disposable database.
+  laravel_bridge_test:
+    profiles: ["bridge-test"]
+
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+
+    working_dir: /app
+
+    networks:
+      - bridge_test_network
+
+    environment:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: "testing-only-key-0123456789abcde"
+      APP_URL: http://localhost
+
+      DB_CONNECTION: mysql
+      DB_HOST: db_bridge_test
+      DB_PORT: 3306
+      DB_DATABASE: equipment_bridge_test
+      DB_USERNAME: bridge_test
+      DB_PASSWORD: bridge_test_password
+      DB_URL: ""
+
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      MAIL_MAILER: array
+      BROADCAST_CONNECTION: "null"
+      QUEUE_CONNECTION: sync
+
+      # Enable authenticated communication exclusively within
+      # the disposable bridge integration environment.
+      AUTH_BRIDGE_ENABLED: "true"
+      AUTH_BRIDGE_URL: http://app:3000
+      AUTH_BRIDGE_SECRET: ${BRIDGE_TEST_SECRET:-}
+
+      NO_PROXY: app,db_bridge_test,localhost,127.0.0.1
+
+    depends_on:
+      db_bridge_test:
+        condition: service_healthy
+
+      express_bridge_server:
+        condition: service_healthy
+
+    # Verify integration environment before executing PHPUnit.
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+
+        if [ "$$APP_ENV" != "testing" ] ||
+           [ "$$DB_CONNECTION" != "mysql" ] ||
+           [ "$$DB_HOST" != "db_bridge_test" ] ||
+           [ "$$DB_PORT" != "3306" ] ||
+           [ "$$DB_DATABASE" != "equipment_bridge_test" ] ||
+           [ "$$DB_USERNAME" != "bridge_test" ] ||
+           [ -n "$$DB_URL" ] ||
+           [ "$$AUTH_BRIDGE_ENABLED" != "true" ] ||
+           [ "$$AUTH_BRIDGE_URL" != "http://app:3000" ] ||
+           [ -z "$$AUTH_BRIDGE_SECRET" ]; then
+          echo "Unsafe Laravel bridge integration configuration."
+          exit 1
+        fi
+
+        touch .env
+        php artisan config:clear
+
+        exec php vendor/bin/phpunit \
+          --no-configuration \
+          --bootstrap vendor/autoload.php \
+          tests/Bridge
+
   app:
     build: .
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     environment:
       WEB_SERVER_PORT: 3000
       DB_HOST: db
@@ -92,6 +386,9 @@ services:
       DB_NAME: equipment_checkout
       SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET must be set}
       SECURE_COOKIES: ${SECURE_COOKIES:-false}
+      # Temporary Laravel-to-Express authentication bridge.
+      AUTH_BRIDGE_ENABLED: ${AUTH_BRIDGE_ENABLED:-false}
+      AUTH_BRIDGE_SECRET: ${AUTH_BRIDGE_SECRET:-}
     depends_on:
       db:
         condition: service_healthy
@@ -116,15 +413,22 @@ services:
       DB_DATABASE: equipment_checkout
       DB_USERNAME: testuser
       DB_PASSWORD: testpassword
+      # Temporary authenticated access to unmigrated Express resources.
+      AUTH_BRIDGE_ENABLED: ${AUTH_BRIDGE_ENABLED:-false}
+      AUTH_BRIDGE_SECRET: ${AUTH_BRIDGE_SECRET:-}
+      AUTH_BRIDGE_URL: http://app:3000
     volumes:
       - ./backend:/app
       - laravel_vendor:/app/vendor
     depends_on:
       db:
         condition: service_healthy
-    command: php artisan serve --host=0.0.0.0 --port=8000
+    # Preserve Docker-provided environment variables when starting
+    # Laravel's development server, including database connectivity
+    # and authentication bridge configuration.
+    command: php artisan serve --host=0.0.0.0 --port=8000 --no-reload
 
-    # Dedicated Laravel testing environment.
+  # Dedicated Laravel testing environment.
   # Runs PHPUnit independently from the development application.
   laravel_test:
     build:
@@ -230,6 +534,11 @@ services:
 
         npm run migrate
         npm test -- --runInBand
+
+networks:
+  bridge_test_network:
+    driver: bridge
+    internal: true
 
 volumes:
   mysql_data:

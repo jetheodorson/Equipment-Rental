@@ -1,42 +1,15 @@
-import React, { useState } from "react";
-import { useUser } from "./context/UserContext";
-import { useNavigate } from "react-router-dom";
+import { useLogout } from "./hooks/useLogout";
 
-import { logout } from "./authService.mjs";
-
-const Logout = () => {
-  const [message, setMessage] = useState("");
-  const [loading, setLoading] = useState(false);
-  const { setUser } = useUser();
-
-  const handleLogout = async () => {
-    setLoading(true);
-    setMessage("");
-
-    try {
-      await logout();
-
-      setMessage("Logged out successfully!");
-      setUser(null);
-
-      // Redirect to login page
-      navigate("/login");
-    } catch (error) {
-      setMessage(error.message);
-    } finally {
-      setLoading(false);
-    }
-  };
+export default function Logout() {
+  const { handleLogout, loggingOut } = useLogout();
 
   return (
-    <div>
-      <button onClick={handleLogout} disabled={loading}>
-        {loading ? "Logging out..." : "Logout"}
+    <main className="page-container">
+      <h1>Logout</h1>
+
+      <button type="button" onClick={handleLogout} disabled={loggingOut}>
+        {loggingOut ? "Logging out..." : "Log out"}
       </button>
-
-      {message && <p>{message}</p>}
-    </div>
+    </main>
   );
-};
-
-export default Logout;
+}

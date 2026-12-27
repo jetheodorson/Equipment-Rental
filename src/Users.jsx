@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { api } from "./api";
-import { getSession } from "./authService.mjs";
+import { useUser } from "./context/UserContext";
 
 import ConfirmDialog from "./components/ConfirmDialog";
 import DataTable from "./components/DataTable";
@@ -499,8 +499,10 @@ export default function Users() {
   const navigate = useNavigate();
   const { userId } = useParams();
 
-  const [role, setRole] = useState(null);
-  const [currentUserId, setCurrentUserId] = useState(null);
+  // Authentication through the shared application context.
+  const { user: currentUser } = useUser();
+  const role = currentUser?.role;
+  const currentUserId = currentUser?.id;
   const [users, setUsers] = useState([]);
 
   const [search, setSearch] = useState("");
@@ -523,7 +525,7 @@ export default function Users() {
   const canDeleteAccount = (user) =>
     currentUserId != null && String(user.id) !== String(currentUserId);
 
-  // Load session and users
+  // Load users using the authenticated application context.
   useEffect(() => {
     let cancelled = false;
 
@@ -532,19 +534,13 @@ export default function Users() {
       setError("");
 
       try {
-        const session = await getSession();
-
-        const userRole = session.role ?? session.user?.role;
-
-        if (!["lab_staff", "department_lead"].includes(userRole)) {
+        if (!canManageUsers) {
           throw new Error("You do not have permission to manage users.");
         }
 
         const data = await api("/users");
 
         if (!cancelled) {
-          setRole(userRole);
-          setCurrentUserId(session.user?.id);
           setUsers(data);
         }
       } catch (error) {
@@ -563,7 +559,7 @@ export default function Users() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [canManageUsers, currentUserId, role]);
 
   // Reset form when changing routes
   useEffect(() => {

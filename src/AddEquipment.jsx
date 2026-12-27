@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 
 import { api } from "./api";
 
@@ -33,7 +33,7 @@ const AddEquipment = () => {
     setError("");
 
     try {
-      const data = await api("/equipment", {
+      await api("/equipment", {
         method: "POST",
         body: formData,
       });

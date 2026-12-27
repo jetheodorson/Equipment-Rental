@@ -82,3 +82,9 @@ The Story 5 route inventory contained nine entries and no test routes. Review th
 - [ADR 0009 — PHPUnit and Laravel Continuous Integration](0009-laravel-continuous-integration.md)
 - [ADR 0010 — DreamHost Production Hosting Strategy](0010-dreamhost-production-hosting.md)
 - [ADR 0011 — Laravel SPA Authentication](0011-laravel-spa-authentication.md)
+
+## Follow-up — December 27, 2026
+
+The 18 resource routes now use active-session checks and role gates where applicable. Express continues to enforce target-account and ownership rules. Native replacements must exercise their policies on actual reads and writes.
+
+See [ADR 0013 — React Authentication and the Laravel-to-Express Bridge](0013-react-laravel-authentication-integration.md).
