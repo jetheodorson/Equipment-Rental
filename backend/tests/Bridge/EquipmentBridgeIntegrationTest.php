@@ -1,0 +1,293 @@
+<?php
+
+namespace Tests\Bridge;
+
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\DataProvider;
+
+class EquipmentBridgeIntegrationTest extends BridgeTestCase
+{
+    private array $createdUserIds = [];
+
+    private array $createdAssetTags = [];
+
+    /**
+     * Remove only records created by this integration suite.
+     */
+    protected function tearDown(): void
+    {
+        try {
+            if ($this->createdAssetTags !== [] || $this->createdUserIds !== []) {
+                $this->assertIsolatedBridgeDatabase();
+
+                if ($this->createdAssetTags !== []) {
+                    DB::table('equipment')
+                        ->whereIn('asset_tag', $this->createdAssetTags)
+                        ->delete();
+                }
+
+                if ($this->createdUserIds !== []) {
+                    DB::table('users')
+                        ->whereIn('id', $this->createdUserIds)
+                        ->delete();
+                }
+            }
+        } finally {
+            parent::tearDown();
+        }
+    }
+
+    private function authenticateUser(string $role): void
+    {
+        $user = User::factory()->create([
+            'role' => $role,
+            'is_active' => true,
+        ]);
+
+        $this->createdUserIds[] = $user->id;
+
+        $this->actingAs($user, 'web');
+    }
+
+    private function equipmentPayload(): array
+    {
+        $assetTag = 'BRIDGE-'.bin2hex(random_bytes(12));
+
+        $this->createdAssetTags[] = $assetTag;
+
+        return [
+            'name' => 'Integration Test Camera',
+            'asset_tag' => $assetTag,
+            'description' => 'Temporary bridge integration equipment',
+            'location' => 'Testing Room 101',
+            'status' => 'available',
+            'equipment_condition' => 'good',
+        ];
+    }
+
+    public static function staffProvider(): array
+    {
+        return [
+            'Lab Staff' => ['lab_staff'],
+            'Department Lead' => ['department_lead'],
+        ];
+    }
+
+    #[DataProvider('staffProvider')]
+    public function test_staff_can_create_equipment(string $role): void
+    {
+        $this->authenticateUser($role);
+
+        $payload = $this->equipmentPayload();
+
+        $response = $this->postJson('/api/equipment', $payload);
+
+        $response->assertCreated();
+
+        $response->assertJson([
+            'message' => 'Equipment added successfully',
+        ]);
+
+        $this->assertIsInt($response->json('equipmentId'));
+
+        $this->assertDatabaseHas('equipment', [
+            'id' => $response->json('equipmentId'),
+            ...$payload,
+        ]);
+    }
+
+    #[DataProvider('staffProvider')]
+    public function test_staff_can_update_equipment(string $role): void
+    {
+        $this->authenticateUser($role);
+
+        $payload = $this->equipmentPayload();
+
+        $id = DB::table('equipment')->insertGetId($payload);
+
+        $updated = [
+            ...$payload,
+            'name' => 'Updated Integration Camera',
+            'location' => 'Testing Room 202',
+            'status' => 'maintenance',
+            'equipment_condition' => 'fair',
+        ];
+
+        $response = $this->putJson(
+            "/api/equipment/{$id}",
+            $updated
+        );
+
+        $response->assertOk();
+
+        $response->assertExactJson([
+            'message' => 'Equipment updated successfully',
+        ]);
+
+        $this->assertDatabaseHas('equipment', [
+            'id' => $id,
+            ...$updated,
+        ]);
+    }
+
+    #[DataProvider('staffProvider')]
+    public function test_staff_can_delete_equipment(string $role): void
+    {
+        $this->authenticateUser($role);
+
+        $payload = $this->equipmentPayload();
+
+        $id = DB::table('equipment')->insertGetId($payload);
+
+        $response = $this->deleteJson("/api/equipment/{$id}");
+
+        $response->assertOk();
+
+        $response->assertExactJson([
+            'message' => 'Equipment deleted successfully',
+        ]);
+
+        $this->assertDatabaseMissing('equipment', [
+            'id' => $id,
+        ]);
+    }
+
+    public function test_equipment_defaults_are_preserved(): void
+    {
+        $this->authenticateUser('lab_staff');
+
+        $payload = $this->equipmentPayload();
+
+        $response = $this->postJson('/api/equipment', [
+            'name' => $payload['name'],
+            'asset_tag' => $payload['asset_tag'],
+        ]);
+
+        $response->assertCreated();
+
+        $this->assertDatabaseHas('equipment', [
+            'asset_tag' => $payload['asset_tag'],
+            'status' => 'available',
+            'equipment_condition' => 'good',
+            'description' => null,
+            'location' => null,
+        ]);
+    }
+
+    public function test_duplicate_asset_tags_are_rejected(): void
+    {
+        $this->authenticateUser('lab_staff');
+
+        $payload = $this->equipmentPayload();
+
+        DB::table('equipment')->insert($payload);
+
+        $response = $this->postJson('/api/equipment', $payload);
+
+        $response->assertStatus(409);
+
+        $response->assertExactJson([
+            'error' => 'Asset tag already exists',
+        ]);
+
+        $this->assertSame(
+            1,
+            DB::table('equipment')
+                ->where('asset_tag', $payload['asset_tag'])
+                ->count()
+        );
+    }
+
+    public function test_invalid_equipment_status_is_rejected(): void
+    {
+        $this->authenticateUser('lab_staff');
+
+        $payload = $this->equipmentPayload();
+
+        $payload['status'] = 'invalid';
+
+        $response = $this->postJson('/api/equipment', $payload);
+
+        $response->assertStatus(400);
+
+        $response->assertExactJson([
+            'error' => 'Invalid equipment status',
+        ]);
+
+        $this->assertDatabaseMissing('equipment', [
+            'asset_tag' => $payload['asset_tag'],
+        ]);
+    }
+
+    public function test_invalid_equipment_condition_is_rejected(): void
+    {
+        $this->authenticateUser('department_lead');
+
+        $payload = $this->equipmentPayload();
+
+        $payload['equipment_condition'] = 'invalid';
+
+        $response = $this->postJson('/api/equipment', $payload);
+
+        $response->assertStatus(400);
+
+        $response->assertExactJson([
+            'error' => 'Invalid equipment condition',
+        ]);
+
+        $this->assertDatabaseMissing('equipment', [
+            'asset_tag' => $payload['asset_tag'],
+        ]);
+    }
+
+    public function test_borrower_cannot_create_equipment(): void
+    {
+        $this->authenticateUser('borrower');
+
+        $payload = $this->equipmentPayload();
+
+        $this->postJson('/api/equipment', $payload)
+            ->assertForbidden();
+
+        $this->assertDatabaseMissing('equipment', [
+            'asset_tag' => $payload['asset_tag'],
+        ]);
+    }
+
+    public function test_borrower_cannot_update_equipment(): void
+    {
+        $this->authenticateUser('borrower');
+
+        $payload = $this->equipmentPayload();
+
+        $id = DB::table('equipment')->insertGetId($payload);
+
+        $this->putJson("/api/equipment/{$id}", [
+            ...$payload,
+            'name' => 'Unauthorized modification',
+        ])->assertForbidden();
+
+        $this->assertDatabaseHas('equipment', [
+            'id' => $id,
+            ...$payload,
+        ]);
+    }
+
+    public function test_borrower_cannot_delete_equipment(): void
+    {
+        $this->authenticateUser('borrower');
+
+        $payload = $this->equipmentPayload();
+
+        $id = DB::table('equipment')->insertGetId($payload);
+
+        $this->deleteJson("/api/equipment/{$id}")
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('equipment', [
+            'id' => $id,
+            ...$payload,
+        ]);
+    }
+}
