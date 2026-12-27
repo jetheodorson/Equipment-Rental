@@ -12,7 +12,6 @@ use Database\Seeders\UserSeeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 use Tests\TestCase;
 use Illuminate\Database\DatabaseManager;
@@ -31,33 +30,11 @@ class DatabaseSeederTest extends TestCase
 
         $this->assertIsolatedTestDatabase();
 
-        $this->resetTestDatabase();
+        $this->resetIsolatedTestDatabase();
 
         $this->artisan('migrate', [
             '--force' => true,
         ])->assertSuccessful();
-    }
-
-    /**
-     * Remove known application tables in dependency order.
-     */
-    private function resetTestDatabase(): void
-    {
-        // Reconfirm isolation immediately before destructive operations.
-        $this->assertIsolatedTestDatabase();
-
-        $tables = [
-            'loans',
-            'equipment',
-            'users',
-            'schema_migrations',
-            'app_setup',
-            'migrations',
-        ];
-
-        foreach ($tables as $table) {
-            Schema::dropIfExists($table);
-        }
     }
 
     /**

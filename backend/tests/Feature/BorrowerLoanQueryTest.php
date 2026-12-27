@@ -10,7 +10,6 @@ use App\Queries\BorrowerLoanQuery;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -29,7 +28,7 @@ class BorrowerLoanQueryTest extends TestCase
 
         $this->assertIsolatedTestDatabase();
 
-        $this->resetTestDatabase();
+        $this->resetIsolatedTestDatabase();
 
         $this->artisan('migrate', [
             '--force' => true,
@@ -41,27 +40,6 @@ class BorrowerLoanQueryTest extends TestCase
         $this->today = CarbonImmutable::parse(
             DB::selectOne('SELECT CURDATE() AS today')->today
         );
-    }
-
-    /**
-     * Remove known application tables in dependency order.
-     */
-    private function resetTestDatabase(): void
-    {
-        $this->assertIsolatedTestDatabase();
-
-        $tables = [
-            'loans',
-            'equipment',
-            'users',
-            'schema_migrations',
-            'app_setup',
-            'migrations',
-        ];
-
-        foreach ($tables as $table) {
-            Schema::dropIfExists($table);
-        }
     }
 
     /**

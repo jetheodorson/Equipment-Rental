@@ -31,30 +31,6 @@ class DatabaseBaselineTest extends TestCase
     }
 
     /**
-     * Remove known baseline tables from the isolated testing
-     * database before preparing a new installation scenario.
-     */
-    private function resetBaselineDatabase(): void
-    {
-        // Reconfirm isolation immediately before destructive operations.
-        $this->assertIsolatedTestDatabase();
-
-        // Drop dependent tables before their referenced tables.
-        $tables = [
-            'loans',
-            'equipment',
-            'users',
-            'schema_migrations',
-            'app_setup',
-            'migrations',
-        ];
-
-        foreach ($tables as $table) {
-            Schema::dropIfExists($table);
-        }
-    }
-
-    /**
      * Reproduce the historical Express database schema using
      * the original SQL migration files and migration ledger.
      */
@@ -336,7 +312,7 @@ class DatabaseBaselineTest extends TestCase
      */
     public function test_fresh_installation_creates_baseline_schema(): void
     {
-        $this->resetBaselineDatabase();
+        $this->resetIsolatedTestDatabase();
 
         $tables = [
             'app_setup',
@@ -395,7 +371,7 @@ class DatabaseBaselineTest extends TestCase
      */
     public function test_legacy_express_schema_can_be_created(): void
     {
-        $this->resetBaselineDatabase();
+        $this->resetIsolatedTestDatabase();
         $this->createLegacyDatabase();
 
         $tables = [
@@ -448,7 +424,7 @@ class DatabaseBaselineTest extends TestCase
      */
     public function test_legacy_application_data_can_be_created(): void
     {
-        $this->resetBaselineDatabase();
+        $this->resetIsolatedTestDatabase();
         $this->createLegacyDatabase();
         $this->createLegacyApplicationData();
 
@@ -500,7 +476,7 @@ class DatabaseBaselineTest extends TestCase
      */
     public function test_existing_database_is_adopted_without_data_loss(): void
     {
-        $this->resetBaselineDatabase();
+        $this->resetIsolatedTestDatabase();
         $this->createLegacyDatabase();
         $this->createLegacyApplicationData();
 
@@ -553,7 +529,7 @@ class DatabaseBaselineTest extends TestCase
      */
     public function test_incomplete_database_is_rejected_without_data_loss(): void
     {
-        $this->resetBaselineDatabase();
+        $this->resetIsolatedTestDatabase();
         $this->createLegacyDatabase();
         $this->createLegacyApplicationData();
 
@@ -611,7 +587,7 @@ class DatabaseBaselineTest extends TestCase
      */
     public function test_missing_historical_migration_is_rejected(): void
     {
-        $this->resetBaselineDatabase();
+        $this->resetIsolatedTestDatabase();
         $this->createLegacyDatabase();
         $this->createLegacyApplicationData();
 
@@ -631,7 +607,7 @@ class DatabaseBaselineTest extends TestCase
      */
     public function test_unexpected_historical_migration_is_rejected(): void
     {
-        $this->resetBaselineDatabase();
+        $this->resetIsolatedTestDatabase();
         $this->createLegacyDatabase();
         $this->createLegacyApplicationData();
 
@@ -651,7 +627,7 @@ class DatabaseBaselineTest extends TestCase
      */
     public function test_duplicate_historical_migration_is_rejected(): void
     {
-        $this->resetBaselineDatabase();
+        $this->resetIsolatedTestDatabase();
         $this->createLegacyDatabase();
         $this->createLegacyApplicationData();
 
@@ -749,7 +725,7 @@ class DatabaseBaselineTest extends TestCase
         string $statement,
         string $expectedMessage
     ): void {
-        $this->resetBaselineDatabase();
+        $this->resetIsolatedTestDatabase();
         $this->createLegacyDatabase();
         $this->createLegacyApplicationData();
 
@@ -835,7 +811,7 @@ class DatabaseBaselineTest extends TestCase
         int $expectedError,
         string $expectedConstraint
     ): void {
-        $this->resetBaselineDatabase();
+        $this->resetIsolatedTestDatabase();
 
         if ($installation === 'adopted') {
             $this->createLegacyDatabase();
@@ -897,7 +873,7 @@ class DatabaseBaselineTest extends TestCase
     public function test_returned_equipment_can_be_checked_out_again(
         string $installation
     ): void {
-        $this->resetBaselineDatabase();
+        $this->resetIsolatedTestDatabase();
 
         if ($installation === 'adopted') {
             $this->createLegacyDatabase();
@@ -975,7 +951,7 @@ class DatabaseBaselineTest extends TestCase
     public function test_concurrent_equipment_checkout_is_rejected(
         string $installation
     ): void {
-        $this->resetBaselineDatabase();
+        $this->resetIsolatedTestDatabase();
 
         if ($installation === 'adopted') {
             $this->createLegacyDatabase();
@@ -1128,7 +1104,7 @@ class DatabaseBaselineTest extends TestCase
     public function test_baseline_rollback_preserves_application_data(
         string $installation
     ): void {
-        $this->resetBaselineDatabase();
+        $this->resetIsolatedTestDatabase();
 
         if ($installation === 'adopted') {
             $this->createLegacyDatabase();
@@ -1197,7 +1173,7 @@ class DatabaseBaselineTest extends TestCase
     public function test_subsequent_migration_can_be_rolled_back(
         string $installation
     ): void {
-        $this->resetBaselineDatabase();
+        $this->resetIsolatedTestDatabase();
 
         if ($installation === 'adopted') {
             $this->createLegacyDatabase();
