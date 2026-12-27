@@ -152,23 +152,25 @@ final class EquipmentManagementRequest extends FormRequest
             ],
         ];
 
-        // Status preservation applies exclusively to updates.
+        // Status and condition preservation apply exclusively to updates.
         // Only actual JSON Boolean values are accepted.
         if (! $creating) {
-            $rules['preserve_status'] = [
-                'bail',
-                'sometimes',
-                'required',
-                static function (
-                    string $attribute,
-                    mixed $value,
-                    Closure $fail
-                ): void {
-                    if (! is_bool($value)) {
-                        $fail('Invalid equipment data');
-                    }
-                },
-            ];
+            foreach (['preserve_status', 'preserve_condition'] as $field) {
+                $rules[$field] = [
+                    'bail',
+                    'sometimes',
+                    'required',
+                    static function (
+                        string $attribute,
+                        mixed $value,
+                        Closure $fail
+                    ): void {
+                        if (! is_bool($value)) {
+                            $fail('Invalid equipment data');
+                        }
+                    },
+                ];
+            }
         }
 
         return $rules;
@@ -205,9 +207,11 @@ final class EquipmentManagementRequest extends FormRequest
             $data['equipment_condition'] = $validated['equipment_condition'];
         }
 
-        // Status preservation is an update instruction only.
+        // Preservation instructions apply exclusively to updates.
+        // Omitted flags retain existing API modification behavior.
         if ($this->isMethod('PUT')) {
             $data['preserve_status'] = $validated['preserve_status'] ?? false;
+            $data['preserve_condition'] = $validated['preserve_condition'] ?? false;
         }
 
         return $data;

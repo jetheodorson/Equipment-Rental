@@ -63,6 +63,7 @@ final class EquipmentManagementService
                 ->findOrFail($id);
 
             $preserveStatus = $data['preserve_status'] ?? false;
+            $preserveCondition = $data['preserve_condition'] ?? false;
 
             // Prevent explicit status changes that conflict with
             // an existing active equipment loan.
@@ -85,13 +86,18 @@ final class EquipmentManagementService
                 'asset_tag' => $data['asset_tag'],
                 'description' => $data['description'],
                 'location' => $data['location'],
-                'equipment_condition' => $data['equipment_condition'],
             ]);
 
-            // Leave the stored status untouched when React submits
-            // an unrelated equipment modification.
+            // Preserve the latest stored status when staff submit
+            // unrelated modifications during checkout or return.
             if (! $preserveStatus) {
                 $equipment->status = $data['status'];
+            }
+
+            // Preserve the latest physical condition when staff
+            // submit unrelated modifications during equipment return.
+            if (! $preserveCondition) {
+                $equipment->equipment_condition = $data['equipment_condition'];
             }
 
             if (! $equipment->save()) {

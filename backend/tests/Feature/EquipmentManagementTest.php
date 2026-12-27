@@ -433,4 +433,170 @@ class EquipmentManagementTest extends EquipmentManagementTestCase
 
         Http::assertNothingSent();
     }
+
+    /**
+     * Provide independent status and condition preservation
+     * combinations, including omitted legacy request flags.
+     *
+     * @return array<string, array{array<string, bool>, string, string}>
+     */
+    public static function preservationFlagProvider(): array
+    {
+        return [
+            'Both flags omitted' => [
+                [],
+                'available',
+                'excellent',
+            ],
+            'Preserve status only' => [
+                ['preserve_status' => true],
+                'maintenance',
+                'excellent',
+            ],
+            'Preserve condition only' => [
+                ['preserve_condition' => true],
+                'available',
+                'damaged',
+            ],
+            'Preserve both attributes' => [
+                [
+                    'preserve_status' => true,
+                    'preserve_condition' => true,
+                ],
+                'maintenance',
+                'damaged',
+            ],
+            'Explicitly modify both attributes' => [
+                [
+                    'preserve_status' => false,
+                    'preserve_condition' => false,
+                ],
+                'available',
+                'excellent',
+            ],
+            'Preserve status and modify condition' => [
+                [
+                    'preserve_status' => true,
+                    'preserve_condition' => false,
+                ],
+                'maintenance',
+                'excellent',
+            ],
+            'Modify status and preserve condition' => [
+                [
+                    'preserve_status' => false,
+                    'preserve_condition' => true,
+                ],
+                'available',
+                'damaged',
+            ],
+            'Explicit false status flag only' => [
+                ['preserve_status' => false],
+                'available',
+                'excellent',
+            ],
+            'Explicit false condition flag only' => [
+                ['preserve_condition' => false],
+                'available',
+                'excellent',
+            ],
+        ];
+    }
+
+    /**
+     * Verify status and condition preservation operate independently
+     * while unrelated equipment attributes remain editable.
+     *
+     * @param array<string, bool> $flags
+     */
+    #[DataProvider('preservationFlagProvider')]
+    public function test_status_and_condition_preservation_are_independent(
+        array $flags,
+        string $expectedStatus,
+        string $expectedCondition
+    ): void {
+        $this->authenticateUser();
+
+        $equipment = Equipment::factory()->create([
+            'name' => 'Original Camera',
+            'asset_tag' => 'CAM-001',
+            'location' => 'Room 101',
+            'status' => 'maintenance',
+            'equipment_condition' => 'damaged',
+        ]);
+
+        $payload = $this->equipmentPayload([
+            'name' => 'Updated Camera',
+            'location' => 'Room 305',
+            'status' => 'available',
+            'equipment_condition' => 'excellent',
+            ...$flags,
+        ]);
+
+        $response = $this->updateEquipment(
+            $equipment->id,
+            $payload
+        );
+
+        $response->assertOk();
+
+        $response->assertExactJson([
+            'message' => 'Equipment updated successfully',
+        ]);
+
+        $equipment->refresh();
+
+        $this->assertSame('Updated Camera', $equipment->name);
+        $this->assertSame('Room 305', $equipment->location);
+        $this->assertSame($expectedStatus, $equipment->status);
+
+        $this->assertSame(
+            $expectedCondition,
+            $equipment->equipment_condition
+        );
+
+        $this->getInventory()
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonPath('0.status', $expectedStatus)
+            ->assertJsonPath(
+                '0.equipment_condition',
+                $expectedCondition
+            );
+
+        $this->assertDatabaseCount('equipment', 1);
+        $this->assertDatabaseCount('loans', 0);
+
+        Http::assertNothingSent();
+    }
+
+    /**
+     * Verify update-only preservation instructions cannot override
+     * explicitly selected equipment creation attributes.
+     */
+    public function test_creation_ignores_preservation_instructions(): void
+    {
+        $this->authenticateUser();
+
+        $response = $this->createEquipment(
+            $this->equipmentPayload([
+                'status' => 'maintenance',
+                'equipment_condition' => 'damaged',
+                'preserve_status' => true,
+                'preserve_condition' => true,
+            ])
+        );
+
+        $response->assertCreated();
+
+        $this->assertDatabaseHas('equipment', [
+            'id' => $response->json('equipmentId'),
+            'status' => 'maintenance',
+            'equipment_condition' => 'damaged',
+        ]);
+
+        $this->assertDatabaseCount('equipment', 1);
+
+        Http::assertNothingSent();
+    }
 }

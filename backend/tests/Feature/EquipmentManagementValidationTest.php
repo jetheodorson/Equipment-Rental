@@ -805,4 +805,123 @@ class EquipmentManagementValidationTest extends EquipmentManagementTestCase
 
         Http::assertNothingSent();
     }
+
+    /**
+     * Verify condition preservation accepts actual Boolean
+     * values exclusively and rejects invalid request types.
+     */
+    #[DataProvider('invalidPreservationProvider')]
+    public function test_update_rejects_invalid_condition_preservation_values(
+        mixed $value
+    ): void {
+        $this->authenticateUser();
+
+        $equipment = Equipment::factory()->create([
+            'status' => 'maintenance',
+            'equipment_condition' => 'damaged',
+        ]);
+
+        $equipment->refresh();
+
+        $originalAttributes = $equipment->getRawOriginal();
+
+        $response = $this->updateEquipment(
+            $equipment->id,
+            $this->equipmentPayload([
+                'preserve_condition' => $value,
+            ])
+        );
+
+        $response->assertStatus(400);
+
+        $response->assertExactJson([
+            'error' => 'Invalid equipment data',
+        ]);
+
+        $this->assertSame(
+            $originalAttributes,
+            $equipment->refresh()->getRawOriginal()
+        );
+
+        Http::assertNothingSent();
+    }
+
+    /**
+     * Verify condition preservation cannot bypass validation
+     * of the submitted physical equipment condition.
+     */
+    public function test_condition_preservation_requires_valid_condition(): void
+    {
+        $this->authenticateUser();
+
+        $equipment = Equipment::factory()->create([
+            'equipment_condition' => 'damaged',
+        ]);
+
+        $equipment->refresh();
+
+        $originalAttributes = $equipment->getRawOriginal();
+
+        $response = $this->updateEquipment(
+            $equipment->id,
+            $this->equipmentPayload([
+                'equipment_condition' => 'invalid',
+                'preserve_condition' => true,
+            ])
+        );
+
+        $response->assertStatus(400);
+
+        $response->assertExactJson([
+            'error' => 'Invalid equipment data',
+        ]);
+
+        $this->assertSame(
+            $originalAttributes,
+            $equipment->refresh()->getRawOriginal()
+        );
+
+        Http::assertNothingSent();
+    }
+
+    /**
+     * Verify condition preservation does not permit omission
+     * of the required equipment condition attribute.
+     */
+    public function test_condition_preservation_rejects_missing_condition(): void
+    {
+        $this->authenticateUser();
+
+        $equipment = Equipment::factory()->create([
+            'equipment_condition' => 'damaged',
+        ]);
+
+        $equipment->refresh();
+
+        $originalAttributes = $equipment->getRawOriginal();
+
+        $payload = $this->equipmentPayload([
+            'preserve_condition' => true,
+        ]);
+
+        unset($payload['equipment_condition']);
+
+        $response = $this->updateEquipment(
+            $equipment->id,
+            $payload
+        );
+
+        $response->assertStatus(400);
+
+        $response->assertExactJson([
+            'error' => 'Invalid equipment data',
+        ]);
+
+        $this->assertSame(
+            $originalAttributes,
+            $equipment->refresh()->getRawOriginal()
+        );
+
+        Http::assertNothingSent();
+    }
 }
