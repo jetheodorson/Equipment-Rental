@@ -16,23 +16,35 @@ export default defineConfig([
     ],
   },
 
-  // Node.js and general JavaScript files.
+  // General JavaScript and JSX recommended rules.
   {
-    files: ["**/*.{js,mjs,cjs}"],
+    files: ["**/*.{js,mjs,cjs,jsx}"],
     plugins: { js },
     extends: ["js/recommended"],
+  },
+
+  // Node.js JavaScript files.
+  {
+    files: ["**/*.{js,mjs,cjs}"],
     languageOptions: { globals: globals.node },
   },
 
-  // Browser-side JavaScript.
+  // Browser-side JavaScript and React application components.
   {
-    files: ["src/**/*.{js,mjs}", "backend/resources/js/**/*.js"],
-    languageOptions: { globals: globals.browser },
+    files: ["src/**/*.{js,mjs,jsx}", "backend/resources/js/**/*.{js,jsx}"],
+    languageOptions: {
+      globals: globals.browser,
+      parserOptions: {
+        ecmaFeatures: {
+          jsx: true,
+        },
+      },
+    },
   },
 
-  // React JSX support.
+  // React component tests and Vitest browser environment.
   {
-    files: ["src/**/*.jsx"],
+    files: ["tests/react/**/*.{js,mjs,jsx}"],
     languageOptions: {
       globals: globals.browser,
       parserOptions: {
