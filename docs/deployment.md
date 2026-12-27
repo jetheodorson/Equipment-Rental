@@ -28,9 +28,7 @@ the transitional backend migration.
 Production Laravel authentication requires deployment-specific
 configuration and verification before release.
 
-Story 5 implemented Laravel authorization middleware, role gates,
-policies and a borrower loan query. Local verification used test-only
-routes. Sprint 3 will connect these checks to the resource endpoints.
+Story 6 verified local checkout and return through a temporary Laravel-to-Express bridge. This path depends on the development Docker network. The proposed DreamHost release requires native Laravel handlers for all rental operations.
 DreamHost compatibility and production verification remain pending.
 
 | Property          | Value          |
@@ -203,10 +201,16 @@ Laravel authentication currently supports:
 
 Express and Laravel maintain independent authentication sessions.
 
-The React frontend restricts access to unmigrated Express
-functionality when Laravel authentication is selected.
+### Bridge retirement before production
 
-Before switching providers, apply the [authorization policies](authorization.md)
+1. Inventory the 18 operations in the [permission matrix](authorization.md#4-resource-permission-matrix). Replace each forwarding route with a native handler and verify its response contract, validation, authorization and stored result.
+2. In staging, disable the bridge and remove its credentials from runtime configuration. Confirm no protected operation requires the internal Docker host `app`, a legacy session or a Vite proxy.
+3. Use the production Laravel build and test with Express unavailable. Include login, session restoration, My Loans, administrative denials, checkout, return and logout.
+4. Retire the nonce table only after all bridge traffic has stopped and the rollback plan no longer depends on it. Keep the original migration history.
+
+Keep `AUTH_BRIDGE_SECRET` and `BRIDGE_TEST_SECRET` out of frontend builds and logs. The development `artisan serve --no-reload` command is specific to local Docker. Use the production web server and PHP entry point described below.
+
+Before switching production traffic, apply the [authorization policies](authorization.md)
 to each migrated route and verify the actual read and write operations.
 A successful frontend build only confirms that the selected configuration compiles.
 
@@ -703,9 +707,7 @@ successful baseline registration.
 The Laravel baseline supports fresh installation and adoption
 of compatible existing Express database schemas.
 
-The Laravel authentication implementation uses the existing
-application schema and does not require additional application
-database migrations.
+The existing user schema supports authentication. Story 6 adds a separate migration for `auth_bridge_nonces`. Review its status alongside the baseline when preparing a release. A Laravel-only installation does not need a live bridge secret.
 
 Existing user identifiers, account roles, account activation
 states, password hashes, and historical loan relationships
@@ -940,6 +942,7 @@ The Node.js and React verification job includes:
 - Authentication provider regression testing.
 - Sanctum client regression testing.
 - Authentication service regression testing.
+- Authentication error handling and Vitest component tests.
 - ESLint verification.
 - Express authentication frontend build verification.
 - Laravel authentication frontend build verification.
@@ -956,6 +959,8 @@ The Laravel verification job includes:
 
 Authentication regression testing uses the existing isolated
 testing infrastructure.
+
+The dedicated `bridge-test` profile is separate from these jobs. Record the commit and results of local integration runs, then verify the required GitHub Actions checks on the PR.
 
 Successful CI execution is a release prerequisite.
 
@@ -999,6 +1004,7 @@ release process until automated deployment has been verified.
 - [x] Verify existing bcrypt credential compatibility in isolated testing.
 - [x] Verify Laravel authentication in isolated development environments.
 - [x] Verify Laravel role gates, policies and borrower isolation in local automated tests.
+- [ ] Verify all rental operations with the bridge disabled and Express offline.
 - [ ] Apply `auth.active` and the relevant policy to each migrated resource route.
 - [ ] Check the deployed route inventory and ensure test routes are absent.
 - [ ] Verify the permission matrix against the real application handlers in staging.
@@ -1142,7 +1148,7 @@ be executed against production databases.
 
 Use isolated staging accounts for two borrowers, a Lab Staff member and a Department Lead. Use a separate staging database with representative active, overdue and returned loans. Confirm the target environment before testing changes.
 
-1. From the deployed Laravel directory, inspect `php artisan route:list -vv`. For each migrated resource, verify session support, `auth.active` before model binding and the intended policy in route or handler code. Check that no `/api/testing` endpoints are present. The nine routes listed during Story 5 describe the development snapshot. The staging route count will grow as resources migrate.
+1. From the deployed Laravel directory, inspect `php artisan route:list -vv`. For each migrated resource, verify session support, `auth.active` before model binding and the intended policy in route or handler code. Check that no `/api/testing` endpoints are present. Check that no production route still points to `AuthBridgeController`.
 2. Check a protected read as a guest. Expect 401. A guest checking `GET /api/session` should receive 200 with a signed-out state. Repeat the protected read with a valid session and insufficient permissions to verify 403.
 3. As each borrower, verify that My Loans shows only that account's outstanding items. Confirm that returned items, other borrowers' details and administrative notes stay private. Both staff roles must use the staff loan views.
 4. Exercise a permitted and a denied write for each staff role using valid CSRF credentials. Verify the stored result. Lab Staff may edit borrowers but cannot promote them. No user may delete their own account. Test a CSRF failure separately so a 419 cannot be mistaken for an authorization denial.
@@ -1255,6 +1261,7 @@ migration and verification activities are complete.
 - [Authentication and API Reference](authentication.md)
 - [Role-Based Authorization](authorization.md)
 - [ADR 0012 — Laravel Role-Based Authorization](adr/0012-laravel-role-based-authorization.md)
+- [ADR 0013 — React Authentication and the Laravel-to-Express Bridge](adr/0013-react-laravel-authentication-integration.md)
 - [Database Migration Guide](database-migration.md)
 - [Laravel Backend Migration](adr/0005-laravel-backend-migration.md)
 - [Transitional Backend Architecture](adr/0006-transitional-backend-architecture.md)
