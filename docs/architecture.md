@@ -31,7 +31,9 @@ The Express backend remains responsible for existing application functionality u
 
 **Sprint 2 · Story 5 · Issue #26.** The Laravel authorization layer now covers the permission rules for 18 Express operations. Temporary HTTP routes verify the decisions. The first production use of these policies on rental resources belongs to Sprint 3. See [Role-Based Authorization](authorization.md) and [ADR 0012](adr/0012-laravel-role-based-authorization.md).
 
-**Sprint 2 · Story 6 · Issue #27.** React can now use a single Laravel session for sign-in and all 18 rental operations. Laravel checks access before forwarding approved requests. Express continues to own the business logic. [ADR 0013](adr/0013-react-laravel-authentication-integration.md) defines the temporary boundary and its removal criteria.
+**Sprint 2 · Story 6 · Issue #27.** [ADR 0013](adr/0013-react-laravel-authentication-integration.md) introduced the signed bridge for 18 resource operations.
+
+**Sprint 3 · Story 1 · Issue #34.** Laravel now serves the inventory collection directly. The other 17 operations still use the bridge. See [ADR 0014](adr/0014-native-equipment-inventory.md) and the [local results](../README.md#sprint-3-inventory-verification).
 
 This approach allows development to proceed without requiring a complete application rewrite or interrupting existing functionality.
 
@@ -183,7 +185,9 @@ flowchart TD
     J --> O
     J --> L
     L --> M
-    J -->|Active session and allowed role| Q[AuthBridgeController]
+    J -->|Inventory and viewAny| P[EquipmentController]
+    P --> L
+    J -->|17 remaining operations| Q[AuthBridgeController]
     Q -->|Signed request| R[Express bridge verifier]
     R -->|Verified identity| I
     R -->|Claim nonce| M
@@ -197,7 +201,8 @@ Both backends use the existing MySQL application schema while maintaining indepe
 | Session management                | SQLite                | File-based development sessions            |
 | Existing bcrypt credentials       | Supported             | Supported                                  |
 | Role-based resource authorization | Resource rules | Active account and route gates |
-| Equipment management              | Operational           | Forwarded to Express                          |
+| Inventory collection | Stored equipment status | Native read with active loan check |
+| Equipment writes and loan history | Operational | Forwarded to Express |
 | User administration               | Operational           | Forwarded to Express                          |
 | Equipment checkout and returns    | Operational           | Forwarded to Express                          |
 | Database schema management        | Historical migrations | Laravel baseline and subsequent migrations |
@@ -379,7 +384,7 @@ Laravel provides the foundation for the application's replacement backend and su
 - Remaining Express API replacement.
 - Production authentication and deployment verification.
 
-The permission checks are available for reuse. Equipment, loan and account operations remain in Express until the corresponding Laravel handlers are ready.
+The inventory controller uses the existing equipment policy. Express continues to handle writes, equipment history, loan operations and user administration.
 
 ### 3.6 Data Layer
 
@@ -787,7 +792,7 @@ The React application supports the following authentication providers:
 | Provider | Configuration                | Responsibility                                             |
 | -------- | ---------------------------- | ---------------------------------------------------------- |
 | Express  | `VITE_AUTH_PROVIDER=express` | Existing application authentication and rental workflows   |
-| Laravel | `VITE_AUTH_PROVIDER=laravel` | Session management and signed forwarding of approved operations |
+| Laravel | `VITE_AUTH_PROVIDER=laravel` | Session management, native inventory and signed forwarding for other operations |
 
 Express is the default authentication provider.
 
@@ -1083,7 +1088,8 @@ Both implementations operate independently through separate Docker containers.
 | Authentication request validation | Operational | Implemented          |
 | Authorization                     | Operational | Policies implemented |
 | Database schema management        | Legacy SQL  | Baseline implemented |
-| Equipment management              | Operational | Sprint 3             |
+| Inventory and availability | Operational | Native |
+| Equipment writes | Operational | Sprint 3 · #35 |
 | User management                   | Operational | Sprint 3             |
 | Equipment checkout                | Operational | Sprint 3             |
 | Equipment returns                 | Operational | Sprint 3             |
@@ -1184,6 +1190,7 @@ The framework is initialized independently from the existing Express application
 | `backend/app/Enums/UserRole.php` | Supported MySQL role strings |
 | `backend/app/Services/SessionAuthenticationService.php` | Retrieve the current account and invalidate stale sessions |
 | `backend/app/Http/Middleware/EnsureActiveAuthenticatedUser.php` | Require a session, active user and recognized role |
+| `backend/app/Http/Controllers/EquipmentController.php` | Inventory read, active loan check and response mapping |
 | `backend/app/Policies/` | User, equipment and loan permissions |
 | `backend/app/Queries/BorrowerLoanQuery.php` | Outstanding loan reads scoped to the signed-in borrower |
 | `backend/config/auth.php`                         | Authentication guard and Eloquent user provider configuration   |
@@ -1244,11 +1251,18 @@ Laravel Sanctum stateful API middleware is also enabled to support first-party S
 | POST   | `/api/login`           | Active user authentication          |
 | GET    | `/api/session`         | Current authentication state        |
 | POST   | `/api/logout`          | Authentication session invalidation |
-| Various | `/api/equipment`, `/api/loans`, `/api/users` and approved subpaths | 18 operations through `AuthBridgeController` |
+| GET | `/api/equipment` | Native `EquipmentController@index` |
+| Various | Remaining equipment, loan and user routes | 17 operations through `AuthBridgeController` |
 
 The Laravel framework also registers local storage routes according to its filesystem configuration.
 
-Story 6 adds the [resource matrix](authorization.md#4-resource-permission-matrix) under `/api`. These routes use `auth.active` before model binding. The separate `/api/testing` routes exist only in tests.
+#### Inventory read path
+
+`backend/routes/web.php` registers the collection under the session-backed `api` group. After session startup, `auth.active` revokes deleted or inactive accounts before `auth:sanctum`. The controller authorizes `viewAny` against `Equipment::class`. The middleware priority in `backend/bootstrap/app.php` also places account checks before model binding.
+
+The controller selects nine equipment columns and uses `withExists` on `Equipment::loans()` with a non-null `active_equipment_id`. One inventory query covers both data sources. No loan models are hydrated. For an active loan, only a stored `available` value changes to `checked_out` in the response. The mapper passes through raw MySQL timestamps and excludes the internal existence flag.
+
+React resolves details from the array and applies search and filters locally. Equipment edits still use the staff bridge. The [API contract](authentication.md#equipment-inventory-api) defines how unchanged status selections preserve concurrent updates. The bridge allowlist excludes only the collection GET among the equipment operations. Test-only routes under `/api/testing` remain separate.
 
 #### Authentication Route Responsibilities
 
@@ -1423,7 +1437,7 @@ Laravel now has server-side gates and policies. Express continues to handle the 
 | Session storage             | SQLite      | File-based development sessions |
 | Role retrieval              | Implemented | Implemented                     |
 | Resource authorization | Resource and target checks | Active session and role gates |
-| Rental workflows | Implemented | Signed forwarding during migration |
+| Rental workflows | Implemented | Native inventory, signed forwarding for remaining workflows |
 
 The complete Laravel authentication API, development configuration, and verification procedures are documented in the [Authentication and API Reference](authentication.md).
 
@@ -1514,7 +1528,7 @@ Responsibilities include:
 
 #### Laravel authorization flow
 
-The `auth.active` middleware runs after session startup and before route model binding on protected bridge and test routes. The policy flow below describes Laravel policy evaluation. Express still enforces record-level rules on forwarded requests.
+On protected inventory requests, `auth.active` runs after session startup and before Sanctum and route binding. Express continues to enforce record-level rules on forwarded requests.
 
 ```mermaid
 flowchart TD
@@ -4072,9 +4086,9 @@ Frontend authentication tests use the existing Node.js test runner.
 | Test Suite              | Tests | Responsibility                                                                   |
 | ----------------------- | ----: | -------------------------------------------------------------------------------- |
 | Node.js regression | 270 | Utilities, provider selection, Sanctum, API and authentication behavior, including 43 error tests |
-| React components | 137 | Login, logout, session context and protected routes |
+| React components | 182 | Authentication, protected routes, inventory and editing |
 
-Run the focused frontend authentication suites below. For the complete Node.js run in Git Bash, use `node.exe --test tests/*.node.mjs`.
+Run the focused frontend authentication suites below. For the complete Node.js run in Git Bash, use `node.exe --test --test-concurrency=1 tests/*.node.mjs`.
 
 ```bash
 npm run test:auth-provider
@@ -4086,7 +4100,7 @@ npm run test:react
 
 The authentication regression suites supplement the nine existing frontend utility tests.
 
-Both provider configurations passed the same 137 component tests. These tests mock authentication calls. Verify actual forwarding with the [bridge suites](authentication.md#bridge-integration-tests) and browser checks.
+The 182 React tests use mocked service calls or HTTP responses. Verify actual forwarding with the [bridge suites](authentication.md#bridge-integration-tests) and browser checks.
 
 #### Authentication Provider Build Verification
 
@@ -4846,6 +4860,7 @@ These decisions document the transition toward Laravel, the development infrastr
 | [0011](adr/0011-laravel-spa-authentication.md)        | Laravel SPA Authentication                 | Accepted |
 | [0012](adr/0012-laravel-role-based-authorization.md) | Laravel Role-Based Authorization | Proposed |
 | [0013](adr/0013-react-laravel-authentication-integration.md) | React Authentication and the Laravel-to-Express Bridge | Proposed |
+| [0014](adr/0014-native-equipment-inventory.md) | Native Equipment Inventory and Availability | Proposed |
 
 #### Decision Relationships
 
@@ -4860,6 +4875,7 @@ The independent application architecture builds upon several original technical 
 - ADR 0011 establishes Laravel session-based SPA authentication, existing credential compatibility, and transitional authentication provider isolation under ADR 0005 and ADR 0006.
 - ADR 0012 documents how the web guard from ADR 0011 supplies the identity for the policies and borrower query. It retains the transition described in ADR 0006.
 - ADR 0013 defines the signed request path and the conditions for retiring each forwarded operation.
+- ADR 0014 applies that retirement process to inventory retrieval and describes how edits preserve the stored status.
 
 The original MySQL database decision established in ADR 0002 remains applicable.
 

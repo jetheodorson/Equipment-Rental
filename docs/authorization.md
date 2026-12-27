@@ -1,8 +1,8 @@
 # Equipment Rental — Authorization
 
-**Sprint 2 · [Story 5](https://github.com/jetheodorson/Equipment-Rental/issues/26) and [Story 6](https://github.com/jetheodorson/Equipment-Rental/issues/27)**
+**Sprint 3 · Story 1 · [Issue #34](https://github.com/jetheodorson/Equipment-Rental/issues/34)**
 
-Laravel now exposes all 18 operations through protected bridge routes. Laravel checks the current user and the required role. Express executes the operation and enforces ownership and target-account restrictions. The policy column below guides the native Laravel replacements planned for Sprint 3.
+The 18 protected operations share the same role boundaries. Laravel now executes [inventory retrieval](authentication.md#equipment-inventory-api) directly. Express applies ownership and target-account restrictions on the remaining 17 forwarded operations.
 
 - [Express endpoints and corresponding Laravel policy abilities](#4-resource-permission-matrix)
 - [Laravel request handling and policy rules](#12-laravel-authorization)
@@ -629,7 +629,7 @@ In Laravel mode, prefix each Express path in section 4 with `/api`. Laravel reso
 
 | Protected route group | Laravel entry check | Express responsibility |
 | --- | --- | --- |
-| `GET /api/equipment` | Active recognized account | Inventory access |
+| `GET /api/equipment` | `auth.active`, `auth:sanctum`, then `EquipmentPolicy::viewAny` | None in Laravel mode |
 | `GET /api/loans/my` | `auth.active` and `access-borrower` | Scope active loans to the verified borrower |
 | Other 16 operations | `auth.active` and `access-staff` | Validate the operation, resource, target account and requested role |
 
@@ -726,7 +726,7 @@ docker compose --profile test run --build --rm laravel_test php vendor/bin/phpun
 docker compose --profile test run --build --rm laravel_test php artisan route:list -vv
 ```
 
-The route list now includes `AuthBridgeController` and the applicable middleware. Compare its 18 method and path pairs with section 4. The temporary `/api/testing` routes remain confined to tests.
+Check the 18 resource method and path pairs against section 4. Expect `EquipmentController@index` for inventory and `AuthBridgeController` for the other 17. Exclude implicit HEAD registrations. The temporary `/api/testing` routes remain confined to tests.
 
 To focus on the personal loan query and its HTTP behavior, run the following command.
 
@@ -740,7 +740,7 @@ docker compose --profile test run --build --rm laravel_test php vendor/bin/phpun
 | --- | --- |
 | 1–3 · Existing permissions | Sections 2–5 document the original roles and all 18 operations. The enum and policy tests check compatibility. |
 | 4 · Laravel authorization mechanisms | Section 12 identifies the middleware, gates, policies and borrower query. |
-| 5 · Protected endpoints | Story 6 applies active-session and role checks to bridge routes. Sprint 3 must preserve them in native handlers. |
+| 5 · Protected endpoints | Inventory uses the native policy. Keep active-session and role checks for every remaining migration. |
 | 6–8 · Three application roles | The gate, policy and HTTP matrices exercise allowed and denied operations for each role. |
 | 9 · Borrower privacy | The query and HTTP tests verify separate borrowers, outstanding items, field selection and rejected identity overrides. |
 | 10–11 · Server-side restrictions | Direct HTTP tests exercise staff and administrative decisions independently of React. Production writes still require the checks in section 14. |
@@ -749,6 +749,10 @@ docker compose --profile test run --build --rm laravel_test php vendor/bin/phpun
 | 16 · Documentation | This guide records the baseline and Laravel implementation. [ADR 0012](adr/0012-laravel-role-based-authorization.md) explains the design. |
 
 ## 14. Resource Migration Checklist
+
+For inventory, verify that a deleted or deactivated account receives 401 and loses its stale session data. The middleware priority places `auth.active` before Sanctum so an early authentication rejection cannot skip session cleanup. An unsupported role or denied policy returns 403. A borrower attempting to override POST to GET still reaches staff-only creation authorization and receives 403.
+
+`EquipmentInventorySecurityTest` checks these cases and verifies the nine-field response for all three roles. Staff must use the separate history route to retrieve loan history. No role receives borrower information in inventory.
 
 For each Sprint 3 workflow, verify the following against the actual Laravel route.
 

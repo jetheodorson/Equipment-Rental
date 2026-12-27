@@ -203,7 +203,9 @@ Express and Laravel maintain independent authentication sessions.
 
 ### Bridge retirement before production
 
-1. Inventory the 18 operations in the [permission matrix](authorization.md#4-resource-permission-matrix). Replace each forwarding route with a native handler and verify its response contract, validation, authorization and stored result.
+Track the [18 resource operations](authorization.md#4-resource-permission-matrix) by method and path. Inventory retrieval is the first native operation. The remaining 17 still require Express, including staff history, equipment writes and checkout options. The current application still requires the bridge for a complete workflow.
+
+1. On disposable staging records, check the [inventory contract](authentication.md#equipment-inventory-api) with each role. Confirm guest denial, revoked sessions and correct availability after checkout and return. Compare the stored status before and after editing only the location. Repeat the appropriate checks for each migrated operation.
 2. In staging, disable the bridge and remove its credentials from runtime configuration. Confirm no protected operation requires the internal Docker host `app`, a legacy session or a Vite proxy.
 3. Use the production Laravel build and test with Express unavailable. Include login, session restoration, My Loans, administrative denials, checkout, return and logout.
 4. Retire the nonce table only after all bridge traffic has stopped and the rollback plan no longer depends on it. Keep the original migration history.
@@ -1148,7 +1150,7 @@ be executed against production databases.
 
 Use isolated staging accounts for two borrowers, a Lab Staff member and a Department Lead. Use a separate staging database with representative active, overdue and returned loans. Confirm the target environment before testing changes.
 
-1. From the deployed Laravel directory, inspect `php artisan route:list -vv`. For each migrated resource, verify session support, `auth.active` before model binding and the intended policy in route or handler code. Check that no `/api/testing` endpoints are present. Check that no production route still points to `AuthBridgeController`.
+1. From the deployed Laravel directory, inspect `php artisan route:list -vv`. For inventory, confirm session startup, `auth.active`, Sanctum and route binding in that order. Verify `viewAny` in the controller with an authorization test.
 2. Check a protected read as a guest. Expect 401. A guest checking `GET /api/session` should receive 200 with a signed-out state. Repeat the protected read with a valid session and insufficient permissions to verify 403.
 3. As each borrower, verify that My Loans shows only that account's outstanding items. Confirm that returned items, other borrowers' details and administrative notes stay private. Both staff roles must use the staff loan views.
 4. Exercise a permitted and a denied write for each staff role using valid CSRF credentials. Verify the stored result. Lab Staff may edit borrowers but cannot promote them. No user may delete their own account. Test a CSRF failure separately so a 419 cannot be mistaken for an authorization denial.

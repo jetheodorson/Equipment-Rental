@@ -15,7 +15,7 @@ Express remains the default provider while Laravel resource routes are under dev
 | Provider | Configuration                | Supported functionality                                          |
 | -------- | ---------------------------- | ---------------------------------------------------------------- |
 | Express  | `VITE_AUTH_PROVIDER=express` | Existing application functionality                               |
-| Laravel  | `VITE_AUTH_PROVIDER=laravel` | Sanctum session and rental operations through the enabled bridge |
+| Laravel | `VITE_AUTH_PROVIDER=laravel` | Sanctum session, native inventory and 17 bridged operations |
 
 Only one authentication provider is selected by the React application at a
 time.
@@ -23,7 +23,7 @@ time.
 Express and Laravel maintain independent authentication sessions. A session
 established through one backend does not authenticate requests to the other.
 
-In Laravel mode, React sends rental requests to `/api`. Laravel checks the session and signs each approved request to Express. Express does not need a second browser login. If forwarding fails, React reports the failure without retrying through an independent Express session.
+In Laravel mode, React sends resource requests to `/api`. Laravel reads inventory directly and signs the remaining approved operations for Express. The browser uses one session. A failed request never triggers a fallback to an independent Express login.
 
 These frontend restrictions do not replace server-side authorization.
 
@@ -136,7 +136,7 @@ docker compose up -d --build --force-recreate app laravel
 docker compose ps app laravel db
 ```
 
-4. Start Vite with `VITE_AUTH_PROVIDER=laravel npm run dev`. Keep the browser on `http://localhost:5173`. After login, verify an authorized resource read. The health endpoint alone cannot confirm database or bridge access.
+4. Start Vite with `VITE_AUTH_PROVIDER=laravel npm run dev`. Stay on `http://localhost:5173`. As a borrower, open **My Loans** to test forwarding. Neither the health check nor the native inventory read verifies bridge access.
 
 Laravel accepts the internal destination `http://app:3000` only. Its default connection timeout is 3 seconds and the overall request timeout is 10 seconds. The development server uses `--no-reload` so its HTTP subprocess retains the environment supplied by Compose.
 
@@ -144,7 +144,7 @@ Laravel accepts the internal destination `http://app:3000` only. Its default con
 | --- | --- |
 | Laravel exits with a missing Sanctum provider | [Synchronize the persistent vendor volume](../README.md#updating-laravel-dependencies) from the lock file. |
 | Login returns 500 and MySQL reports `127.0.0.1` while Artisan reports `db` | Verify the Compose server command includes `--no-reload`. Recreate Laravel and retry login. Keep the host-side database setting separate. |
-| Login works but resources fail | Check both services, the shared setting and secret, internal URL, clock agreement and nonce migration. Avoid dumping environment values. |
+| Inventory works but My Loans fails | Verify the bridge settings on both services, clock agreement, internal URL and nonce migration. Keep secrets private. |
 | Provider changes have no effect | Restart Vite for development. Rebuild the frontend for compiled deployments. |
 
 To return to direct Express development, set `VITE_AUTH_PROVIDER=express`, disable the bridge on both servers, recreate them and restart Vite. Sign in to Express separately. Keep the adopted database and migration history intact.
@@ -569,7 +569,7 @@ An active session alone cannot authorize an operation. The server resolves the a
 
 Story 5 tests use session-backed routes with `auth.active` before route model binding. The public session lookup still allows guests to check whether they are signed in. The login and logout routes retain their CSRF handling. A CSRF failure can return 419 before any resource permission check.
 
-Laravel protects the 18 rental routes with `auth.active` and applies the relevant role gate. Express verifies the signed request and enforces the existing business rules. See [authorization](authorization.md#12-laravel-authorization) and [ADR 0013](adr/0013-react-laravel-authentication-integration.md).
+All 18 rental operations require an active account. Laravel authorizes inventory through `EquipmentPolicy::viewAny`. For the other 17, Laravel checks the role and signs the request. Express validates it and applies the resource rules. See [authorization](authorization.md#12-laravel-authorization).
 
 ### Resource failures and session recovery
 
@@ -580,19 +580,68 @@ The shared API client preserves HTTP status and notifies the current session han
 - Keep a verified active account signed in. On 419, show the token retry message. On 403, keep the session and show the denial.
 - A temporary service failure does not prove logout. Show safe feedback and check the stored outcome before repeating a write.
 
+### Equipment inventory API
+
+**GET `/api/equipment`** · Laravel mode · [Issue #34](https://github.com/jetheodorson/Equipment-Rental/issues/34)
+
+Send the session cookie and `Accept: application/json` with no query parameters or body. Borrowers, Lab Staff and Department Leads can read inventory. This GET requires no CSRF token. It works with forwarding disabled and never contacts Express.
+
+**HTTP 200** returns a JSON array ordered by descending numeric ID. An empty inventory returns `[]`. The following example shows one item.
+
+```json
+[
+  {
+    "id": 42,
+    "name": "Digital Camera",
+    "asset_tag": "CAM-042",
+    "description": null,
+    "location": "Room 204",
+    "status": "checked_out",
+    "equipment_condition": "good",
+    "created_at": "2026-12-15 08:30:00",
+    "updated_at": "2026-12-20 10:15:00"
+  }
+]
+```
+
+Only `description` and `location` may be null. The ID is an integer. All other values are strings. Timestamps retain MySQL formatting. The response excludes borrower identities, loan details and the internal active-loan flag.
+
+| Stored status | No active loan | Active loan |
+| --- | --- | --- |
+| `available` | `available` | `checked_out` |
+| `checked_out` | `checked_out` | `checked_out` |
+| `maintenance` | `maintenance` | `maintenance` |
+| `retired` | `retired` | `retired` |
+
+Overdue loans remain active until returned. Completed loans have no effect. Reads leave the stored records unchanged. Direct Express mode still reads the stored status.
+
+| Scenario | HTTP result |
+| --- | --- |
+| Unexpected query | 400 · `Unsupported resource request.` |
+| Nonempty GET body | 400 · `Unexpected request body.` |
+| Missing, deleted or inactive account | 401 · `Authentication required` |
+| Unknown role or denied policy | 403 |
+| Inventory query failure | 500 · `{"error":"Failed to retrieve equipment"}` |
+
+React looks up `/equipment/:equipmentId` in the returned array. A missing item displays **Equipment not found.** There is no individual GET endpoint. A direct GET on `/api/equipment/999999` matches a write-only path and returns 405. A malformed path such as `/api/equipment/invalid` returns 404. Staff history still uses `GET /api/equipment/{id}/history`.
+
+#### Preserving status during an edit
+
+Staff submit the existing full `PUT /api/equipment/{id}` payload. A valid `status` remains required. If the selection matches the original display, React adds `"preserve_status": true`. Express keeps the current database value in the same UPDATE. A different selection omits the flag. Omission or Boolean false writes the supplied status. A non-Boolean flag returns 400. Creation is unchanged.
+
 ### Signed resource requests
 
 Laravel signs the version, HTTP method, path, authenticated user ID, expiration, nonce and SHA-256 body digest with HMAC-SHA-256. Express verifies the signature and checks freshness. A unique nonce prevents a captured request from being accepted twice. Each new submission can carry a different nonce, so repeated user actions still require application-level safeguards.
 
 | Browser request | Access | Purpose |
 | --- | --- | --- |
-| `GET /api/equipment` | Active supported roles | Inventory |
+| `GET /api/equipment/{id}/history` | Staff | Equipment loan history |
 | `GET /api/loans/my` | Borrower | Own outstanding loans |
 | `GET /api/users`, `GET /api/loans` | Staff | Administrative reads |
 | `POST /api/loans/checkout` | Staff | Create the checkout |
 | `PATCH /api/loans/{id}/return` | Staff | Return the identified loan |
 
-For the complete list, prefix the paths in the [permission matrix](authorization.md#4-resource-permission-matrix) with `/api` and replace route parameters with actual IDs.
+For the complete list, prefix the paths in the [permission matrix](authorization.md#4-resource-permission-matrix) with `/api` and substitute actual IDs. Exclude the native inventory GET when checking signed destinations.
 
 ## Automated Verification
 
@@ -644,14 +693,16 @@ docker compose --profile test run --build --rm laravel_test php vendor/bin/phpun
 | React logout | 17 |
 | React session context | 28 |
 | React route protection | 70 |
-| **React total per provider** | **137** |
+| React inventory | 18 |
+| React interactions | 27 |
+| **React total** | **182** |
 
 The Node.js provider, Sanctum, service and error suites are part of the full 270-test Node.js run. The historical counts below describe the earlier Story 5 versions.
 
 Run the frontend authentication regression suites:
 
 ```bash
-node.exe --test tests/*.node.mjs
+node.exe --test --test-concurrency=1 tests/*.node.mjs
 
 # Optional focused runs
 npm run test:auth-provider
@@ -662,7 +713,7 @@ VITE_AUTH_PROVIDER=express npm run test:react
 VITE_AUTH_PROVIDER=laravel npm run test:react
 ```
 
-Vitest uses jsdom and the shared setup in `tests/react/setup.mjs`. Both provider runs passed the same 137 React cases. The suites mock authentication calls, so verify actual server communication separately. The 43 error tests also passed locally.
+Vitest uses jsdom and the shared setup in `tests/react/setup.mjs`. The Story 1 run passed 182 React cases. The suites mock authentication calls or HTTP responses, so verify actual server communication separately. The 43 error tests also passed locally.
 
 Verify both frontend authentication build configurations:
 
