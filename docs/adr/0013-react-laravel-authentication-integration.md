@@ -39,7 +39,7 @@ The React client can reuse the same paths as handlers migrate. Record-level auth
 
 ## Verification
 
-Both provider builds passed locally. Each provider run passed the same 137 React tests. Another 43 Node.js tests covered error handling. The [integration test procedure](../authentication.md#bridge-integration-tests) covers the separate shared test database. The standard CI workflow does not run that profile.
+Both provider builds passed locally. The [final local run](../../README.md#sprint-2-local-verification) passed 1,851 distinct tests with 14,089 PHPUnit assertions. The 137 React cases passed under each provider and count once. The [isolated bridge suites](../authentication.md#bridge-integration-tests) passed 28 Express and 92 Laravel cases. The standard CI workflow does not launch that profile.
 
 After the development server retained its Compose environment, Laravel login succeeded. The browser received HTTP 200 from `POST /api/loans/checkout` and `PATCH /api/loans/3/return`. A database query confirmed the return timestamp, condition and available equipment status. See the [adoption record](../database-migration.md#story-6-development-adoption).
 

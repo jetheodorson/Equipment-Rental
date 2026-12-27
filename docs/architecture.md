@@ -3957,6 +3957,12 @@ docker compose --profile test run --build --rm laravel_test php vendor/bin/phpun
 
 Authentication tests use the dedicated Laravel testing environment and isolated MySQL testing database.
 
+#### Local Regression Results After Story 6
+
+The [December 27 local run](../README.md#sprint-2-local-verification) passed 1,851 distinct tests. The standard backend suites contributed 940 Laravel and 384 Express tests. The isolated bridge suites added 92 Laravel and 28 Express tests. PHPUnit reported 11,533 standard assertions and 2,556 bridge assertions, totaling 14,089.
+
+The frontend contributed 270 Node.js and 137 React tests. Both provider runs exercised the same React cases. The [bridge procedure](authentication.md#bridge-integration-tests) uses a shared disposable database and one temporary credential per run. Check GitHub Actions separately.
+
 #### Local Regression Results After Story 5
 
 | Verification                          | Result           |
@@ -4065,13 +4071,10 @@ Frontend authentication tests use the existing Node.js test runner.
 
 | Test Suite              | Tests | Responsibility                                                                   |
 | ----------------------- | ----: | -------------------------------------------------------------------------------- |
-| Authentication provider |    11 | Provider selection, defaults, normalization, and invalid configuration rejection |
-| Sanctum client          |    19 | CSRF URL resolution, initialization, cookie decoding, and error handling         |
-| Authentication service  |    40 | Login, logout, session retrieval, response validation, and provider isolation    |
-| Authentication errors | 43 | Error messages and session recheck rules |
+| Node.js regression | 270 | Utilities, provider selection, Sanctum, API and authentication behavior, including 43 error tests |
 | React components | 137 | Login, logout, session context and protected routes |
 
-Run the frontend authentication regression suites:
+Run the focused frontend authentication suites below. For the complete Node.js run in Git Bash, use `node.exe --test tests/*.node.mjs`.
 
 ```bash
 npm run test:auth-provider

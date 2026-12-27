@@ -605,14 +605,19 @@ Run these commands from the repository root after configuring both environment f
 
 **Story 6 · Issue #27 · December 27, 2026**
 
-| Check | Local result |
-| --- | --- |
-| React component and route tests | 137 passed under each provider |
-| Authentication error handling | 43 Node.js tests passed |
-| ESLint and both Vite builds | Passed |
-| Browser and database | Laravel login, checkout and return succeeded. The returned loan persisted and the item became available. |
+| Local suite | Tests passed | PHPUnit assertions |
+| --- | ---: | ---: |
+| Laravel PHPUnit | 940 | 11,533 |
+| Express Jest | 384 | — |
+| Express bridge integration | 28 | — |
+| Laravel bridge integration | 92 | 2,556 |
+| Node.js regression | 270 | — |
+| React Vitest | 137 | — |
+| **Total** | **1,851** | **14,089** |
 
-The two provider runs exercise the same 137 cases. The 43 error tests are separate. A full branch total and remote CI result require fresh runs.
+Both provider runs passed the same 137 React tests, counted once. The 270 Node.js tests include the 43 authentication error cases. The bridge suites run separately from the standard backend suites. See [bridge integration tests](docs/authentication.md#bridge-integration-tests).
+
+ESLint and both Vite builds passed locally. Browser checkout and return each returned HTTP 200. MySQL confirmed the return timestamp, condition and available equipment status in the [adopted development database](docs/database-migration.md#story-6-development-adoption). GitHub Actions results must be verified on the pull request.
 
 **Historical baseline · Story 5 · Issue #26 · December 22, 2026**
 
@@ -655,7 +660,7 @@ All 229 automated tests, ESLint checks, and the Vite production build passed fol
 
 Laravel authentication implementation established session-based login, logout, session retrieval, legacy bcrypt compatibility, authentication response validation, session security, CSRF protection, credentialed CORS, login rate limiting, and frontend authentication provider isolation.
 
-Story 4 established a baseline of 386 passing tests, including 193 Laravel tests with 5,521 assertions. Story 5 added 396 Laravel tests and increased the assertion count by 4,817. The full suite now contains 782 tests.
+Story 4 established a baseline of 386 passing tests, including 193 Laravel tests with 5,521 assertions. Story 5 added 396 Laravel tests and increased the assertion count by 4,817. The Story 5 run passed 782 tests in total.
 
 Isolated browser verification during Story 4 also confirmed the following behavior.
 
@@ -822,7 +827,7 @@ docker compose stop db_test db_express_test
 Run all Node.js suites together from Git Bash. Vitest runs separately.
 
 ```bash
-node --test tests/*.node.mjs
+node.exe --test tests/*.node.mjs
 npm run test:react
 ```
 
@@ -836,18 +841,9 @@ npm run test:auth-service
 npm run test:auth-errors
 ```
 
-The original provider, Sanctum and service suites form the Story 5 baseline. Story 6 adds error handling and React coverage. See the [suite breakdown](docs/authentication.md#frontend-authentication-tests).
+The standalone Node.js run passed 270 tests, including 43 for authentication error handling. The individual scripts above cover selected suites. Use the wildcard command to run all Node.js regression files.
 
-| Test suite              | Tests |
-| ----------------------- | ----: |
-| Date utilities          |     5 |
-| Loan display utilities  |     2 |
-| Dashboard utilities     |     2 |
-| Authentication provider |    11 |
-| Sanctum client          |    19 |
-| Authentication service  |    40 |
-| Authentication errors   |    43 |
-| React components and routes | 137 |
+Vitest passed 137 tests under each provider. See the [suite breakdown](docs/authentication.md#frontend-authentication-tests).
 
 ### Code Quality and Production Build
 

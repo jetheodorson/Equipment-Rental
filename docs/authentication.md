@@ -639,18 +639,21 @@ docker compose --profile test run --build --rm laravel_test php vendor/bin/phpun
 
 | Test suite                          | Tests |
 | ----------------------------------- | ----: |
-| Authentication provider             |    11 |
-| Sanctum client                      |    19 |
-| Authentication service              |    40 |
-| Authentication error handling | 43 |
+| Authentication error handling (Node.js subset) | 43 |
 | React login | 22 |
 | React logout | 17 |
 | React session context | 28 |
 | React route protection | 70 |
+| **React total per provider** | **137** |
+
+The Node.js provider, Sanctum, service and error suites are part of the full 270-test Node.js run. The historical counts below describe the earlier Story 5 versions.
 
 Run the frontend authentication regression suites:
 
 ```bash
+node.exe --test tests/*.node.mjs
+
+# Optional focused runs
 npm run test:auth-provider
 npm run test:sanctum
 npm run test:auth-service
@@ -670,22 +673,39 @@ VITE_AUTH_PROVIDER=laravel npm run build
 
 ### Bridge integration tests
 
-Use the `bridge-test` profile for a separate MySQL database and an internal Express server. Run the following in Git Bash with a fresh test environment. The subshell keeps the temporary test secret out of subsequent commands.
+Run this block from the repository root in Windows Git Bash with Docker Desktop running. It uses the isolated `bridge-test` profile. The first run starts the disposable database and migration dependency. Recreate the internal server with the same temporary secret that the Laravel runner will receive.
 
 ```bash
 (
-  set -e
-  export BRIDGE_TEST_SECRET="$(node -p 'require("node:crypto").randomBytes(32).toString("hex")')"
-  docker compose --profile bridge-test run --build --rm express_bridge_test
-  docker compose --profile bridge-test run --build --rm laravel_bridge_test
+  set -eo pipefail
+  BRIDGE_TEST_SECRET="$(node.exe -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))')"
+  if [[ ! "$BRIDGE_TEST_SECRET" =~ ^[a-f0-9]{64}$ ]]; then
+    echo "Invalid temporary bridge secret." >&2
+    exit 1
+  fi
+  export BRIDGE_TEST_SECRET
+
+  docker compose --profile bridge-test run --build --rm -T express_bridge_test
+  docker compose --profile bridge-test up -d --build --force-recreate --no-deps --wait express_bridge_server
+  docker compose --profile bridge-test run --build --rm --no-deps -T laravel_bridge_test
 )
 ```
+
+In Git Bash, `node.exe` avoids the interactive wrapper that produced `stdout is not a tty` during command substitution. The format check stops the run before Docker starts if generation fails. The subshell limits the export to this sequence. Recreating the server supplies the fresh secret to both sides. Use `node` on Linux or macOS.
+
+Use `--no-deps` only after the first command has prepared the database. If the server exits, inspect `docker compose --profile bridge-test logs --tail=15 express_bridge_server`. Do not print the secret or substitute the development credential.
 
 The migration service prepares `db_bridge_test`. Express runs `tests/bridge/*.integration.cjs` and Laravel runs `tests/Bridge` against the internal server. Keep both sides on the same test secret. Record these results separately from the normal PHPUnit and Jest runs. The CI workflow shown for Story 6 does not launch this profile.
 
 ### Complete Regression Coverage
 
-The Story 5 local regression run included all 87 authentication tests and 396 authorization tests within the 589 Laravel tests. PHPUnit reported 10,338 assertions. The browser checks below describe the earlier Story 4 authentication verification.
+#### Story 6 local results
+
+The [local regression summary](../README.md#sprint-2-local-verification) records 1,851 distinct tests and 14,089 PHPUnit assertions. Express bridge integration passed 28 tests. Laravel bridge integration passed 92 tests with 2,556 assertions. Both suites are included in the totals.
+
+#### Historical Story 5 results
+
+The Story 5 run included 87 authentication tests and 396 authorization tests within the 589 Laravel tests. PHPUnit reported 10,338 assertions.
 
 | Test category               | Tests |
 | --------------------------- | ----: |
