@@ -187,11 +187,11 @@ class AuthBridgeForwarderTest extends TestCase
             '*' => Http::response(['id' => 1], 201),
         ]);
 
-        $body = '{"name": "Camera", "location": "Room 101"}';
+        $body = '{"name": "Test Borrower", "role": "borrower"}';
 
         $response = $this->forwarder->forward(
-            $this->createRequest('POST', '/equipment', $body),
-            '/equipment'
+            $this->createRequest('POST', '/users', $body),
+            '/users'
         );
 
         $this->assertSame(201, $response->getStatusCode());
@@ -211,18 +211,18 @@ class AuthBridgeForwarderTest extends TestCase
             '*' => Http::response([], 200),
         ]);
 
-        $body = '{"name":"Caméra numérique"}';
+        $body = '{"name":"José García"}';
 
         $this->forwarder->forward(
-            $this->createRequest('PUT', '/equipment/7', $body),
-            '/equipment/7'
+            $this->createRequest('PUT', '/users/7', $body),
+            '/users/7'
         );
 
         Http::assertSent(function (ClientRequest $request): bool {
             $payload = implode("\n", [
                 'equipment-rental-bridge-v1',
                 $request->method(),
-                '/equipment/7',
+                '/users/7',
                 $request->header('X-Bridge-User-Id')[0],
                 $request->header('X-Bridge-Timestamp')[0],
                 $request->header('X-Bridge-Nonce')[0],
@@ -337,6 +337,62 @@ class AuthBridgeForwarderTest extends TestCase
         ];
     }
 
+    /**
+     * Provide equipment management endpoints that have migrated
+     * to native Laravel controllers.
+     *
+     * @return array<string, array{string, string, string}>
+     */
+    public static function migratedEquipmentProvider(): array
+    {
+        return [
+            'Native equipment creation' => [
+                'POST',
+                '/equipment',
+                '{"name":"Camera","asset_tag":"CAM-001"}',
+            ],
+            'Native equipment modification' => [
+                'PUT',
+                '/equipment/42',
+                '{"name":"Updated Camera"}',
+            ],
+            'Native equipment deletion' => [
+                'DELETE',
+                '/equipment/42',
+                '',
+            ],
+        ];
+    }
+
+    /**
+     * Verify migrated equipment management destinations cannot
+     * be forwarded directly through the authentication bridge.
+     */
+    #[DataProvider('migratedEquipmentProvider')]
+    public function test_migrated_equipment_management_cannot_be_forwarded(
+        string $method,
+        string $target,
+        string $body
+    ): void {
+        $this->authenticateUser('department_lead');
+
+        Http::fake();
+
+        $response = $this->forwarder->forward(
+            $this->createRequest($method, $target, $body),
+            $target
+        );
+
+        $this->assertSame(400, $response->getStatusCode());
+
+        $this->assertSame(
+            ['error' => 'Unsupported resource request.'],
+            json_decode($response->getContent(), true)
+        );
+
+        Http::assertNothingSent();
+    }
+
     public function test_incoming_query_parameters_are_rejected(): void
     {
         $this->authenticateUser();
@@ -377,11 +433,16 @@ class AuthBridgeForwarderTest extends TestCase
         Http::fake();
 
         $response = $this->forwarder->forward(
-            $this->createRequest('POST', '/equipment', '{"name":'),
-            '/equipment'
+            $this->createRequest('POST', '/users', '{"name":'),
+            '/users'
         );
 
         $this->assertSame(400, $response->getStatusCode());
+
+        $this->assertSame(
+            ['error' => 'Invalid JSON request.'],
+            json_decode($response->getContent(), true)
+        );
 
         Http::assertNothingSent();
     }
@@ -394,8 +455,8 @@ class AuthBridgeForwarderTest extends TestCase
 
         $request = $this->createRequest(
             'POST',
-            '/equipment',
-            'name=Camera'
+            '/users',
+            'name=Borrower'
         );
 
         $request->headers->set(
@@ -403,9 +464,14 @@ class AuthBridgeForwarderTest extends TestCase
             'application/x-www-form-urlencoded'
         );
 
-        $response = $this->forwarder->forward($request, '/equipment');
+        $response = $this->forwarder->forward($request, '/users');
 
         $this->assertSame(415, $response->getStatusCode());
+
+        $this->assertSame(
+            ['error' => 'Unsupported content type.'],
+            json_decode($response->getContent(), true)
+        );
 
         Http::assertNothingSent();
     }
@@ -499,8 +565,8 @@ class AuthBridgeForwarderTest extends TestCase
         ]);
 
         $response = $this->forwarder->forward(
-            $this->createRequest('DELETE', '/equipment/42'),
-            '/equipment/42'
+            $this->createRequest('DELETE', '/users/42'),
+            '/users/42'
         );
 
         $this->assertSame(204, $response->getStatusCode());
@@ -694,10 +760,10 @@ class AuthBridgeForwarderTest extends TestCase
         $response = $this->forwarder->forward(
             $this->createRequest(
                 'POST',
-                '/equipment',
-                '{"name":"Camera"}'
+                '/users',
+                '{"name":"Test Borrower"}'
             ),
-            '/equipment'
+            '/users'
         );
 
         $this->assertSame(502, $response->getStatusCode());
