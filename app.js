@@ -31,11 +31,104 @@ app.use(
   }),
 );
 
-// Middleware to parse incoming JSON
-app.use(express.json());
+/**
+ * Identify authentication bridge requests before body parsing
+ * and Express session initialization.
+ */
+app.use((req, res, next) => {
+  req.isBridgeRequest = Object.keys(req.headers).some((header) =>
+    header.startsWith("x-bridge-"),
+  );
+
+  if (!req.isBridgeRequest) {
+    return next();
+  }
+
+  // Reject compressed request bodies before automatic decompression.
+  const encoding = req.headers["content-encoding"];
+
+  if (encoding !== undefined && encoding !== "identity") {
+    return res.status(415).json({
+      error: "Unsupported content encoding",
+    });
+  }
+
+  const hasBody =
+    req.headers["transfer-encoding"] !== undefined ||
+    (req.headers["content-length"] !== undefined &&
+      req.headers["content-length"] !== "0");
+
+  // Only accept JSON payloads for authenticated bridge requests.
+  if (hasBody && !req.is("application/json")) {
+    return res.status(415).json({
+      error: "Unsupported content type",
+    });
+  }
+
+  // Bodyless requests use the empty payload signature.
+  if (!hasBody) {
+    req.rawBody = Buffer.alloc(0);
+  }
+
+  return next();
+});
+
+/**
+ * Preserve the exact JSON request bytes for authentication bridge
+ * signature verification before Express parses the request body.
+ */
+app.use(
+  express.json({
+    verify(req, res, buffer) {
+      if (req.isBridgeRequest) {
+        req.rawBody = Buffer.from(buffer);
+      }
+    },
+  }),
+);
 
 // Middleware to parse form data
 app.use(express.urlencoded({ extended: true }));
+
+const { authenticateBridge } = require("./middleware/authBridge");
+
+const equipmentRouter = require("./routes/equipment");
+const loansRouter = require("./routes/loans");
+const usersRouter = require("./routes/users");
+
+/**
+ * Dedicated workspace for Laravel-authenticated resource requests.
+ *
+ * Reuse existing resource routers and authorization requirements
+ * without creating or restoring an Express session.
+ */
+const bridgeRouter = express.Router();
+
+bridgeRouter.use("/equipment", authenticateBridge, equipmentRouter);
+bridgeRouter.use("/users", authenticateBridge, usersRouter);
+bridgeRouter.use("/loans", authenticateBridge, loansRouter);
+
+/**
+ * Prevent bridge requests from reaching unrelated endpoints
+ * or falling through to legacy Express session authentication.
+ */
+bridgeRouter.use((req, res) => {
+  return res.status(404).json({
+    error: "Resource not found",
+  });
+});
+
+/**
+ * Dispatch bridge requests independently of Express sessions.
+ * Preserve existing authentication behavior for ordinary requests.
+ */
+app.use((req, res, next) => {
+  if (req.isBridgeRequest) {
+    return bridgeRouter(req, res, next);
+  }
+
+  return next();
+});
 
 // lightweight local file based database to store sessions
 // The browser stores only the session ID in its cookie,
@@ -66,9 +159,6 @@ app.use(
 );
 
 const { authenticate } = require("./middleware/auth");
-const equipmentRouter = require("./routes/equipment");
-const loansRouter = require("./routes/loans");
-const usersRouter = require("./routes/users");
 
 // Register authenticated resource routers.
 app.use("/equipment", authenticate, equipmentRouter);
