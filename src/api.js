@@ -43,16 +43,15 @@ async function request(
 }
 
 /**
- * Existing Node.js/Express API.
+ * Route application resource requests through the configured
+ * authentication provider during the backend migration.
  *
- * Prevent Laravel-authenticated users from accessing legacy resources
- * through an unrelated Express session during backend migration.
+ * Laravel handles authenticated resource forwarding to Express.
+ * Never fall back to an independent Express session on failure.
  */
-export async function api(path, options) {
+export async function api(path, options = {}) {
   if (usesLaravelAuth) {
-    throw new Error(
-      "This feature is unavailable while Laravel authentication is active.",
-    );
+    return laravelApi(path, options);
   }
 
   return request(BASE, path, options);

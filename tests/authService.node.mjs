@@ -424,62 +424,129 @@ for (const provider of ["express", "laravel"]) {
     });
 
     /**
-     * Verify legacy resource requests remain isolated from
-     * Laravel authentication during backend migration.
+     * Verify every transitional resource endpoint uses the
+     * configured authentication provider.
      */
-    for (const resource of ["/equipment", "/users", "/loans"]) {
-      test(`Provider isolation protects ${resource} requests`, async () => {
+    const readOnlyResources = [
+      "/equipment",
+      "/equipment/42/history",
+      "/users",
+      "/loans",
+      "/loans/my",
+      "/loans/active",
+      "/loans/overdue",
+      "/loans/checkout-options",
+      "/loans/borrower/42",
+      "/loans/borrower/history/42",
+    ];
+
+    for (const resource of readOnlyResources) {
+      test(`GET ${resource} uses the configured provider`, async () => {
         const requests = mockRequests([]);
 
+        const result = await client.api(resource);
+
+        assert.deepEqual(result, []);
+        assert.equal(requests.length, 1);
+
+        const request = requests[0];
+
+        assert.equal(request.url, `${base}${resource}`);
+        assert.equal(request.options.method, "GET");
+        assert.equal(request.options.credentials, "include");
+
+        assert.equal(request.options.headers["X-XSRF-TOKEN"], undefined);
+
+        assert.equal(request.options.body, undefined);
+      });
+    }
+
+    /**
+     * Verify state-changing requests preserve the HTTP method,
+     * request payload, credentials, and provider-specific CSRF
+     * requirements.
+     */
+    const stateChangingResources = [
+      ["POST", "/equipment"],
+      ["PUT", "/equipment/42"],
+      ["DELETE", "/equipment/42"],
+      ["POST", "/users"],
+      ["PUT", "/users/42"],
+      ["DELETE", "/users/42"],
+      ["POST", "/loans/checkout"],
+      ["PATCH", "/loans/42/return"],
+    ];
+
+    for (const [method, resource] of stateChangingResources) {
+      test(`${method} ${resource} uses the configured provider`, async () => {
+        const requests = mockRequests({
+          message: "Operation successful",
+        });
+
+        const options = {
+          method,
+          ...(method !== "DELETE" && {
+            body: { name: "Test Resource" },
+          }),
+        };
+
+        const result = await client.api(resource, options);
+
+        assert.equal(result.message, "Operation successful");
+        assert.equal(requests.length, isLaravel ? 2 : 1);
+
+        const request = requests.at(-1);
+
+        assert.equal(request.url, `${base}${resource}`);
+        assert.equal(request.options.method, method);
+        assert.equal(request.options.credentials, "include");
+
+        if (options.body !== undefined) {
+          assert.deepEqual(JSON.parse(request.options.body), options.body);
+
+          assert.equal(
+            request.options.headers["Content-Type"],
+            "application/json",
+          );
+        } else {
+          assert.equal(request.options.body, undefined);
+        }
+
         if (isLaravel) {
-          await assert.rejects(
-            client.api(resource),
-            /This feature is unavailable while Laravel authentication is active/,
+          assert.equal(
+            requests[0].url,
+            "http://localhost:5173/sanctum/csrf-cookie",
           );
 
-          assert.equal(requests.length, 0);
+          assert.equal(request.options.headers["X-XSRF-TOKEN"], "test+token=");
         } else {
-          const result = await client.api(resource);
-
-          assert.deepEqual(result, []);
-          assert.equal(requests.length, 1);
-          assert.equal(requests[0].url, `${base}${resource}`);
-          assert.equal(requests[0].options.method, "GET");
-          assert.equal(requests[0].options.credentials, "include");
+          assert.equal(request.options.headers["X-XSRF-TOKEN"], undefined);
         }
       });
     }
 
-    test("Provider isolation protects legacy state-changing requests", async () => {
-      const requests = mockRequests({
-        message: "Operation successful",
-      });
-
-      const options = {
-        method: "POST",
-        body: {
-          name: "Test Equipment",
-        },
-      };
-
-      if (isLaravel) {
-        await assert.rejects(
-          client.api("/equipment", options),
-          /This feature is unavailable while Laravel authentication is active/,
+    /**
+     * Resource failures must never trigger authentication
+     * provider fallback or duplicate resource requests.
+     */
+    for (const status of [401, 403, 419, 500, 502, 503]) {
+      test(`HTTP ${status} resource errors prevent provider fallback`, async () => {
+        const requests = mockRequests(
+          { error: "Resource request failed" },
+          status,
         );
 
-        assert.equal(requests.length, 0);
-      } else {
-        const result = await client.api("/equipment", options);
+        await assert.rejects(client.api("/equipment"), (error) => {
+          assert.equal(error.status, status);
+          assert.equal(error.message, "Resource request failed");
 
-        assert.equal(result.message, "Operation successful");
+          return true;
+        });
+
         assert.equal(requests.length, 1);
         assert.equal(requests[0].url, `${base}/equipment`);
-        assert.equal(requests[0].options.method, "POST");
-
-        assert.deepEqual(JSON.parse(requests[0].options.body), options.body);
-      }
-    });
+      });
+    }
 
     test("Laravel health checks remain available under either provider", async () => {
       const requests = mockRequests({
