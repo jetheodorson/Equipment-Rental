@@ -10,31 +10,29 @@ import {
 } from "react-router-dom";
 
 import { useUser } from "./context/UserContext";
-import { usesLaravelAuth } from "./authProvider.mjs";
 
 import Home from "./Home";
 import MyLoans from "./MyLoans";
 import AddUser from "./AddUser";
 import ViewUsers from "./ViewUsers";
-
-import ViewEquipment from "./ViewEquipment";
 import Login from "./Login";
 import Logout from "./Logout";
 import Equipment from "./Equipment";
 import UserHistory from "./UserHistory";
 import ActiveUserLoans from "./ActiveUserLoans";
 import About from "./About";
-
 import Users from "./Users";
-
-// Sprint 3 equipment checkout, check-in, and overdue features.
 import Checkout from "./Checkout";
 import Loans from "./Loans";
 import Footer from "./Footer";
 import Header from "./Header";
 import LaravelHealthCheck from "./components/LaravelHealthCheck";
+import { LoadingState } from "./components/Feedback";
 
 import "./App.css";
+
+const STAFF_ROLES = ["lab_staff", "department_lead"];
+const BORROWER_ROLES = ["borrower"];
 
 const pageTitles = [
   ["/", "Home"],
@@ -45,6 +43,7 @@ const pageTitles = [
   ["/equipment/:equipmentId", "Equipment Details"],
   ["/logout", "Logout"],
   ["/add-user", "Create User"],
+  ["/view-users", "View Users"],
   ["/user-history", "User History"],
   ["/active-user-loans", "Active User Loans"],
   ["/view-loans", "Loans"],
@@ -60,6 +59,7 @@ function PageTitle() {
     const title =
       pageTitles.find(([path]) => matchPath(path, pathname))?.[1] ??
       "Page Not Found";
+
     document.title = `${title} | Equipment Checkout`;
   }, [pathname]);
 
@@ -67,196 +67,80 @@ function PageTitle() {
 }
 
 /**
- * Keep unmigrated resource routes isolated from Laravel authentication.
- * Remove this restriction as resource endpoints migrate to Laravel.
+ * Protect authenticated routes through the shared user context.
+ *
+ * Optional role restrictions control frontend navigation.
+ * Backend authorization remains authoritative.
  */
-function ExpressResourceRoute() {
-  if (usesLaravelAuth) {
-    return <Navigate to="/" replace />;
+function ProtectedRoute({ allowedRoles }) {
+  const { user, loading } = useUser();
+
+  if (loading) {
+    return <LoadingState>Checking session...</LoadingState>;
+  }
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (allowedRoles && !allowedRoles.includes(user.role)) {
+    return (
+      <main className="page-container">
+        <h1>Access denied</h1>
+        <p>You do not have permission to access this page.</p>
+      </main>
+    );
   }
 
   return <Outlet />;
 }
 
-// Protect routes that require login.
-function ProtectedRoute({ children }) {
-  const { user, loading } = useUser();
-
-  if (loading) {
-    return <p>Checking session...</p>;
-  }
-
-  if (!user) {
-    return <Navigate to="/login" replace />;
-  }
-
-  return children;
-}
-
-// Restrict staff functionality to authorized roles.
-function StaffRoute({ children }) {
-  const { user, loading } = useUser();
-
-  if (loading) {
-    return <p>Checking session...</p>;
-  }
-
-  if (!user) {
-    return <Navigate to="/login" replace />;
-  }
-
-  if (!["lab_staff", "department_lead"].includes(user.role)) {
-    return <p>Access denied.</p>;
-  }
-
-  return children;
-}
-
-// Restrict borrower loan information to borrower accounts.
-function BorrowerRoute({ children }) {
-  const { user, loading } = useUser();
-
-  if (loading) {
-    return <p>Checking session...</p>;
-  }
-
-  if (!user) {
-    return <Navigate to="/login" replace />;
-  }
-
-  if (user.role !== "borrower") {
-    return <p>Access denied.</p>;
-  }
-
-  return children;
-}
-
 export default function App() {
   return (
     <BrowserRouter>
-      {/* Verify Laravel connectivity only during local development. */}
+      {/* Verify Laravel connectivity during local development. */}
       {import.meta.env.DEV && <LaravelHealthCheck />}
 
       <PageTitle />
       <Header />
 
-      {/* Route Switchboard */}
       <Routes>
         {/* Public routes */}
         <Route path="/" element={<Home />} />
-
         <Route path="/login" element={<Login />} />
-
         <Route path="/about" element={<About />} />
 
-        {/* Authentication routes available through either provider */}
-        <Route
-          path="/logout"
-          element={
-            <ProtectedRoute>
-              <Logout />
-            </ProtectedRoute>
-          }
-        />
-
-        {/* Resources awaiting Laravel backend migration */}
-        <Route element={<ExpressResourceRoute />}>
-          {/* Authenticated user routes */}
-          <Route
-            path="/equipment"
-            element={
-              <ProtectedRoute>
-                <Equipment />
-              </ProtectedRoute>
-            }
-          />
-
-          <Route
-            path="/users"
-            element={
-              <ProtectedRoute>
-                <Users />
-              </ProtectedRoute>
-            }
-          />
-
-          <Route
-            path="/users/:userId"
-            element={
-              <ProtectedRoute>
-                <Users />
-              </ProtectedRoute>
-            }
-          />
-
+        {/* All authenticated application users */}
+        <Route element={<ProtectedRoute />}>
+          <Route path="/logout" element={<Logout />} />
+          <Route path="/equipment" element={<Equipment />} />
           <Route path="/equipment/:equipmentId" element={<Equipment />} />
 
-          {/* Staff-only routes */}
+          {/* Preserve existing equipment navigation compatibility. */}
           <Route
-            path="/add-user"
-            element={
-              <StaffRoute>
-                <AddUser />
-              </StaffRoute>
-            }
-          />
-
-          <Route
-            path="/view-users"
-            element={
-              <StaffRoute>
-                <ViewUsers />
-              </StaffRoute>
-            }
-          />
-
-          <Route
-            path="/user-history"
-            element={
-              <StaffRoute>
-                <UserHistory />
-              </StaffRoute>
-            }
-          />
-
-          <Route
-            path="/active-user-loans"
-            element={
-              <StaffRoute>
-                <ActiveUserLoans />
-              </StaffRoute>
-            }
-          />
-
-          <Route
-            path="/view-loans"
-            element={
-              <StaffRoute>
-                <Loans />
-              </StaffRoute>
-            }
-          />
-
-          <Route
-            path="/checkout-equipment"
-            element={
-              <StaffRoute>
-                <Checkout />
-              </StaffRoute>
-            }
-          />
-
-          {/* Borrower-only routes */}
-          <Route
-            path="/my-loans"
-            element={
-              <BorrowerRoute>
-                <MyLoans />
-              </BorrowerRoute>
-            }
+            path="/view-equipment"
+            element={<Navigate to="/equipment" replace />}
           />
         </Route>
+
+        {/* Lab Staff and Department Lead functionality */}
+        <Route element={<ProtectedRoute allowedRoles={STAFF_ROLES} />}>
+          <Route path="/users" element={<Users />} />
+          <Route path="/users/:userId" element={<Users />} />
+          <Route path="/add-user" element={<AddUser />} />
+          <Route path="/view-users" element={<ViewUsers />} />
+          <Route path="/user-history" element={<UserHistory />} />
+          <Route path="/active-user-loans" element={<ActiveUserLoans />} />
+          <Route path="/view-loans" element={<Loans />} />
+          <Route path="/checkout-equipment" element={<Checkout />} />
+        </Route>
+
+        {/* Borrower-exclusive functionality */}
+        <Route element={<ProtectedRoute allowedRoles={BORROWER_ROLES} />}>
+          <Route path="/my-loans" element={<MyLoans />} />
+        </Route>
       </Routes>
+
       <Footer />
     </BrowserRouter>
   );
