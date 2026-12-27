@@ -4,6 +4,7 @@ namespace Tests\Bridge;
 
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 class EquipmentBridgeIntegrationTest extends BridgeTestCase
@@ -393,5 +394,120 @@ class EquipmentBridgeIntegrationTest extends BridgeTestCase
             'id' => $id,
             ...$payload,
         ]);
+    }
+
+    /**
+     * Verify the complete equipment management lifecycle operates
+     * independently of Express forwarding while using the shared
+     * integration database.
+     */
+    #[DataProvider('staffProvider')]
+    public function test_native_equipment_management_with_bridge_disabled(
+        string $role
+    ): void {
+        $this->authenticateUser($role);
+
+        $bridgeEnabled = config('auth_bridge.enabled');
+
+        try {
+            config(['auth_bridge.enabled' => false]);
+
+            Http::preventStrayRequests();
+            Http::fake();
+
+            $payload = $this->equipmentPayload();
+
+            // Create equipment through native Laravel.
+            $creation = $this->postJson('/api/equipment', $payload);
+
+            $creation->assertCreated();
+
+            $equipmentId = $creation->json('equipmentId');
+
+            $this->assertIsInt($equipmentId);
+
+            $this->assertDatabaseHas('equipment', [
+                'id' => $equipmentId,
+                ...$payload,
+            ]);
+
+            // Modify equipment through native Laravel.
+            $updated = [
+                ...$payload,
+                'name' => 'Updated Native Integration Camera',
+                'location' => 'Native Testing Room 202',
+                'status' => 'maintenance',
+                'equipment_condition' => 'damaged',
+            ];
+
+            $this->putJson(
+                "/api/equipment/{$equipmentId}",
+                $updated
+            )->assertOk()->assertExactJson([
+                'message' => 'Equipment updated successfully',
+            ]);
+
+            $this->assertDatabaseHas('equipment', [
+                'id' => $equipmentId,
+                ...$updated,
+            ]);
+
+            // Simulate an unrelated edit using outdated form values.
+            $this->putJson("/api/equipment/{$equipmentId}", [
+                ...$payload,
+                'name' => 'Updated Native Integration Camera',
+                'location' => 'Native Testing Room 303',
+                'preserve_status' => true,
+                'preserve_condition' => true,
+            ])->assertOk();
+
+            $this->assertDatabaseHas('equipment', [
+                'id' => $equipmentId,
+                'location' => 'Native Testing Room 303',
+                'status' => 'maintenance',
+                'equipment_condition' => 'damaged',
+            ]);
+
+            // Verify native inventory reflects the persisted values.
+            $inventory = $this->call(
+                'GET',
+                '/api/equipment',
+                [],
+                [],
+                [],
+                ['HTTP_ACCEPT' => 'application/json'],
+                ''
+            );
+
+            $inventory->assertOk();
+
+            $inventory->assertJsonFragment([
+                'id' => $equipmentId,
+                'location' => 'Native Testing Room 303',
+                'status' => 'maintenance',
+                'equipment_condition' => 'damaged',
+            ]);
+
+            // Delete equipment without Express communication.
+            $this->call(
+                'DELETE',
+                "/api/equipment/{$equipmentId}",
+                [],
+                [],
+                [],
+                ['HTTP_ACCEPT' => 'application/json'],
+                ''
+            )->assertOk()->assertExactJson([
+                'message' => 'Equipment deleted successfully',
+            ]);
+
+            $this->assertDatabaseMissing('equipment', [
+                'id' => $equipmentId,
+            ]);
+
+            Http::assertNothingSent();
+        } finally {
+            config(['auth_bridge.enabled' => $bridgeEnabled]);
+        }
     }
 }
