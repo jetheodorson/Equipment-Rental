@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 
-import { getSession } from "../authService.mjs";
+import { getSession, logout } from "../authService.mjs";
 import { registerSessionFailureHandler } from "../api.js";
 import { getAuthErrorMessage } from "../authErrors.mjs";
 
@@ -20,6 +20,8 @@ export const UserProvider = ({ children }) => {
   const [authMessage, setAuthMessage] = useState("");
 
   const authVersion = useRef(0);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const logoutPending = useRef(false);
 
   /**
    * Replace authentication state and invalidate outstanding
@@ -30,6 +32,80 @@ export const UserProvider = ({ children }) => {
     setCurrentUser(nextUser);
     setAuthMessage("");
   }, []);
+
+  /**
+   * Coordinate logout across all application components.
+   * Prevent duplicate requests and stale authentication updates.
+   */
+  const signOut = useCallback(async () => {
+    if (logoutPending.current || !user) {
+      return false;
+    }
+
+    logoutPending.current = true;
+    setLoggingOut(true);
+    setAuthMessage("");
+
+    const version = authVersion.current;
+
+    try {
+      await logout();
+
+      if (version !== authVersion.current) {
+        return false;
+      }
+
+      setUser(null);
+      return true;
+    } catch (error) {
+      if (version !== authVersion.current) {
+        return false;
+      }
+
+      // Confirm whether the session has already expired.
+      if (error.status === 401 || error.status === 419) {
+        try {
+          const session = await getSession();
+
+          if (version !== authVersion.current) {
+            return false;
+          }
+
+          if (!session.loggedIn || session.user.id !== user.id) {
+            setUser(null);
+            return true;
+          }
+        } catch (sessionError) {
+          if (version !== authVersion.current) {
+            return false;
+          }
+
+          if (sessionError.status === 401) {
+            setUser(null);
+            return true;
+          }
+
+          setAuthMessage(getAuthErrorMessage(sessionError.status));
+          return false;
+        }
+
+        setAuthMessage(
+          error.status === 419
+            ? getAuthErrorMessage(419)
+            : "Unable to log out. Please try again.",
+        );
+
+        return false;
+      }
+
+      // Preserve authentication when logout cannot be confirmed.
+      setAuthMessage(getAuthErrorMessage(error.status));
+      return false;
+    } finally {
+      logoutPending.current = false;
+      setLoggingOut(false);
+    }
+  }, [user, setUser]);
 
   /**
    * Restore authentication through the configured backend
@@ -82,7 +158,9 @@ export const UserProvider = ({ children }) => {
     const version = authVersion.current;
 
     function isCurrentSession() {
-      return active && version === authVersion.current;
+      return (
+        active && !logoutPending.current && version === authVersion.current
+      );
     }
 
     function clearExpiredSession() {
@@ -155,6 +233,8 @@ export const UserProvider = ({ children }) => {
         loading,
         authMessage,
         setAuthMessage,
+        loggingOut,
+        signOut,
       }}
     >
       {children}
