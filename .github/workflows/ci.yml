@@ -87,6 +87,16 @@ jobs:
       - name: Run authentication service tests
         run: npm run test:auth-service
 
+      # Verify authentication error handling, session expiration,
+      # CSRF feedback, and session recursion prevention.
+      - name: Run authentication error tests
+        run: npm run test:auth-errors
+
+      # Verify React authentication, session restoration, logout,
+      # role-based route protection, and authentication feedback.
+      - name: Run React authentication tests
+        run: npm run test:react
+
       - name: Run linter
         run: npm run lint
 
