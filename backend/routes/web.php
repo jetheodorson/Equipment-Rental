@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthBridgeController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\EquipmentCheckoutController;
 use App\Http\Controllers\EquipmentController;
 use App\Http\Controllers\UserController;
 use App\Http\Middleware\ValidateEquipmentManagementRequest;
@@ -76,22 +77,24 @@ Route::prefix('api')->group(function () {
                     ->where('id', '[1-9][0-9]*');
             });
 
-            // Loan management.
+            // Native checkout. Only loan reads and returns still use Express.
+            Route::middleware('auth:sanctum')->group(function () {
+                Route::get('/loans/checkout-options', [EquipmentCheckoutController::class, 'options']);
+                Route::post('/loans/checkout', [EquipmentCheckoutController::class, 'store']);
+            });
+
+            // Remaining loan management.
             Route::get('/loans', AuthBridgeController::class);
 
             Route::get('/loans/active', AuthBridgeController::class);
 
             Route::get('/loans/overdue', AuthBridgeController::class);
 
-            Route::get('/loans/checkout-options', AuthBridgeController::class);
-
             Route::get('/loans/borrower/{borrower_id}', AuthBridgeController::class)
                 ->where('borrower_id', '[1-9][0-9]*');
 
             Route::get('/loans/borrower/history/{borrower_id}', AuthBridgeController::class)
                 ->where('borrower_id', '[1-9][0-9]*');
-
-            Route::post('/loans/checkout', AuthBridgeController::class);
 
             Route::patch('/loans/{id}/return', AuthBridgeController::class)
                 ->where('id', '[1-9][0-9]*');
