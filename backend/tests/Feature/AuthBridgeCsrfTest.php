@@ -68,9 +68,6 @@ class AuthBridgeCsrfTest extends TestCase
     public static function resourceProvider(): array
     {
         return [
-            'create equipment' => ['POST', '/api/equipment'],
-            'update equipment' => ['PUT', '/api/equipment/1'],
-            'delete equipment' => ['DELETE', '/api/equipment/1'],
             'create user' => ['POST', '/api/users'],
             'update user' => ['PUT', '/api/users/1'],
             'delete user' => ['DELETE', '/api/users/1'],

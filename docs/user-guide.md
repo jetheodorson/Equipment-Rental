@@ -51,7 +51,7 @@ During this transition, the application supports two authentication configuratio
 | Configuration | Available Functionality                                                                                            |
 | ------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Express       | Existing application functionality, including equipment management, borrowing, returns, and account administration |
-| Laravel | Sign-in and equipment browsing work independently. The development bridge supports the remaining rental workflows. |
+| Laravel | Sign-in, browsing, adding, editing and deleting equipment work independently. Equipment history, user administration and loans still require the development bridge. |
 
 Express remains the default configuration while the remaining application features are migrated.
 
@@ -340,10 +340,10 @@ records from the consolidated Equipment interface.
 
 #### Adding Equipment
 
-1. Open the equipment creation form.
+1. Select **+ Add Equipment**.
 2. Enter the equipment information.
 3. Select the appropriate status and condition.
-4. Submit the form.
+4. Select **Add Equipment**.
 5. Verify that the equipment was added successfully.
 
 | Field               | Requirement                              |
@@ -355,17 +355,19 @@ records from the consolidated Equipment interface.
 | Status              | Defaults to Available                    |
 | Equipment Condition | Defaults to Good                         |
 
-New equipment defaults to Available status and Good condition.
+New equipment defaults to Available status and Good condition. If a tag is already in use, search for the existing item before creating another. Changing capitalization does not make the tag unique.
 
 #### Editing Equipment
 
 1. Locate the equipment item in the inventory.
-2. Select its edit action.
+2. Select **Edit**.
 3. Update the necessary information.
-4. Save the changes.
+4. Select **Save Changes**.
 5. Verify the updated equipment record.
 
-Leave **Status** unchanged when editing a location, description or other unrelated field. The application preserves the current stored status, even if someone checked the item out after you opened the form. Use checkout and check-in to record loans.
+Leave **Status** and **Condition** unchanged when editing a location or description. If someone returns a camera as damaged while the form is open, a location-only edit keeps the new condition and maintenance status. If you change a selection and then change it back before saving, the application also keeps the latest stored value.
+
+Use checkout and check-in to record loans. If an active loan blocks a status change, cancel the edit and refresh the list. Verify the loan before trying again. An overdue item stays on loan until staff record its return.
 
 If the application reports that the save succeeded but the list could not refresh, reload the page and verify the change before submitting again.
 
@@ -376,9 +378,9 @@ If the application reports that the save succeeded but the list could not refres
 3. Review the confirmation prompt.
 4. Confirm or cancel the deletion.
 
-Equipment cannot be deleted when the database prevents removal because of related records.
+Any active or returned loan prevents deletion. If you see **Equipment has related records and cannot be deleted**, the item and its loan history remain in place. Select **View** to check the history.
 
-To remove equipment from active service while preserving its historical records, change its status to Retired.
+After the item has been returned, use **Edit** to set its status to **Retired** if it should leave active service.
 
 Always verify that an equipment item is no longer on loan before retiring it.
 

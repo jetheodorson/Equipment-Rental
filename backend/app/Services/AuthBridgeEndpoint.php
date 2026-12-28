@@ -26,13 +26,11 @@ final class AuthBridgeEndpoint
         ],
 
         'POST' => [
-            '#\A/equipment\z#',
             '#\A/users\z#',
             '#\A/loans/checkout\z#',
         ],
 
         'PUT' => [
-            '#\A/equipment/[1-9][0-9]*\z#',
             '#\A/users/[1-9][0-9]*\z#',
         ],
 
@@ -41,7 +39,6 @@ final class AuthBridgeEndpoint
         ],
 
         'DELETE' => [
-            '#\A/equipment/[1-9][0-9]*\z#',
             '#\A/users/[1-9][0-9]*\z#',
         ],
     ];

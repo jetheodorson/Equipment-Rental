@@ -42,13 +42,10 @@ class AuthBridgeEndpointTest extends TestCase
             'checkout options' => ['GET', '/loans/checkout-options'],
             'borrower loans' => ['GET', '/loans/borrower/42'],
             'borrower history' => ['GET', '/loans/borrower/history/42'],
-            'create equipment' => ['POST', '/equipment'],
             'create user' => ['POST', '/users'],
             'checkout equipment' => ['POST', '/loans/checkout'],
-            'update equipment' => ['PUT', '/equipment/42'],
             'update user' => ['PUT', '/users/42'],
             'return equipment' => ['PATCH', '/loans/42/return'],
-            'delete equipment' => ['DELETE', '/equipment/42'],
             'delete user' => ['DELETE', '/users/42'],
         ];
     }
@@ -75,6 +72,9 @@ class AuthBridgeEndpointTest extends TestCase
         return [
             // Migrated native Laravel resource endpoints.
             'native equipment inventory' => ['GET', '/equipment'],
+            'native equipment creation' => ['POST', '/equipment'],
+            'native equipment modification' => ['PUT', '/equipment/42'],
+            'native equipment deletion' => ['DELETE', '/equipment/42'],
             // Authentication and unrelated endpoints.
             'root' => ['GET', '/'],
             'login' => ['POST', '/login'],

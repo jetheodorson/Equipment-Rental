@@ -14,7 +14,11 @@
 
 **Sprint 3 · Issue #34** — No new migration, backfill or seed changes are required. The [inventory query](authentication.md#equipment-inventory-api) checks related loans with a non-null generated `active_equipment_id`. It leaves historical loans, equipment timestamps and user records intact. Never update stored statuses as part of an inventory read.
 
-For unrelated edits, the Express UPDATE binds SQL NULL to `COALESCE(?, status)` when `preserve_status` is true. MySQL keeps the value present at write time, including a change made after the form opened. Explicit status edits still bind a validated value. This safeguard applies only to status.
+**Sprint 3 · Issue #35** — Equipment management reuses the adopted tables without a migration, reseed or backfill. The [write service](adr/0015-native-equipment-management.md) wraps each mutation in a transaction with up to three attempts for recognized concurrency failures. Update and delete lock the equipment row before checking loan relationships. The generated active key includes overdue loans until return. Deletion checks every related loan. The unique asset tag index and `ON DELETE RESTRICT` remain authoritative when competing writes reach MySQL.
+
+Laravel assigns status explicitly and excludes IDs, timestamps and loan data from submitted attributes. MySQL manages timestamps. A true `preserve_status` or `preserve_condition` leaves its column untouched. Direct Express updates use independent `COALESCE` expressions with SQL NULL for preserved values. The two flags do not protect other fields from stale edits.
+
+Use the [isolated regression tests](../README.md#sprint-3-equipment-management-verification) for rollback and lock contention. A duplicate tag (MySQL 1062) or a referenced equipment deletion (1451) produces HTTP 409. Check the existing equipment and loan records after a conflict. Never clear history to make a deletion succeed.
 
 **Starting Express no longer runs migrations.** Provision the schema explicitly before serving requests. Never run the Express SQL runner against a Laravel-created database.
 
@@ -426,7 +430,7 @@ Laravel authentication has been verified using demonstration accounts representi
 
 The development seeders provide authentication verification accounts without requiring additional Laravel user tables, separate authentication records or changes to the existing account schema.
 
-Existing equipment management, administrative and rental workflows remain available through Express until their corresponding Laravel resources are implemented.
+Laravel now handles equipment inventory and management. Express still supports equipment history, account administration and loan workflows during the transition.
 
 Demonstration accounts and shared development passwords must never be provisioned in production.
 
@@ -1127,7 +1131,7 @@ Development seeder environment restrictions, database connection safeguards, dup
 
 Laravel authentication, existing bcrypt credential compatibility, login, logout, session retrieval, session expiration, inactive account rejection, session revocation during session retrieval and API-level credential exclusion have been verified through automated testing and isolated development verification.
 
-Story 5 verified role policies, protected test requests and the borrower read query. Story #34 applies the inventory policy to a live route. The remaining workflows still require native integration.
+Story 5 verified role policies, protected test requests and the borrower read query. Issues #34 and #35 apply the inventory and management policies to live routes. The remaining workflows still require native integration.
 
 Before completing the authentication and database transition:
 

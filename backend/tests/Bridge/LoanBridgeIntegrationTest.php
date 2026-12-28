@@ -708,4 +708,246 @@ class LoanBridgeIntegrationTest extends BridgeTestCase
             'id' => $loanId,
         ]);
     }
+
+    /**
+     * Capture equipment attributes as displayed by native Laravel
+     * inventory before a subsequent Express loan operation.
+     */
+    private function equipmentEditPayload(): array
+    {
+        $response = $this->getResource('/api/equipment');
+
+        $response->assertOk();
+
+        $matches = collect($response->json())
+            ->whereStrict('id', $this->equipmentId);
+
+        $this->assertCount(1, $matches);
+
+        $equipment = $matches->first();
+
+        return [
+            'name' => $equipment['name'],
+            'asset_tag' => $equipment['asset_tag'],
+            'description' => $equipment['description'],
+            'location' => $equipment['location'],
+            'status' => $equipment['status'],
+            'equipment_condition' => $equipment['equipment_condition'],
+        ];
+    }
+
+    /**
+     * Verify native Laravel modifications preserve checkout
+     * changes committed through Express after an edit form opens.
+     */
+    public function test_native_update_preserves_express_checkout(): void
+    {
+        // Capture the equipment before checkout.
+        $payload = $this->equipmentEditPayload();
+
+        $this->assertSame('available', $payload['status']);
+
+        // Complete checkout through the authenticated Express bridge.
+        $loanId = $this->checkoutEquipment();
+
+        $this->assertInventoryStatus('checked_out');
+
+        $originalLoan = DB::table('loans')
+            ->where('id', $loanId)
+            ->first();
+
+        $this->assertNotNull($originalLoan);
+
+        $bridgeEnabled = config('auth_bridge.enabled');
+
+        try {
+            // Equipment modification must remain independent of Express.
+            config(['auth_bridge.enabled' => false]);
+
+            $response = $this->putJson(
+                "/api/equipment/{$this->equipmentId}",
+                [
+                    ...$payload,
+                    'location' => 'Updated Checkout Location',
+                    'preserve_status' => true,
+                    'preserve_condition' => true,
+                ]
+            );
+
+            $response->assertOk();
+
+            $response->assertExactJson([
+                'message' => 'Equipment updated successfully',
+            ]);
+
+            $this->assertDatabaseHas('equipment', [
+                'id' => $this->equipmentId,
+                'location' => 'Updated Checkout Location',
+                'status' => 'checked_out',
+                'equipment_condition' => 'good',
+            ]);
+
+            $this->assertInventoryStatus('checked_out');
+
+            $this->assertSame(
+                (array) $originalLoan,
+                (array) DB::table('loans')
+                    ->where('id', $loanId)
+                    ->first()
+            );
+        } finally {
+            config(['auth_bridge.enabled' => $bridgeEnabled]);
+        }
+    }
+
+    /**
+     * Verify native Laravel equipment modifications preserve
+     * every supported Express return status and condition outcome.
+     */
+    #[DataProvider('returnConditionProvider')]
+    public function test_native_update_preserves_express_return_outcomes(
+        string $condition,
+        string $expectedStatus,
+        string $expectedCondition
+    ): void {
+        $loanId = $this->checkoutEquipment();
+
+        // Simulate opening an edit form while equipment is checked out.
+        $payload = $this->equipmentEditPayload();
+
+        $this->assertSame('checked_out', $payload['status']);
+        $this->assertSame('good', $payload['equipment_condition']);
+
+        // Complete the return through the existing Express backend.
+        $this->patchJson("/api/loans/{$loanId}/return", [
+            'condition' => $condition,
+            'conditionNotes' => 'Cross-backend return verification',
+        ])->assertOk();
+
+        $this->assertDatabaseHas('equipment', [
+            'id' => $this->equipmentId,
+            'status' => $expectedStatus,
+            'equipment_condition' => $expectedCondition,
+        ]);
+
+        $returnedLoan = DB::table('loans')
+            ->where('id', $loanId)
+            ->first();
+
+        $this->assertNotNull($returnedLoan);
+        $this->assertNotNull($returnedLoan->return_date);
+        $this->assertNull($returnedLoan->active_equipment_id);
+
+        $bridgeEnabled = config('auth_bridge.enabled');
+
+        try {
+            config(['auth_bridge.enabled' => false]);
+
+            // Submit the original form values with an unrelated edit.
+            $response = $this->putJson(
+                "/api/equipment/{$this->equipmentId}",
+                [
+                    ...$payload,
+                    'location' => 'Updated Return Location',
+                    'preserve_status' => true,
+                    'preserve_condition' => true,
+                ]
+            );
+
+            $response->assertOk();
+
+            $response->assertExactJson([
+                'message' => 'Equipment updated successfully',
+            ]);
+
+            // Verify the native modification retained the return outcome.
+            $this->assertDatabaseHas('equipment', [
+                'id' => $this->equipmentId,
+                'location' => 'Updated Return Location',
+                'status' => $expectedStatus,
+                'equipment_condition' => $expectedCondition,
+            ]);
+
+            $this->getResource('/api/equipment')
+                ->assertOk()
+                ->assertJsonFragment([
+                    'id' => $this->equipmentId,
+                    'location' => 'Updated Return Location',
+                    'status' => $expectedStatus,
+                    'equipment_condition' => $expectedCondition,
+                ]);
+
+            // Historical loan data must remain completely unchanged.
+            $this->assertSame(
+                (array) $returnedLoan,
+                (array) DB::table('loans')
+                    ->where('id', $loanId)
+                    ->first()
+            );
+        } finally {
+            config(['auth_bridge.enabled' => $bridgeEnabled]);
+        }
+    }
+
+    /**
+     * Verify native Laravel rejects conflicting equipment changes
+     * while an Express-created checkout remains active.
+     */
+    public function test_native_management_protects_express_active_loans(): void
+    {
+        $loanId = $this->checkoutEquipment();
+
+        $payload = $this->equipmentEditPayload();
+
+        $originalEquipment = DB::table('equipment')
+            ->where('id', $this->equipmentId)
+            ->first();
+
+        $originalLoan = DB::table('loans')
+            ->where('id', $loanId)
+            ->first();
+
+        $this->assertNotNull($originalEquipment);
+        $this->assertNotNull($originalLoan);
+
+        $bridgeEnabled = config('auth_bridge.enabled');
+
+        try {
+            config(['auth_bridge.enabled' => false]);
+
+            // Reject conflicting equipment status changes.
+            $this->putJson("/api/equipment/{$this->equipmentId}", [
+                ...$payload,
+                'location' => 'Conflicting Location',
+                'status' => 'available',
+            ])->assertConflict()->assertExactJson([
+                'error' => 'Equipment status cannot be changed while an active loan exists.',
+            ]);
+
+            // Reject deletion while the Express checkout remains active.
+            $this->deleteJson("/api/equipment/{$this->equipmentId}")
+                ->assertConflict()
+                ->assertExactJson([
+                    'error' => 'Equipment has related records and cannot be deleted',
+                ]);
+
+            $this->assertSame(
+                (array) $originalEquipment,
+                (array) DB::table('equipment')
+                    ->where('id', $this->equipmentId)
+                    ->first()
+            );
+
+            $this->assertSame(
+                (array) $originalLoan,
+                (array) DB::table('loans')
+                    ->where('id', $loanId)
+                    ->first()
+            );
+
+            $this->assertInventoryStatus('checked_out');
+        } finally {
+            config(['auth_bridge.enabled' => $bridgeEnabled]);
+        }
+    }
 }

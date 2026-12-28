@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 
@@ -374,7 +380,9 @@ describe("Equipment editing and calculated availability", () => {
             name: "Laptop",
             location: "Updated Computer Lab",
             status: "checked_out",
+            equipment_condition: "good",
             preserve_status: true,
+            preserve_condition: true,
           }),
         });
       });
@@ -410,6 +418,8 @@ describe("Equipment editing and calculated availability", () => {
     expect(update[1].body.status).toBe("maintenance");
 
     expect(update[1].body).not.toHaveProperty("preserve_status");
+    expect(update[1].body.equipment_condition).toBe("excellent");
+    expect(update[1].body.preserve_condition).toBe(true);
 
     expect(api).toHaveBeenLastCalledWith("/equipment");
   });
@@ -433,7 +443,256 @@ describe("Equipment editing and calculated availability", () => {
         method: "PUT",
         body: expect.objectContaining({
           status: "checked_out",
+          equipment_condition: "good",
           preserve_status: true,
+          preserve_condition: true,
+        }),
+      });
+    });
+  });
+
+  test("Intentional condition changes preserve the existing status", async () => {
+    const user = userEvent.setup();
+
+    renderEquipment("lab_staff");
+
+    await openEditForm(user, "Digital Camera");
+
+    const condition = screen.getByLabelText(/^condition/i);
+
+    await user.selectOptions(condition, "damaged");
+
+    await saveEquipment(user);
+
+    await waitFor(() => {
+      expect(api).toHaveBeenCalledTimes(3);
+    });
+
+    const update = api.mock.calls.find(
+      ([, options]) => options?.method === "PUT",
+    );
+
+    expect(update[0]).toBe("/equipment/4");
+    expect(update[1].body.status).toBe("available");
+    expect(update[1].body.equipment_condition).toBe("damaged");
+    expect(update[1].body.preserve_status).toBe(true);
+
+    expect(update[1].body).not.toHaveProperty("preserve_condition");
+
+    expect(api).toHaveBeenLastCalledWith("/equipment");
+  });
+
+  test("Returning to the original condition preserves stored condition", async () => {
+    const user = userEvent.setup();
+
+    renderEquipment("department_lead");
+
+    await openEditForm(user, "Laptop");
+
+    const condition = screen.getByLabelText(/^condition/i);
+
+    await user.selectOptions(condition, "damaged");
+    await user.selectOptions(condition, "good");
+
+    await saveEquipment(user);
+
+    await waitFor(() => {
+      expect(api).toHaveBeenCalledWith("/equipment/3", {
+        method: "PUT",
+        body: expect.objectContaining({
+          status: "checked_out",
+          equipment_condition: "good",
+          preserve_status: true,
+          preserve_condition: true,
+        }),
+      });
+    });
+
+    expect(api).toHaveBeenLastCalledWith("/equipment");
+  });
+
+  test("Intentional status and condition changes omit both preservation flags", async () => {
+    const user = userEvent.setup();
+
+    renderEquipment("department_lead");
+
+    await openEditForm(user, "Digital Camera");
+
+    const status = screen.getByLabelText(/^status/i);
+    const condition = screen.getByLabelText(/^condition/i);
+
+    await user.selectOptions(status, "maintenance");
+    await user.selectOptions(condition, "damaged");
+
+    await saveEquipment(user);
+
+    await waitFor(() => {
+      expect(api).toHaveBeenCalledTimes(3);
+    });
+
+    const update = api.mock.calls.find(
+      ([, options]) => options?.method === "PUT",
+    );
+
+    expect(update[0]).toBe("/equipment/4");
+    expect(update[1].body.status).toBe("maintenance");
+    expect(update[1].body.equipment_condition).toBe("damaged");
+
+    expect(update[1].body).not.toHaveProperty("preserve_status");
+    expect(update[1].body).not.toHaveProperty("preserve_condition");
+
+    expect(api).toHaveBeenLastCalledWith("/equipment");
+  });
+
+  test("Reverting both selections preserves stored status and condition", async () => {
+    const user = userEvent.setup();
+
+    renderEquipment("lab_staff");
+
+    await openEditForm(user, "Digital Camera");
+
+    const status = screen.getByLabelText(/^status/i);
+    const condition = screen.getByLabelText(/^condition/i);
+
+    await user.selectOptions(status, "maintenance");
+    await user.selectOptions(condition, "damaged");
+
+    await user.selectOptions(status, "available");
+    await user.selectOptions(condition, "excellent");
+
+    await saveEquipment(user);
+
+    await waitFor(() => {
+      expect(api).toHaveBeenCalledWith("/equipment/4", {
+        method: "PUT",
+        body: expect.objectContaining({
+          status: "available",
+          equipment_condition: "excellent",
+          preserve_status: true,
+          preserve_condition: true,
+        }),
+      });
+    });
+
+    expect(api).toHaveBeenLastCalledWith("/equipment");
+  });
+
+  test("Equipment location input enforces the database length restriction", async () => {
+    const user = userEvent.setup();
+
+    renderEquipment("lab_staff");
+
+    await openEditForm(user, "Digital Camera");
+
+    const location = screen.getByLabelText(/location/i);
+
+    expect(location).toHaveAttribute("maxlength", "150");
+
+    expect(api).toHaveBeenCalledTimes(1);
+  });
+
+  test("Equipment editing accepts exactly 150 location characters", async () => {
+    const user = userEvent.setup();
+
+    renderEquipment("department_lead");
+
+    await openEditForm(user, "Digital Camera");
+
+    const location = screen.getByLabelText(/location/i);
+    const maximumLocation = "A".repeat(150);
+
+    await user.clear(location);
+    await user.click(location);
+    await user.paste(maximumLocation);
+
+    expect(location).toHaveValue(maximumLocation);
+
+    await saveEquipment(user);
+
+    await waitFor(() => {
+      expect(api).toHaveBeenCalledWith("/equipment/4", {
+        method: "PUT",
+        body: expect.objectContaining({
+          location: maximumLocation,
+          preserve_status: true,
+          preserve_condition: true,
+        }),
+      });
+    });
+
+    expect(api).toHaveBeenLastCalledWith("/equipment");
+  });
+
+  test("Equipment location input prevents entry beyond 150 characters", async () => {
+    const user = userEvent.setup();
+
+    renderEquipment("lab_staff");
+
+    await openEditForm(user, "Digital Camera");
+
+    const location = screen.getByLabelText(/location/i);
+
+    await user.clear(location);
+    await user.click(location);
+    await user.paste("A".repeat(151));
+
+    expect(location).toHaveValue("A".repeat(150));
+
+    expect(api).toHaveBeenCalledTimes(1);
+  });
+
+  test("React rejects oversized locations when input restrictions are bypassed", async () => {
+    const user = userEvent.setup();
+
+    renderEquipment("lab_staff");
+
+    await openEditForm(user, "Digital Camera");
+
+    const location = screen.getByLabelText(/location/i);
+
+    // Bypass native maxlength enforcement to exercise React validation.
+    fireEvent.change(location, {
+      target: {
+        value: "A".repeat(151),
+      },
+    });
+
+    expect(location).toHaveValue("A".repeat(151));
+
+    await saveEquipment(user);
+
+    expect(
+      await screen.findByText("Location cannot exceed 150 characters."),
+    ).toBeInTheDocument();
+
+    expect(location).toHaveAttribute("aria-invalid", "true");
+
+    // Invalid submissions must never reach the API.
+    expect(api).toHaveBeenCalledTimes(1);
+    expect(api).toHaveBeenCalledWith("/equipment");
+  });
+
+  test("Equipment location whitespace is trimmed before submission", async () => {
+    const user = userEvent.setup();
+
+    renderEquipment("department_lead");
+
+    await openEditForm(user, "Digital Camera");
+
+    const location = screen.getByLabelText(/location/i);
+
+    await user.clear(location);
+    await user.type(location, "   Room 305   ");
+
+    await saveEquipment(user);
+
+    await waitFor(() => {
+      expect(api).toHaveBeenCalledWith("/equipment/4", {
+        method: "PUT",
+        body: expect.objectContaining({
+          location: "Room 305",
+          preserve_status: true,
+          preserve_condition: true,
         }),
       });
     });

@@ -83,8 +83,8 @@ function EquipmentForm({ initialData, equipment, onSave, onCancel, saving }) {
       nextErrors.asset_tag = "This asset tag is already in use.";
     }
 
-    if (formData.location.trim().length > 255) {
-      nextErrors.location = "Location cannot exceed 255 characters.";
+    if (formData.location.trim().length > 150) {
+      nextErrors.location = "Location cannot exceed 150 characters.";
     }
 
     if (!STATUSES.includes(formData.status)) {
@@ -113,10 +113,18 @@ function EquipmentForm({ initialData, equipment, onSave, onCancel, saving }) {
       status: formData.status,
       equipment_condition: formData.equipment_condition,
 
-      // Preserve the stored status when editing unrelated fields.
-      // Inventory availability may reflect an active loan.
+      // Preserve the latest stored status when editing unrelated fields.
+      // Inventory availability may reflect an active loan or subsequent
+      // checkout and return operations.
       ...(isEditing && formData.status === initialData.status
         ? { preserve_status: true }
+        : {}),
+
+      // Preserve the latest equipment condition when staff have not
+      // intentionally changed it, including concurrent return outcomes.
+      ...(isEditing &&
+      formData.equipment_condition === initialData.equipment_condition
+        ? { preserve_condition: true }
         : {}),
     });
   }
@@ -198,7 +206,7 @@ function EquipmentForm({ initialData, equipment, onSave, onCancel, saving }) {
             {...fieldProps("location")}
             type="text"
             placeholder="Enter equipment location"
-            maxLength={255}
+            maxLength={150}
           />
         </FormField>
 
