@@ -22,6 +22,10 @@ Laravel assigns status explicitly and excludes IDs, timestamps and loan data fro
 
 Use the [isolated regression tests](../README.md#sprint-3-equipment-management-verification) for rollback and lock contention. A duplicate tag (MySQL 1062) or a referenced equipment deletion (1451) produces HTTP 409. Check the existing equipment and loan records after a conflict. Never clear history to make a deletion succeed.
 
+**Sprint 3 · Issue #37** — [Native checkout](adr/0017-native-equipment-checkout.md) requires no DDL, backfill or changes to adopted records. MySQL assigns `checkout_date` from `CURRENT_TIMESTAMP`. Laravel compares the date-only input to `CURDATE()` again after waiting for locks. Keep both providers on the same MySQL session time zone. The `chk_loans_due_date` constraint covers a day change at insertion.
+
+The transaction inserts only the two relationship IDs and due date, then sets the locked item's status to `checked_out`. MySQL derives `active_equipment_id` while `return_date` is NULL. The unique index `uq_loans_active_equipment` protects each open loan. The restrictive foreign keys preserve both parents. On failure both writes roll back. A return releases the unique value and retains the historical row.
+
 **Starting Express no longer runs migrations.** Provision the schema explicitly before serving requests. Never run the Express SQL runner against a Laravel-created database.
 
 ## 1. Current environments
@@ -432,7 +436,7 @@ Laravel authentication has been verified using demonstration accounts representi
 
 The development seeders provide authentication verification accounts without requiring additional Laravel user tables, separate authentication records or changes to the existing account schema.
 
-Laravel handles equipment inventory, equipment writes and account administration. Equipment history and loan operations still use Express during the transition.
+Laravel handles equipment inventory, equipment writes, account administration and checkout. History, loan lists and returns still use Express during the transition.
 
 Demonstration accounts and shared development passwords must never be provisioned in production.
 

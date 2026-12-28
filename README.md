@@ -12,7 +12,9 @@ Equipment Rental is independently developed and maintained by [James Theodorson]
 
 **Active Development — Laravel Migration**
 
-**Sprint 3 · Story 3 · [Issue #36](https://github.com/jetheodorson/Equipment-Rental/issues/36)** — Laravel now handles eight of the 18 protected operations. Staff can list, create, edit and delete eligible accounts and equipment without Express. Nine loan operations and equipment history still use the signed bridge. All 2,493 [local automated tests](#sprint-3-account-verification) passed. GitHub Actions verification is pending.
+**Sprint 3 · Story 4 · [Issue #37](https://github.com/jetheodorson/Equipment-Rental/issues/37)** — Laravel handles 10 of 18 protected operations. Lab Staff and Department Leads can load checkout options and check out equipment without Express. The bridge still handles loan lists, history and returns. See the [checkout API](docs/authentication.md#equipment-checkout-api), [transaction design](docs/adr/0017-native-equipment-checkout.md) and [verification steps](#sprint-3-checkout-verification).
+
+Story 3 passed CI and merged into `develop` through [PR #45](https://github.com/jetheodorson/Equipment-Rental/pull/45) at `657135a`. Its [account regression results](#sprint-3-account-verification) are recorded below.
 
 See the [account API](docs/authentication.md#user-management-api), [account safeguards](docs/adr/0016-native-user-management.md), [inventory API](docs/authentication.md#equipment-inventory-api), [equipment management API](docs/authentication.md#equipment-management-api), [write safeguards](docs/adr/0015-native-equipment-management.md) and [local verification](#sprint-3-equipment-management-verification).
 
@@ -603,6 +605,51 @@ See the [Authentication and API Reference](docs/authentication.md) for complete 
 
 Run these commands from the repository root after configuring both environment files. Compose starts the required test database for each suite. The development services can stay stopped.
 
+### Sprint 3 checkout verification
+
+Issue #37 uses the current schema, React form and provider settings. No data migration, reseeding or new dependencies are required. Use disposable records for checkout because returning equipment preserves its loan history.
+
+Automated verification passed on December 28, 2026 in an isolated Linux environment with PHP 8.4.27 and MySQL 8.0.46. All six suites independently passed during local Windows verification. ESLint, both production builds and manual browser testing also passed. The totals count each suite once.
+
+| Suite | Tests passed | PHPUnit assertions |
+| --- | ---: | ---: |
+| Laravel PHPUnit | 1,436 | 24,463 |
+| Express Jest (16 suites) | 418 | — |
+| Laravel bridge integration | 110 | 3,274 |
+| Express bridge integration | 30 | — |
+| Node.js | 270 | — |
+| React Vitest (9 files) | 257 | — |
+| **Total** | **2,521** | **27,737** |
+
+The totals include 24 native checkout tests and 14 React checkout tests. ESLint and both provider builds passed. An HTTP check with Express disabled verified separate staff sessions, borrower denial, CSRF rejection, same-day checkout, duplicate rejection and refreshed availability.
+
+Run the focused checks in the isolated Laravel profile. Confirm the two native routes, the active-account middleware, Sanctum and the staff gate.
+
+```bash
+docker compose --profile test run --rm --build -T laravel_test php artisan route:list --path=api/loans/checkout -vv
+docker compose --profile test run --rm --build -T laravel_test php vendor/bin/phpunit --filter=EquipmentCheckout --no-progress
+npm run test:react -- tests/react/EquipmentCheckout.vitest.jsx
+```
+
+The [concurrency test](backend/tests/Feature/EquipmentCheckoutConcurrencyTest.php) waits until two independent Laravel requests reach the same equipment lock. Expect one 200, one 409 and one open loan. The [integrity tests](backend/tests/Feature/EquipmentCheckoutIntegrityTest.php) force cancellations, exceptions and real MySQL constraint failures. Check the full suites separately.
+
+```bash
+docker compose --profile test run --rm --build -T laravel_test php vendor/bin/phpunit --no-progress
+docker compose --profile test run --rm --build -T test
+```
+
+Run the [bridge integration suites](docs/authentication.md#bridge-integration-tests) for Express reads and returns of Laravel-created loans. Then run the frontend checks in Git Bash.
+
+```bash
+node.exe --test --test-concurrency=1 tests/*.node.mjs
+npm run test:react
+npm run lint
+VITE_AUTH_PROVIDER=laravel npm run build
+VITE_AUTH_PROVIDER=express npm run build
+```
+
+Record the [browser checks](docs/deployment.md#equipment-checkout-verification) and both GitHub Actions jobs separately.
+
 ### Sprint 3 account verification
 
 All six automated suites passed locally on December 28, 2026. The totals include each suite once. Focused reruns are excluded.
@@ -630,7 +677,7 @@ docker compose --profile test run --rm --build -T laravel_test php vendor/bin/ph
 docker compose --profile test run --rm --build -T test
 ```
 
-Run the [isolated bridge suites](docs/authentication.md#bridge-integration-tests) to verify that native account changes affect Express checkout eligibility. In Git Bash, run the client checks from the repository root.
+Run the [isolated bridge suites](docs/authentication.md#bridge-integration-tests) to verify that native account changes affect checkout eligibility. In Git Bash, run the client checks from the repository root.
 
 ```bash
 node.exe --test --test-concurrency=1 tests/*.node.mjs
@@ -692,7 +739,7 @@ npm run lint
 npm run build
 ```
 
-Use `node` in place of `node.exe` outside Windows. Run the [two bridge suites](docs/authentication.md#bridge-integration-tests) separately. Their shared database verifies that Laravel edits preserve Express checkout and return outcomes.
+Use `node` in place of `node.exe` outside Windows. Run the [two bridge suites](docs/authentication.md#bridge-integration-tests) separately. Their shared database verifies that Laravel edits preserve checkout and bridged return outcomes.
 
 ### Sprint 2 local verification
 
@@ -1314,8 +1361,12 @@ Branch protection rules are intended to preserve application stability throughou
 - [x] Implement native account management (#36).
 - [x] Run the local account, integration and regression suites (#36).
 - [x] Confirm the browser checklist and removal of temporary accounts.
-- [ ] Verify both GitHub Actions jobs on the pull request.
-- Implement checkout and return functionality.
+- [x] Verify CI and merge account management through PR #45.
+- [x] Implement native checkout options and submission (#37).
+- [x] Complete local checkout verification, including all 2,521 automated tests (#37).
+- [x] Verify native checkout without Express, duplicate prevention, borrower isolation, returns and historical data preservation (#37).
+- [ ] Confirm both GitHub Actions jobs (#37).
+- [ ] Migrate equipment returns (#38).
 - Migrate active and overdue loan management.
 - Migrate equipment and borrower history.
 - Integrate React components with Laravel APIs.
@@ -1377,6 +1428,7 @@ The original CIS-272 deployment environment is maintained separately from the in
 | [ADR 0014](docs/adr/0014-native-equipment-inventory.md)               | Native inventory, active loans and status preservation                                |
 | [ADR 0015](docs/adr/0015-native-equipment-management.md)              | Native equipment writes, loan protection and concurrent edits                         |
 | [ADR 0016](docs/adr/0016-native-user-management.md)                   | Account permissions, credential compatibility and loan history                        |
+| [ADR 0017](docs/adr/0017-native-equipment-checkout.md) | Native checkout, borrower eligibility, date rules and duplicate prevention |
 | [Database Migration Strategy](docs/database-migration.md)             | Database transition and preservation strategy                                         |
 | [Production Deployment Guide](docs/deployment.md)                     | DreamHost hosting, deployment, and recovery procedures                                |
 | [User Guide](docs/user-guide.md)                                      | Application functionality and role-specific workflows                                 |

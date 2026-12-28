@@ -180,6 +180,12 @@ Tables should use horizontal dividers, consistent padding, readable column headi
 
 Reuse the same form for adding and editing a resource. Set the native `disabled` attribute when a button or control is unavailable. Disabled buttons and form controls use 50% opacity and a blocked cursor.
 
+### Checkout form
+
+[Checkout.jsx](../src/Checkout.jsx) matches `name (asset_tag)` and `name (email)` against the current options. Keep numeric IDs in the request and use the database calendar strings directly for the minimum and suggested due dates. Avoid converting these values through a browser time zone.
+
+Disable all fields and the submit button while saving. On failure, preserve the selections and show the API error. After success, clear both selections and refresh the options. If that read fails, keep the confirmation visible, hide the stale form and direct staff to reload. The [checkout tests](../tests/react/EquipmentCheckout.vitest.jsx) cover these states through the shared client.
+
 ### Authentication and session feedback
 
 Use the same interface for both authentication providers. [Login](../src/Login.jsx) submits through the shared authentication service. [App](../src/App.jsx) renders feedback across route changes. [Header](../src/Header.jsx) and the logout page use [useLogout](../src/hooks/useLogout.js).

@@ -51,7 +51,7 @@ During this transition, the application supports two authentication configuratio
 | Configuration | Available Functionality                                                                                            |
 | ------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Express       | Existing application functionality, including equipment management, borrowing, returns, and account administration |
-| Laravel | Sign-in, equipment management and user administration work independently. Equipment history, borrower history and loans still require the bridge. |
+| Laravel | Sign-in, equipment management, account administration and checkout work independently. Loan lists, history and returns still require the bridge. |
 
 Express remains the default configuration while the remaining application features are migrated.
 
@@ -413,7 +413,7 @@ Always verify that an equipment item is no longer on loan before retiring it.
 2. Select New Checkout.
 3. Search for and select available equipment.
 4. Search for and select the borrower.
-5. Review or adjust the automatically populated return date.
+5. Review the suggested due date. It starts 14 days from today. You can choose today or a later date.
 6. Submit the checkout.
 7. Verify that the loan appears in the active loan list.
 
@@ -422,11 +422,11 @@ Before completing the checkout:
 - Verify the equipment is available.
 - Verify the correct borrower has been selected.
 - Verify the borrower is eligible to receive equipment.
-- Verify the return date is valid.
+- Verify the due date is correct.
 
-An equipment item cannot have multiple active loans simultaneously.
+Select the full equipment label with its asset tag and the full borrower label with their email. Only active borrower accounts can receive equipment. An overdue item stays checked out until it is returned.
 
-After checkout, find the new loan in the active list. If the confirmation is missing, search for the item before submitting another checkout.
+After confirmation, the form clears your selections and refreshes the list. If the form says checkout succeeded but the refresh failed, reload the page and check Active Loans. Avoid submitting the same loan again. If another staff member took the item or the borrower became ineligible, refresh the choices before trying again.
 
 ### 6.2 Checking In Equipment
 

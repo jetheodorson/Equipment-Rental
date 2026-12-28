@@ -33,7 +33,7 @@ The Express backend remains responsible for existing application functionality u
 
 **Sprint 2 · Story 6 · Issue #27.** [ADR 0013](adr/0013-react-laravel-authentication-integration.md) introduced the signed bridge for 18 resource operations.
 
-**Sprint 3 · Stories 1–3 · Issues #34–36.** Laravel handles four equipment and four account operations. The remaining ten use the bridge. See [ADR 0014](adr/0014-native-equipment-inventory.md), [ADR 0015](adr/0015-native-equipment-management.md), [ADR 0016](adr/0016-native-user-management.md) and the [account checks](../README.md#sprint-3-account-verification).
+**Sprint 3 · Stories 1–4 · Issues #34–37.** Laravel handles four equipment operations, four account operations and both checkout requests. Eight operations still use the bridge. See [ADR 0014](adr/0014-native-equipment-inventory.md), [ADR 0015](adr/0015-native-equipment-management.md), [ADR 0016](adr/0016-native-user-management.md), [ADR 0017](adr/0017-native-equipment-checkout.md) and the [checkout checks](../README.md#sprint-3-checkout-verification).
 
 This approach allows development to proceed without requiring a complete application rewrite or interrupting existing functionality.
 
@@ -193,7 +193,10 @@ flowchart TD
     T -->|Directory| L
     T --> U[UserManagementService]
     U --> L
-    J -->|10 remaining operations| Q[AuthBridgeController]
+    J -->|Checkout| V[EquipmentCheckoutController]
+    V --> W[EquipmentCheckoutService]
+    W --> L
+    J -->|8 remaining operations| Q[AuthBridgeController]
     Q -->|Signed request| R[Express bridge verifier]
     R -->|Verified identity| I
     R -->|Claim nonce| M
@@ -211,7 +214,8 @@ Both backends use the existing MySQL application schema while maintaining indepe
 | Equipment writes | Operational | Native transactions and policy checks |
 | Equipment loan history | Operational | Forwarded to Express |
 | User administration | Operational | Native directory, staff gate and transactional policy checks |
-| Equipment checkout and returns    | Operational           | Forwarded to Express                          |
+| Checkout options and submission | Operational | Native policy, validation and transaction |
+| Loan reads and returns | Operational | Forwarded to Express |
 | Database schema management        | Historical migrations | Laravel baseline and subsequent migrations |
 | Development data seeding          | Historical reference  | Implemented                                |
 
@@ -221,21 +225,26 @@ Both backends use the existing MySQL application schema while maintaining indepe
 sequenceDiagram
     participant UI as React
     participant L as Laravel
-    participant E as Express
     participant DB as MySQL
+    UI->>L: GET /api/loans/checkout-options
+    L->>DB: Read eligible records and database dates
+    L-->>UI: Options and suggested due date
     UI->>L: GET /sanctum/csrf-cookie
     L-->>UI: CSRF cookie
     UI->>L: POST /api/loans/checkout
-    L->>L: Check CSRF, active session and staff role
-    L->>E: Signed POST /loans/checkout
-    E->>E: Verify signature and expiration
-    E->>DB: Claim nonce and check account
-    E->>DB: Apply authorized checkout
-    E-->>L: Checkout response
-    L-->>UI: Status and response body
+    L->>L: Check session, staff permission and input
+    L->>DB: Begin transaction and lock item and accounts
+    alt Current permission, eligible borrower, available item and valid date
+        L->>DB: Insert loan, set checked_out and commit
+        L-->>UI: 200 success
+        UI->>L: Refresh checkout options
+    else Rejected checkout or failed write
+        L->>DB: Roll back
+        L-->>UI: Return error
+    end
 ```
 
-The diagram shows the permitted path. A rejected request must stop before the rental write. A later `GET /api/loans` refreshes the list. Returning a loan uses `PATCH /api/loans/{id}/return`.
+The form does not submit a checkout timestamp. MySQL supplies it. The bridge still handles `GET /api/loans` and `PATCH /api/loans/{id}/return`. Both providers use the same committed rows.
 
 The Laravel authentication implementation is documented in the [Authentication and API Reference](authentication.md).
 
@@ -381,6 +390,7 @@ Laravel provides the foundation for the application's replacement backend and su
 - HTTP authorization tests using isolated MySQL data.
 - Native equipment reads and transactional writes with separate status and condition controls.
 - Native account management with explicit response fields and locked permission checks.
+- Native checkout options and transactional loan creation for both staff roles.
 
 #### Planned Functionality
 
@@ -392,7 +402,7 @@ Laravel provides the foundation for the application's replacement backend and su
 - Remaining Express API replacement.
 - Production authentication and deployment verification.
 
-In Laravel mode, Express handles the nine loan operations and equipment loan history. Direct Express mode retains its own routes and session.
+In Laravel mode, Express handles six loan reads, equipment loan history and returns. Direct Express mode retains its own routes and session.
 
 ### 3.6 Data Layer
 
@@ -1099,7 +1109,7 @@ Both implementations operate independently through separate Docker containers.
 | Inventory and availability | Operational | Native |
 | Equipment writes | Operational | Native |
 | User management | Operational | Native |
-| Equipment checkout                | Operational | Sprint 3             |
+| Equipment checkout                | Operational | Native               |
 | Equipment returns                 | Operational | Sprint 3             |
 | Equipment history                 | Operational | Sprint 3             |
 | Borrower history                  | Operational | Sprint 3             |
@@ -1273,9 +1283,17 @@ Laravel Sanctum stateful API middleware is also enabled to support first-party S
 | POST | `/api/users` | Native `UserController@store` |
 | PUT | `/api/users/{id}` | Native `UserController@update` |
 | DELETE | `/api/users/{id}` | Native `UserController@destroy` |
-| Various | Equipment history and loan routes | 10 operations through `AuthBridgeController` |
+| GET | `/api/loans/checkout-options` | Native `EquipmentCheckoutController@options` |
+| POST | `/api/loans/checkout` | Native `EquipmentCheckoutController@store` |
+| GET, PATCH | Loan lists, history and return | 8 operations through `AuthBridgeController` |
 
 The Laravel framework also registers local storage routes according to its filesystem configuration.
+
+#### Equipment checkout request path
+
+[Checkout.jsx](../src/Checkout.jsx) uses the shared API client. In Laravel mode the two [checkout routes](authentication.md#equipment-checkout-api) resolve to [EquipmentCheckoutController](../backend/app/Http/Controllers/EquipmentCheckoutController.php). [EquipmentCheckoutRequest](../backend/app/Http/Requests/EquipmentCheckoutRequest.php) checks the appropriate class-level LoanPolicy ability and validates the original request. The controller passes only the authenticated actor, the two IDs and the date to the service.
+
+[EquipmentCheckoutService](../backend/app/Services/EquipmentCheckoutService.php) filters out open loans even when the stored status is stale. Submission locks the equipment first, then both accounts in ID order. The service reauthorizes the actor, checks availability and eligibility, compares the database day again and saves both changes in one transaction. [ADR 0017](adr/0017-native-equipment-checkout.md) covers conflicts and recovery.
 
 #### User account request path
 
@@ -1475,7 +1493,7 @@ Laravel now has server-side gates and policies. Express continues to handle the 
 | Session storage             | SQLite      | File-based development sessions |
 | Role retrieval              | Implemented | Implemented                     |
 | Resource authorization | Resource and target checks | Active session and role gates |
-| Rental workflows | Implemented | Native equipment and account operations, signed forwarding for history and loans |
+| Rental workflows | Implemented | Native equipment, account and checkout operations, signed forwarding for loan reads, history and returns |
 
 The complete Laravel authentication API, development configuration, and verification procedures are documented in the [Authentication and API Reference](authentication.md).
 
@@ -4009,13 +4027,17 @@ docker compose --profile test run --build --rm laravel_test php vendor/bin/phpun
 
 Authentication tests use the dedicated Laravel testing environment and isolated MySQL testing database.
 
+#### Sprint 3 checkout verification
+
+The [checkout tests](../README.md#sprint-3-checkout-verification) cover role and account changes, malformed requests, MySQL date boundaries, constraint failures and rollback. For simultaneous submissions, the parent test holds the equipment row until MySQL reports both Laravel processes waiting on their locking reads. Releasing that row lets one request commit. The other must return 409. The test matches the loan to the winning borrower. Integration tests check My Loans, staff lists, history and bridged returns against the same database.
+
 #### Sprint 3 account verification
 
-The `UserManagement` feature suites exercise the real controller, validation, credentials, CSRF, role matrix, session revocation, history conflicts and transaction rollback. The equipment and account concurrency suites share `RunsConcurrentManagementTransactions`. Its independent MySQL process waits until it observes the competing query, then commits. The isolated `UserBridgeIntegrationTest` checks the permissions matrix and how Express checkout options respond to native changes. See the [test commands](../README.md#sprint-3-account-verification).
+The `UserManagement` feature suites exercise the real controller, validation, credentials, CSRF, role matrix, session revocation, history conflicts and transaction rollback. The equipment and account concurrency suites share `RunsConcurrentManagementTransactions`. Its independent MySQL process waits until it observes the competing query, then commits. The isolated `UserBridgeIntegrationTest` checks the permissions matrix and how native checkout options respond to native changes. See the [test commands](../README.md#sprint-3-account-verification).
 
 #### Sprint 3 equipment management verification
 
-The [local regression summary](../README.md#sprint-3-equipment-management-verification) includes five Laravel equipment management suites. Their 385 cases cover CRUD (34), validation (218), security (66), integrity (52) and concurrency (15). The independent MySQL process holds a transaction until it observes the competing Laravel query. Tests cover stale forms, conflicting writes, duplicate tags and deletion during checkout or return. Separate integration tests run actual Express checkout and return requests against the shared test database.
+The [local regression summary](../README.md#sprint-3-equipment-management-verification) includes five Laravel equipment management suites. Their 385 cases cover CRUD (34), validation (218), security (66), integrity (52) and concurrency (15). The independent MySQL process holds a transaction until it observes the competing Laravel query. Tests cover stale forms, conflicting writes, duplicate tags and deletion during checkout or return. Separate integration tests now exercise Laravel checkout and Express returns against the shared test database.
 
 #### Sprint 2 local regression results after Story 6
 
@@ -4909,6 +4931,7 @@ These decisions document the transition toward Laravel, the development infrastr
 | [0014](adr/0014-native-equipment-inventory.md) | Native Equipment Inventory and Availability | Proposed |
 | [0015](adr/0015-native-equipment-management.md) | Native Equipment Management | Proposed |
 | [0016](adr/0016-native-user-management.md) | Native User Account Management | Proposed |
+| [0017](adr/0017-native-equipment-checkout.md) | Native Equipment Checkout | Proposed |
 
 #### Decision Relationships
 
@@ -4926,6 +4949,7 @@ The independent application architecture builds upon several original technical 
 - ADR 0014 applies that retirement process to inventory retrieval and describes how edits preserve the stored status.
 - ADR 0015 extends preservation to physical condition and moves the three equipment writes off the bridge.
 - ADR 0016 moves four account operations to Laravel and rechecks the actor and target under lock.
+- ADR 0017 moves checkout options and submission to Laravel and protects the loan and inventory update in one transaction.
 
 The original MySQL database decision established in ADR 0002 remains applicable.
 
