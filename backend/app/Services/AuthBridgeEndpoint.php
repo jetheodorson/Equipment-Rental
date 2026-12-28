@@ -15,7 +15,6 @@ final class AuthBridgeEndpoint
     private const ENDPOINTS = [
         'GET' => [
             '#\A/equipment/[1-9][0-9]*/history\z#',
-            '#\A/users\z#',
             '#\A/loans\z#',
             '#\A/loans/my\z#',
             '#\A/loans/active\z#',
@@ -26,20 +25,11 @@ final class AuthBridgeEndpoint
         ],
 
         'POST' => [
-            '#\A/users\z#',
             '#\A/loans/checkout\z#',
-        ],
-
-        'PUT' => [
-            '#\A/users/[1-9][0-9]*\z#',
         ],
 
         'PATCH' => [
             '#\A/loans/[1-9][0-9]*/return\z#',
-        ],
-
-        'DELETE' => [
-            '#\A/users/[1-9][0-9]*\z#',
         ],
     ];
 
