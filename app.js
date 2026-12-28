@@ -260,7 +260,12 @@ app.post("/login", async (req, res, next) => {
       });
     }
 
-    const validPassword = await bcrypt.compare(password, user.password_hash);
+    // Node bcrypt expects the equivalent 2b prefix for PHP bcrypt hashes.
+    // Normalize only the comparison input. Never rewrite stored credentials.
+    const hash = user.password_hash.startsWith("$2y$")
+      ? "$2b$" + user.password_hash.slice(4)
+      : user.password_hash;
+    const validPassword = await bcrypt.compare(password, hash);
 
     if (!validPassword) {
       return res.status(401).json({

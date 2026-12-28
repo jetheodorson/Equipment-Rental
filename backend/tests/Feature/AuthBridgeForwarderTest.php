@@ -187,11 +187,11 @@ class AuthBridgeForwarderTest extends TestCase
             '*' => Http::response(['id' => 1], 201),
         ]);
 
-        $body = '{"name": "Test Borrower", "role": "borrower"}';
+        $body = '{"equipment_id": 2, "borrower_id": 7}';
 
         $response = $this->forwarder->forward(
-            $this->createRequest('POST', '/users', $body),
-            '/users'
+            $this->createRequest('POST', '/loans/checkout', $body),
+            '/loans/checkout'
         );
 
         $this->assertSame(201, $response->getStatusCode());
@@ -211,18 +211,18 @@ class AuthBridgeForwarderTest extends TestCase
             '*' => Http::response([], 200),
         ]);
 
-        $body = '{"name":"José García"}';
+        $body = '{"return_condition_notes":"José García"}';
 
         $this->forwarder->forward(
-            $this->createRequest('PUT', '/users/7', $body),
-            '/users/7'
+            $this->createRequest('PATCH', '/loans/7/return', $body),
+            '/loans/7/return'
         );
 
         Http::assertSent(function (ClientRequest $request): bool {
             $payload = implode("\n", [
                 'equipment-rental-bridge-v1',
                 $request->method(),
-                '/users/7',
+                '/loans/7/return',
                 $request->header('X-Bridge-User-Id')[0],
                 $request->header('X-Bridge-Timestamp')[0],
                 $request->header('X-Bridge-Nonce')[0],
@@ -338,14 +338,18 @@ class AuthBridgeForwarderTest extends TestCase
     }
 
     /**
-     * Provide equipment management endpoints that have migrated
+     * Provide management endpoints that have migrated
      * to native Laravel controllers.
      *
      * @return array<string, array{string, string, string}>
      */
-    public static function migratedEquipmentProvider(): array
+    public static function migratedResourceProvider(): array
     {
         return [
+            'Native user listing' => ['GET', '/users', ''],
+            'Native user creation' => ['POST', '/users', '{}'],
+            'Native user modification' => ['PUT', '/users/42', '{}'],
+            'Native user deletion' => ['DELETE', '/users/42', ''],
             'Native equipment creation' => [
                 'POST',
                 '/equipment',
@@ -365,11 +369,11 @@ class AuthBridgeForwarderTest extends TestCase
     }
 
     /**
-     * Verify migrated equipment management destinations cannot
+     * Verify migrated management destinations cannot
      * be forwarded directly through the authentication bridge.
      */
-    #[DataProvider('migratedEquipmentProvider')]
-    public function test_migrated_equipment_management_cannot_be_forwarded(
+    #[DataProvider('migratedResourceProvider')]
+    public function test_migrated_resources_cannot_be_forwarded(
         string $method,
         string $target,
         string $body
@@ -433,8 +437,8 @@ class AuthBridgeForwarderTest extends TestCase
         Http::fake();
 
         $response = $this->forwarder->forward(
-            $this->createRequest('POST', '/users', '{"name":'),
-            '/users'
+            $this->createRequest('POST', '/loans/checkout', '{"name":'),
+            '/loans/checkout'
         );
 
         $this->assertSame(400, $response->getStatusCode());
@@ -455,7 +459,7 @@ class AuthBridgeForwarderTest extends TestCase
 
         $request = $this->createRequest(
             'POST',
-            '/users',
+            '/loans/checkout',
             'name=Borrower'
         );
 
@@ -464,7 +468,7 @@ class AuthBridgeForwarderTest extends TestCase
             'application/x-www-form-urlencoded'
         );
 
-        $response = $this->forwarder->forward($request, '/users');
+        $response = $this->forwarder->forward($request, '/loans/checkout');
 
         $this->assertSame(415, $response->getStatusCode());
 
@@ -527,8 +531,8 @@ class AuthBridgeForwarderTest extends TestCase
         ]);
 
         $response = $this->forwarder->forward(
-            $this->createRequest('GET', '/users'),
-            '/users'
+            $this->createRequest('GET', '/loans'),
+            '/loans'
         );
 
         $this->assertSame($status, $response->getStatusCode());
@@ -565,8 +569,8 @@ class AuthBridgeForwarderTest extends TestCase
         ]);
 
         $response = $this->forwarder->forward(
-            $this->createRequest('DELETE', '/users/42'),
-            '/users/42'
+            $this->createRequest('PATCH', '/loans/42/return'),
+            '/loans/42/return'
         );
 
         $this->assertSame(204, $response->getStatusCode());
@@ -760,10 +764,10 @@ class AuthBridgeForwarderTest extends TestCase
         $response = $this->forwarder->forward(
             $this->createRequest(
                 'POST',
-                '/users',
-                '{"name":"Test Borrower"}'
+                '/loans/checkout',
+                '{"equipment_id":2}'
             ),
-            '/users'
+            '/loans/checkout'
         );
 
         $this->assertSame(502, $response->getStatusCode());

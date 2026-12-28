@@ -15,7 +15,7 @@ Express remains the default provider while Laravel resource routes are under dev
 | Provider | Configuration                | Supported functionality                                          |
 | -------- | ---------------------------- | ---------------------------------------------------------------- |
 | Express  | `VITE_AUTH_PROVIDER=express` | Existing application functionality                               |
-| Laravel | `VITE_AUTH_PROVIDER=laravel` | Sanctum session, native inventory and equipment management, 14 bridged operations |
+| Laravel | `VITE_AUTH_PROVIDER=laravel` | Sanctum session, native equipment and account management, 10 bridged operations |
 
 Only one authentication provider is selected by the React application at a
 time.
@@ -23,7 +23,7 @@ time.
 Express and Laravel maintain independent authentication sessions. A session
 established through one backend does not authenticate requests to the other.
 
-In Laravel mode, React sends resource requests to `/api`. Laravel reads and writes equipment directly and signs the remaining approved operations for Express. The browser uses one session. A failed request never triggers a fallback to an independent Express login.
+In Laravel mode, React sends resource requests to `/api`. Laravel reads and writes equipment and accounts directly and signs the remaining approved operations for Express. The browser uses one session. A failed request never triggers a fallback to an independent Express login.
 
 These frontend restrictions do not replace server-side authorization.
 
@@ -569,7 +569,7 @@ An active session alone cannot authorize an operation. The server resolves the a
 
 Story 5 tests use session-backed routes with `auth.active` before route model binding. The public session lookup still allows guests to check whether they are signed in. The login and logout routes retain their CSRF handling. A CSRF failure can return 419 before any resource permission check.
 
-All 18 rental operations require an active account. Laravel uses `EquipmentPolicy` for the inventory read and three equipment writes. For the other 14 operations, Laravel checks the role and signs the request. Express verifies the request and applies its resource rules. See [authorization](authorization.md#12-laravel-authorization).
+All 18 rental operations require an active account. Laravel uses `EquipmentPolicy` for equipment and `UserPolicy` for accounts. For the other 10 operations, Laravel checks the role and signs the request. Express verifies the request and applies its resource rules. See [authorization](authorization.md#12-laravel-authorization).
 
 ### Resource failures and session recovery
 
@@ -690,6 +690,37 @@ Creation checks identifiers, status, condition, description and location in orde
 
 A failed inventory refresh after a successful POST or PUT does not undo the write. Reload and verify the stored result before submitting again.
 
+### User management API
+
+In Laravel mode these four staff routes use the session-backed web group, active account check, Sanctum, staff gate and [UserPolicy](authorization.md#43-user-administration-permissions). Send `Accept: application/json` and browser credentials. Initialize the Sanctum CSRF cookie before each write. The React client adds the `/api` prefix.
+
+| Request | Body | Success |
+| --- | --- | --- |
+| `GET /api/users` | None | 200, bare array in descending ID order with caching disabled |
+| `POST /api/users` | `name`, `email`, `password`, `role` | 201, `{"message":"User created successfully","userId":42}` |
+| `PUT /api/users/{id}` | `name`, `email`, `role`, `is_active` | 200, `{"message":"User updated successfully"}` |
+| `DELETE /api/users/{id}` | None required | 200, `{"message":"User deleted successfully"}` |
+
+Each row has integer `id`, string `name`, `email` and `role`, numeric `is_active` (0 or 1) and the original MySQL `created_at` string. The list contains all roles, including inactive accounts. The response omits credentials, update timestamps and relationships. React selects the row for `/users/:userId` locally. There is no individual GET API.
+
+Name and email are nonblank strings with limits of 100 and 255 UTF-16 code units before trimming. Laravel checks email format and the dotted domain used by the main form. MySQL enforces uniqueness under the existing collation. Roles must exactly match `borrower`, `lab_staff` or `department_lead`. PUT accepts only JSON booleans or integer 0 and 1 for status. POST always uses the active database default. Extra fields cannot set IDs, timestamps, hashes or actor identity.
+
+Creation requires a nonblank password. Laravel hashes the original bytes, including spaces. New passwords cannot contain NUL or exceed 72 UTF-8 bytes. The limit prevents silent bcrypt truncation. Profile updates leave the stored hash untouched. The Laravel model maps Node bcrypt `$2b$` to `$2y$` for comparison. Express login performs the reverse mapping in memory for PHP credentials. No bulk rewrite is required.
+
+| Status | Account response or condition |
+| --- | --- |
+| 400 | `All fields are required` on incomplete creation, otherwise `Invalid user data` for field errors |
+| 400 | `Unsupported resource request.` for query parameters or effective method overrides, `Unexpected request body.` for GET content, `Invalid JSON request.` for malformed JSON |
+| 401 | `Authentication required` for an absent, inactive or deleted identity |
+| 403 | Staff gate denial, `Only department leads can manage staff accounts` or `You cannot delete your own account` |
+| 404 | `User not found` for a missing target or oversized ID. Noncanonical IDs fail the route constraint |
+| 409 | `Email already exists` or `User has loan history and cannot be deleted` |
+| 415 | `Unsupported content type.` for nonempty writes without JSON content type |
+| 419 | `CSRF token mismatch.` |
+| 500 | `Failed to retrieve users`, `Internal server error`, `Failed to update user` or `Failed to delete user` |
+
+Application errors use `error`. Framework denials may use `message`. React reads either. The history conflict replaces a generic failure from the old forwarded deletion. Deactivate the account to retain all loans. See [ADR 0016](adr/0016-native-user-management.md) for revocation timing and concurrency.
+
 ### Signed resource requests
 
 Laravel signs the version, HTTP method, path, authenticated user ID, expiration, nonce and SHA-256 body digest with HMAC-SHA-256. Express verifies the signature and checks freshness. A unique nonce prevents a captured request from being accepted twice. Each new submission can carry a different nonce, so repeated user actions still require application-level safeguards.
@@ -698,11 +729,11 @@ Laravel signs the version, HTTP method, path, authenticated user ID, expiration,
 | --- | --- | --- |
 | `GET /api/equipment/{id}/history` | Staff | Equipment loan history |
 | `GET /api/loans/my` | Borrower | Own outstanding loans |
-| `GET /api/users`, `GET /api/loans` | Staff | Administrative reads |
+| `GET /api/loans` | Staff | Administrative reads |
 | `POST /api/loans/checkout` | Staff | Create the checkout |
 | `PATCH /api/loans/{id}/return` | Staff | Return the identified loan |
 
-For the complete list, prefix the paths in the [permission matrix](authorization.md#4-resource-permission-matrix) with `/api` and substitute actual IDs. Exclude all four native equipment operations when checking signed destinations.
+For the complete list, prefix the paths in the [permission matrix](authorization.md#4-resource-permission-matrix) with `/api` and substitute actual IDs. Exclude the four account and four native equipment operations when checking signed destinations.
 
 ## Automated Verification
 
@@ -757,7 +788,8 @@ docker compose --profile test run --build --rm laravel_test php vendor/bin/phpun
 | React inventory | 18 |
 | React interactions | 36 |
 | React equipment management | 38 |
-| **Expected React total** | **229** |
+| React account management | 14 |
+| **React total** | **243** |
 
 The Node.js provider, Sanctum, service and error suites are part of the full 270-test Node.js run. The historical counts below describe the earlier Story 5 versions.
 
@@ -775,7 +807,7 @@ VITE_AUTH_PROVIDER=express npm run test:react
 VITE_AUTH_PROVIDER=laravel npm run test:react
 ```
 
-Vitest uses jsdom and the shared setup in `tests/react/setup.mjs`. The full Story 2 React run passed. The total above sums the individual suite counts. The suites mock authentication calls or HTTP responses, so verify actual server communication separately. The 43 error tests also passed locally.
+Vitest uses jsdom and the shared setup in `tests/react/setup.mjs`. The Story 3 React suite includes 14 account cases across the primary and legacy screens. The suites mock authentication calls or HTTP responses, so verify actual server communication separately. The 43 error tests also passed locally.
 
 Verify both frontend authentication build configurations:
 
@@ -811,6 +843,10 @@ Use `--no-deps` only after the first command has prepared the database. If the s
 The migration service prepares `db_bridge_test`. Express runs `tests/bridge/*.integration.cjs` and Laravel runs `tests/Bridge` against the internal server. Keep both sides on the same test secret. Record these results separately from the normal PHPUnit and Jest runs. The CI workflow shown for Story 6 does not launch this profile.
 
 ### Complete Regression Coverage
+
+#### Sprint 3 user account management
+
+Run the [account checks](../README.md#sprint-3-account-verification). The normal Laravel suite exercises native account requests with forwarding disabled and enabled. The dedicated bridge suite verifies shared account state through checkout options. Express verifier tests still exercise direct requests to its own user routes. These tests do not put them back on the Laravel allowlist.
 
 #### Sprint 3 equipment management
 

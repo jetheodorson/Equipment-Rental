@@ -59,10 +59,6 @@ class AuthBridgeRouteTest extends TestCase
 
         return [
             'equipment history' => ['GET', '/equipment/1/history', $staff],
-            'view users' => ['GET', '/users', $staff],
-            'create user' => ['POST', '/users', $staff],
-            'update user' => ['PUT', '/users/1', $staff],
-            'delete user' => ['DELETE', '/users/1', $staff],
             'personal loans' => ['GET', '/loans/my', $borrower],
             'all loans' => ['GET', '/loans', $staff],
             'active loans' => ['GET', '/loans/active', $staff],

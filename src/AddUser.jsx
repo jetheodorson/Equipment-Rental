@@ -24,10 +24,23 @@ const Users = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
+    if (!formData.name.trim() || !formData.password.trim()) {
+      setMessage("All fields are required");
+      return;
+    }
+    if (new TextEncoder().encode(formData.password).length > 72) {
+      setMessage("Password cannot exceed 72 bytes.");
+      return;
+    }
+
     try {
       await api("/users", {
         method: "POST",
-        body: formData,
+        body: {
+          ...formData,
+          name: formData.name.trim(),
+          email: formData.email.trim(),
+        },
       });
 
       setMessage("User created successfully!");
@@ -53,6 +66,7 @@ const Users = () => {
           <input
             type="text"
             name="name"
+            maxLength={100}
             value={formData.name}
             onChange={handleChange}
             required
@@ -64,6 +78,7 @@ const Users = () => {
           <input
             type="email"
             name="email"
+            maxLength={255}
             value={formData.email}
             onChange={handleChange}
             required

@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuthBridgeController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\EquipmentController;
+use App\Http\Controllers\UserController;
 use App\Http\Middleware\ValidateEquipmentManagementRequest;
 use Illuminate\Support\Facades\Route;
 
@@ -62,16 +63,18 @@ Route::prefix('api')->group(function () {
                     ->where('id', '[1-9][0-9]*');
             });
 
-            // User management.
-            Route::get('/users', AuthBridgeController::class);
+            // Native account management. UserPolicy checks the locked
+            // actor and target before committing each change.
+            Route::middleware('auth:sanctum')->group(function () {
+                Route::get('/users', [UserController::class, 'index']);
+                Route::post('/users', [UserController::class, 'store']);
 
-            Route::post('/users', AuthBridgeController::class);
+                Route::put('/users/{id}', [UserController::class, 'update'])
+                    ->where('id', '[1-9][0-9]*');
 
-            Route::put('/users/{id}', AuthBridgeController::class)
-                ->where('id', '[1-9][0-9]*');
-
-            Route::delete('/users/{id}', AuthBridgeController::class)
-                ->where('id', '[1-9][0-9]*');
+                Route::delete('/users/{id}', [UserController::class, 'destroy'])
+                    ->where('id', '[1-9][0-9]*');
+            });
 
             // Loan management.
             Route::get('/loans', AuthBridgeController::class);

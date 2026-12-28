@@ -1,6 +1,6 @@
 # Equipment Rental — Database Migration Strategy
 
-**Sprint 2 · Issue #22** — The [Laravel baseline](../backend/database/migrations/2026_12_19_044708_establish_equipment_rental_baseline.php) passed fresh installation and adoption tests on isolated MySQL 8 databases. Issue #24 subsequently verified backup restoration and baseline adoption using representative historical records. Adoption of the persistent development database and DreamHost deployment remain pending.
+**Sprint 2 · Issue #22** — The [Laravel baseline](../backend/database/migrations/2026_12_19_044708_establish_equipment_rental_baseline.php) passed fresh installation and adoption tests on isolated MySQL 8 databases. Issue #24 subsequently verified backup restoration and baseline adoption using representative historical records. Issue #27 subsequently completed local adoption. DreamHost deployment remains pending.
 
 **Sprint 2 · Issue #23** — Eloquent models, factories and relationships are implemented for users, equipment and loans. Model compatibility, attribute protection, serialization, CRUD operations and database constraint enforcement passed isolated MySQL testing. No additional schema migrations were required.
 
@@ -13,6 +13,8 @@
 **Sprint 2 · Issue #27** — Laravel adopted the persistent development database and added a separate nonce table. See [the adoption record](#story-6-development-adoption) for counts before and after migration.
 
 **Sprint 3 · Issue #34** — No new migration, backfill or seed changes are required. The [inventory query](authentication.md#equipment-inventory-api) checks related loans with a non-null generated `active_equipment_id`. It leaves historical loans, equipment timestamps and user records intact. Never update stored statuses as part of an inventory read.
+
+**Sprint 3 · Issue #36** — [Native account management](adr/0016-native-user-management.md) uses the existing signed user ID, unique email index and `loans.borrower_id` foreign key. No migration, grant, reseed, hash conversion or backfill is required. Laravel locks the actor and target before writing. The current and requested roles both matter. A duplicate email (1062) or restricted deletion (1451) rolls back the transaction and returns 409. Deactivation retains the borrower and every loan. Compare hash values for equality in isolated tests without copying them into reports.
 
 **Sprint 3 · Issue #35** — Equipment management reuses the adopted tables without a migration, reseed or backfill. The [write service](adr/0015-native-equipment-management.md) wraps each mutation in a transaction with up to three attempts for recognized concurrency failures. Update and delete lock the equipment row before checking loan relationships. The generated active key includes overdue loans until return. Deletion checks every related loan. The unique asset tag index and `ON DELETE RESTRICT` remain authoritative when competing writes reach MySQL.
 
@@ -430,7 +432,7 @@ Laravel authentication has been verified using demonstration accounts representi
 
 The development seeders provide authentication verification accounts without requiring additional Laravel user tables, separate authentication records or changes to the existing account schema.
 
-Laravel now handles equipment inventory and management. Express still supports equipment history, account administration and loan workflows during the transition.
+Laravel handles equipment inventory, equipment writes and account administration. Equipment history and loan operations still use Express during the transition.
 
 Demonstration accounts and shared development passwords must never be provisioned in production.
 
@@ -1140,7 +1142,7 @@ Before completing the authentication and database transition:
 3. Verify that existing user identifiers, account roles and historical loan relationships remain intact.
 4. Distinguish intentional password rehashing from unexpected credential modifications.
 5. Verify role-based authorization and resource ownership restrictions through protected Laravel endpoints.
-6. Verify account activation, deactivation and password modification workflows when Laravel user administration is implemented.
+6. Verify activation, deactivation, credential creation and preservation of existing hashes during profile edits. The edit endpoint does not change passwords.
 7. Confirm session invalidation and account revocation behavior across protected application resources.
 8. Verify production authentication configuration and session storage independently.
 

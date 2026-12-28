@@ -51,7 +51,7 @@ During this transition, the application supports two authentication configuratio
 | Configuration | Available Functionality                                                                                            |
 | ------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Express       | Existing application functionality, including equipment management, borrowing, returns, and account administration |
-| Laravel | Sign-in, browsing, adding, editing and deleting equipment work independently. Equipment history, user administration and loans still require the development bridge. |
+| Laravel | Sign-in, equipment management and user administration work independently. Equipment history, borrower history and loans still require the bridge. |
 
 Express remains the default configuration while the remaining application features are migrated.
 
@@ -504,6 +504,8 @@ Lab Staff can view the user list and manage borrowers. When editing a borrower, 
 | Password | Required                                |
 | Role     | Borrower, Lab Staff, or Department Lead |
 
+Use up to 100 characters for the name and 255 for the email address. A new account starts active. The password must contain visible content and fit within 72 UTF-8 bytes. Some characters take several bytes. Spaces at either end count toward the limit and remain part of the password.
+
 Assign administrative roles only to authorized personnel.
 
 ### 7.2 Editing a User
@@ -521,6 +523,8 @@ Editable account information includes:
 - Assigned role.
 - Active account status.
 
+Editing a profile leaves its password unchanged. If a save succeeds but the list fails to refresh, reload before submitting again. A Department Lead who changes their own role can lose access to this page.
+
 ### 7.3 Deactivating a User
 
 1. Locate the user account.
@@ -537,9 +541,7 @@ Deactivation allows staff to mark an account as inactive without permanently rem
 3. Review the confirmation prompt.
 4. Confirm or cancel the deletion.
 
-Users referenced by existing loan records may be protected from deletion to preserve historical data.
-
-Consider deactivating accounts instead of deleting them when historical records must be maintained.
+Any loan blocks deletion, including an overdue or returned loan. If you see **User has loan history and cannot be deleted**, use **Edit → Account Status → Inactive** to end access and keep the records.
 
 Users cannot delete their own accounts.
 

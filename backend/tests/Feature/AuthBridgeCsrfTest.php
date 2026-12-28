@@ -68,9 +68,6 @@ class AuthBridgeCsrfTest extends TestCase
     public static function resourceProvider(): array
     {
         return [
-            'create user' => ['POST', '/api/users'],
-            'update user' => ['PUT', '/api/users/1'],
-            'delete user' => ['DELETE', '/api/users/1'],
             'checkout equipment' => ['POST', '/api/loans/checkout'],
             'return equipment' => ['PATCH', '/api/loans/1/return'],
         ];
@@ -177,11 +174,11 @@ class AuthBridgeCsrfTest extends TestCase
      * Confirm authenticated read-only bridge requests remain
      * available without CSRF tokens.
      */
-    public function test_user_retrieval_does_not_require_csrf(): void
+    public function test_loan_retrieval_does_not_require_csrf(): void
     {
         $response = $this->call(
             'GET',
-            '/api/users',
+            '/api/loans',
             [],
             [],
             [],

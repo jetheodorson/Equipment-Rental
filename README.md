@@ -12,9 +12,9 @@ Equipment Rental is independently developed and maintained by [James Theodorson]
 
 **Active Development — Laravel Migration**
 
-**Sprint 3 · Story 2 · [Issue #35](https://github.com/jetheodorson/Equipment-Rental/issues/35)** — In Laravel mode, React can list, create, edit and delete equipment with Express stopped. These four native operations share the existing MySQL records. The other 14 protected operations still use the signed bridge, including equipment history, loan workflows and user administration.
+**Sprint 3 · Story 3 · [Issue #36](https://github.com/jetheodorson/Equipment-Rental/issues/36)** — Laravel now handles eight of the 18 protected operations. Staff can list, create, edit and delete eligible accounts and equipment without Express. Nine loan operations and equipment history still use the signed bridge. All 2,493 [local automated tests](#sprint-3-account-verification) passed. GitHub Actions verification is pending.
 
-See the [inventory API](docs/authentication.md#equipment-inventory-api), [equipment management API](docs/authentication.md#equipment-management-api), [write safeguards](docs/adr/0015-native-equipment-management.md) and [local verification](#sprint-3-equipment-management-verification).
+See the [account API](docs/authentication.md#user-management-api), [account safeguards](docs/adr/0016-native-user-management.md), [inventory API](docs/authentication.md#equipment-inventory-api), [equipment management API](docs/authentication.md#equipment-management-api), [write safeguards](docs/adr/0015-native-equipment-management.md) and [local verification](#sprint-3-equipment-management-verification).
 
 The [Laravel database baseline](#database-management) passed isolated tests on both a clean MySQL 8 database and a populated schema built from the original Express migrations.
 
@@ -431,18 +431,18 @@ These accounts are exclusively intended for local development and demonstration 
 
 ## Docker Services
 
-| Service           | Responsibility                     | Host Port     |
-| ----------------- | ---------------------------------- | ------------- |
-| `app`             | Express application                | 3000          |
-| `laravel`         | Laravel application                | 8000          |
-| `db`              | Development MySQL database         | 3306          |
-| `db_test`         | Temporary Laravel testing database | Internal only |
-| `laravel_test`    | Laravel automated testing          | Internal only |
-| `db_express_test` | Temporary Express testing database | Internal only |
-| `test`            | Express automated testing          | Internal only |
-| `db_bridge_test` | Shared disposable MySQL database for bridge tests | Internal only |
+| Service                                         | Responsibility                                    | Host Port     |
+| ----------------------------------------------- | ------------------------------------------------- | ------------- |
+| `app`                                           | Express application                               | 3000          |
+| `laravel`                                       | Laravel application                               | 8000          |
+| `db`                                            | Development MySQL database                        | 3306          |
+| `db_test`                                       | Temporary Laravel testing database                | Internal only |
+| `laravel_test`                                  | Laravel automated testing                         | Internal only |
+| `db_express_test`                               | Temporary Express testing database                | Internal only |
+| `test`                                          | Express automated testing                         | Internal only |
+| `db_bridge_test`                                | Shared disposable MySQL database for bridge tests | Internal only |
 | `laravel_bridge_migrate`, `express_bridge_test` | Bridge schema setup and Express integration tests | Internal only |
-| `express_bridge_server`, `laravel_bridge_test` | Internal Express service and Laravel HTTP tests | Internal only |
+| `express_bridge_server`, `laravel_bridge_test`  | Internal Express service and Laravel HTTP tests   | Internal only |
 
 ### Persistent Volumes
 
@@ -603,18 +603,57 @@ See the [Authentication and API Reference](docs/authentication.md) for complete 
 
 Run these commands from the repository root after configuring both environment files. Compose starts the required test database for each suite. The development services can stay stopped.
 
+### Sprint 3 account verification
+
+All six automated suites passed locally on December 28, 2026. The totals include each suite once. Focused reruns are excluded.
+
+| Suite                      | Tests passed | PHPUnit assertions |
+| -------------------------- | -----------: | -----------------: |
+| Laravel PHPUnit            |        1,422 |             23,723 |
+| Express Jest (16 suites)   |          418 |                  — |
+| Laravel bridge integration |          110 |              3,274 |
+| Express bridge integration |           30 |                  — |
+| Node.js                    |          270 |                  — |
+| React Vitest (8 files)     |          243 |                  — |
+| **Total**                  |    **2,493** |         **26,997** |
+
+The four account routes resolved to `UserController` with active-account checks, Sanctum and the staff gate. The database check after the rejected deletion confirmed that the borrower remained active with two outstanding loans and one returned loan. ESLint and both provider builds also passed.
+
+#### Reproduce the account checks
+
+Issue #36 uses the current MySQL schema and the existing session settings. No migration, reset, reseed, dependency installation or provider change is part of the account release. Use the existing test profiles. Rebuild copied source before testing.
+
+```bash
+docker compose --profile test run --rm --build -T laravel_test php artisan route:list --path=api/users -vv
+docker compose --profile test run --rm --build -T laravel_test php artisan test --filter='UserManagement|UserPolicyTest|UserAuthorizationTest|ActiveAuthenticatedUserTest|AuthBridge|EquipmentManagementConcurrency' --compact
+docker compose --profile test run --rm --build -T laravel_test php vendor/bin/phpunit --no-progress
+docker compose --profile test run --rm --build -T test
+```
+
+Run the [isolated bridge suites](docs/authentication.md#bridge-integration-tests) to verify that native account changes affect Express checkout eligibility. In Git Bash, run the client checks from the repository root.
+
+```bash
+node.exe --test --test-concurrency=1 tests/*.node.mjs
+npm run test:react
+npm run lint
+VITE_AUTH_PROVIDER=laravel npm run build
+VITE_AUTH_PROVIDER=express npm run build
+```
+
+Confirm [the browser workflows](docs/deployment.md#account-management-verification) in separate sessions, then check the pull request for both CI jobs.
+
 ### Sprint 3 equipment management verification
 
 Local checks for #35 passed on December 27, 2026. Check the pull request separately for GitHub Actions results.
 
-| Suite | Local result | PHPUnit assertions |
-| --- | ---: | ---: |
-| Laravel PHPUnit | 1,367 passed | 21,916 |
-| Express Jest | 417 passed in 16 suites | — |
-| Express bridge integration | 30 passed | — |
-| Laravel bridge integration | 109 passed | 3,234 |
-| Node.js utilities | Passed | — |
-| React Vitest | Passed | — |
+| Suite                      |            Local result | PHPUnit assertions |
+| -------------------------- | ----------------------: | -----------------: |
+| Laravel PHPUnit            |            1,367 passed |             21,916 |
+| Express Jest               | 417 passed in 16 suites |                  — |
+| Express bridge integration |               30 passed |                  — |
+| Laravel bridge integration |              109 passed |              3,234 |
+| Node.js utilities          |                  Passed |                  — |
+| React Vitest               |                  Passed |                  — |
 
 The two PHPUnit runs recorded **25,150 assertions**. The full frontend runs passed without recorded counts, so the table omits a combined test total. ESLint and the Vite production build passed.
 
@@ -630,15 +669,15 @@ Browser checks covered both staff roles, hidden borrower controls, duplicate tag
 
 Local results for Story 1 on December 27, 2026. Each suite is counted once. Focused reruns are excluded. Verify GitHub Actions separately on the pull request.
 
-| Suite | Tests passed | PHPUnit assertions |
-| --- | ---: | ---: |
-| Laravel PHPUnit | 1,003 | 13,056 |
-| Express Jest | 401 | — |
-| Express bridge integration | 28 | — |
-| Laravel bridge integration | 98 | 2,756 |
-| Node.js utilities | 270 | — |
-| React Vitest | 182 | — |
-| **Total** | **1,982** | **15,812** |
+| Suite                      | Tests passed | PHPUnit assertions |
+| -------------------------- | -----------: | -----------------: |
+| Laravel PHPUnit            |        1,003 |             13,056 |
+| Express Jest               |          401 |                  — |
+| Express bridge integration |           28 |                  — |
+| Laravel bridge integration |           98 |              2,756 |
+| Node.js utilities          |          270 |                  — |
+| React Vitest               |          182 |                  — |
+| **Total**                  |    **1,982** |         **15,812** |
 
 ESLint and the Vite production build passed. The Laravel total includes 66 new inventory cases. React includes 45 new inventory and editing cases. These are local automated results. They do not establish deployment readiness.
 
@@ -659,15 +698,15 @@ Use `node` in place of `node.exe` outside Windows. Run the [two bridge suites](d
 
 **Story 6 · Issue #27 · December 27, 2026**
 
-| Local suite | Tests passed | PHPUnit assertions |
-| --- | ---: | ---: |
-| Laravel PHPUnit | 940 | 11,533 |
-| Express Jest | 384 | — |
-| Express bridge integration | 28 | — |
-| Laravel bridge integration | 92 | 2,556 |
-| Node.js regression | 270 | — |
-| React Vitest | 137 | — |
-| **Total** | **1,851** | **14,089** |
+| Local suite                | Tests passed | PHPUnit assertions |
+| -------------------------- | -----------: | -----------------: |
+| Laravel PHPUnit            |          940 |             11,533 |
+| Express Jest               |          384 |                  — |
+| Express bridge integration |           28 |                  — |
+| Laravel bridge integration |           92 |              2,556 |
+| Node.js regression         |          270 |                  — |
+| React Vitest               |          137 |                  — |
+| **Total**                  |    **1,851** |         **14,089** |
 
 Both provider runs passed the same 137 React tests, counted once. The 270 Node.js tests include the 43 authentication error cases. The bridge suites run separately from the standard backend suites. See [bridge integration tests](docs/authentication.md#bridge-integration-tests).
 
@@ -678,7 +717,7 @@ ESLint and both Vite builds passed locally. Browser checkout and return each ret
 | Check                                 | Result                              |
 | ------------------------------------- | ----------------------------------- |
 | Laravel / PHPUnit                     | 589 tests with 10,338 assertions    |
-| Laravel authorization (included)       | 396 tests                           |
+| Laravel authorization (included)      | 396 tests                           |
 | Eloquent model testing                | 30 tests passed with 749 assertions |
 | Development seeder testing            | 25 tests passed with 829 assertions |
 | Laravel authentication testing        | 87 tests passed                     |
@@ -1042,15 +1081,15 @@ Both paths validate table properties, column definitions, generated values, inde
 
 ### Existing Database Tables
 
-| Table               | Purpose                                  |
-| ------------------- | ---------------------------------------- |
-| `app_setup`         | Application initialization data          |
-| `equipment`         | Equipment inventory                      |
-| `loans`             | Equipment checkout and return records    |
-| `schema_migrations` | Historical Express SQL migration records |
-| `migrations`        | Laravel baseline and subsequent changes  |
-| `users`             | User accounts and roles                  |
-| `auth_bridge_nonces` | Replay protection for signed requests |
+| Table                | Purpose                                  |
+| -------------------- | ---------------------------------------- |
+| `app_setup`          | Application initialization data          |
+| `equipment`          | Equipment inventory                      |
+| `loans`              | Equipment checkout and return records    |
+| `schema_migrations`  | Historical Express SQL migration records |
+| `migrations`         | Laravel baseline and subsequent changes  |
+| `users`              | User accounts and roles                  |
+| `auth_bridge_nonces` | Replay protection for signed requests    |
 
 ### Eloquent Models and Relationships
 
@@ -1272,7 +1311,10 @@ Branch protection rules are intended to preserve application stability throughou
 - [x] Implement native Laravel inventory and availability for all three roles (#34).
 - Verify permissions and stored results as each remaining resource moves to Laravel.
 - [x] Implement and verify native equipment creation, editing and deletion locally (#35).
-- Migrate user management.
+- [x] Implement native account management (#36).
+- [x] Run the local account, integration and regression suites (#36).
+- [x] Confirm the browser checklist and removal of temporary accounts.
+- [ ] Verify both GitHub Actions jobs on the pull request.
 - Implement checkout and return functionality.
 - Migrate active and overdue loan management.
 - Migrate equipment and borrower history.
@@ -1325,21 +1367,22 @@ The original CIS-272 deployment environment is maintained separately from the in
 
 ## Documentation
 
-| Document                                                   | Description                                                                           |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| [Application Architecture](docs/architecture.md)           | Application architecture and technical design                                         |
-| [Authentication and API Reference](docs/authentication.md) | Authentication architecture, API contracts, security, configuration, and verification |
-| [Role-Based Authorization](docs/authorization.md)          | Permissions, ownership rules, policy mapping and HTTP verification                    |
-| [ADR 0012](docs/adr/0012-laravel-role-based-authorization.md) | Laravel authorization design and integration decisions                             |
-| [ADR 0013](docs/adr/0013-react-laravel-authentication-integration.md) | React integration, signed requests and bridge retirement |
-| [ADR 0014](docs/adr/0014-native-equipment-inventory.md) | Native inventory, active loans and status preservation |
-| [ADR 0015](docs/adr/0015-native-equipment-management.md) | Native equipment writes, loan protection and concurrent edits |
-| [Database Migration Strategy](docs/database-migration.md)  | Database transition and preservation strategy                                         |
-| [Production Deployment Guide](docs/deployment.md)          | DreamHost hosting, deployment, and recovery procedures                                |
-| [User Guide](docs/user-guide.md)                           | Application functionality and role-specific workflows                                 |
-| [UI Design System](docs/ui-design-system.md)               | Shared interface components and styling                                               |
-| [Architectural Decision Records](docs/adr/)                | Historical and current architectural decisions                                        |
-| [Application Screenshots](docs/screenshots/)               | Application interface examples                                                        |
+| Document                                                              | Description                                                                           |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| [Application Architecture](docs/architecture.md)                      | Application architecture and technical design                                         |
+| [Authentication and API Reference](docs/authentication.md)            | Authentication architecture, API contracts, security, configuration, and verification |
+| [Role-Based Authorization](docs/authorization.md)                     | Permissions, ownership rules, policy mapping and HTTP verification                    |
+| [ADR 0012](docs/adr/0012-laravel-role-based-authorization.md)         | Laravel authorization design and integration decisions                                |
+| [ADR 0013](docs/adr/0013-react-laravel-authentication-integration.md) | React integration, signed requests and bridge retirement                              |
+| [ADR 0014](docs/adr/0014-native-equipment-inventory.md)               | Native inventory, active loans and status preservation                                |
+| [ADR 0015](docs/adr/0015-native-equipment-management.md)              | Native equipment writes, loan protection and concurrent edits                         |
+| [ADR 0016](docs/adr/0016-native-user-management.md)                   | Account permissions, credential compatibility and loan history                        |
+| [Database Migration Strategy](docs/database-migration.md)             | Database transition and preservation strategy                                         |
+| [Production Deployment Guide](docs/deployment.md)                     | DreamHost hosting, deployment, and recovery procedures                                |
+| [User Guide](docs/user-guide.md)                                      | Application functionality and role-specific workflows                                 |
+| [UI Design System](docs/ui-design-system.md)                          | Shared interface components and styling                                               |
+| [Architectural Decision Records](docs/adr/)                           | Historical and current architectural decisions                                        |
+| [Application Screenshots](docs/screenshots/)                          | Application interface examples                                                        |
 
 ## Project History
 

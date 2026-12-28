@@ -4,7 +4,7 @@ import { api } from "./api";
 import { useUser } from "./context/UserContext";
 
 const ViewUsers = () => {
-  const { user: currentUser } = useUser();
+  const { user: currentUser, setUser } = useUser();
   const [users, setUsers] = useState([]);
   const [editingId, setEditingId] = useState(null);
   const [editData, setEditData] = useState({});
@@ -51,19 +51,26 @@ const ViewUsers = () => {
     setError("");
 
     try {
+      const profile = {
+        name: editData.name.trim(),
+        email: editData.email.trim(),
+        role: editData.role,
+        is_active: Boolean(editData.is_active),
+      };
+
       await api(`/users/${id}`, {
         method: "PUT",
-        body: {
-          name: editData.name,
-          email: editData.email,
-          role: editData.role,
-          is_active: editData.is_active,
-        },
+        body: profile,
       });
+
+      if (String(currentUser.id) === String(id)) {
+        const { name, email, role, is_active } = profile;
+        setUser(is_active ? { id, name, email, role } : null);
+      }
 
       // Update the React table without reloading
       setUsers((prev) =>
-        prev.map((user) => (user.id === id ? { ...user, ...editData } : user)),
+        prev.map((user) => (user.id === id ? { ...user, ...profile } : user)),
       );
 
       setEditingId(null);
@@ -130,6 +137,7 @@ const ViewUsers = () => {
                   <input
                     type="text"
                     name="name"
+                    maxLength={100}
                     value={editData.name}
                     onChange={handleChange}
                   />
@@ -143,6 +151,7 @@ const ViewUsers = () => {
                   <input
                     type="email"
                     name="email"
+                    maxLength={255}
                     value={editData.email}
                     onChange={handleChange}
                   />
