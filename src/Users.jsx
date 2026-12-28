@@ -73,10 +73,14 @@ function UserForm({
 
     if (!formData.name.trim()) {
       nextErrors.name = "Name is required.";
+    } else if (formData.name.trim().length > 100) {
+      nextErrors.name = "Name cannot exceed 100 characters.";
     }
 
     if (!formData.email.trim()) {
       nextErrors.email = "Email is required.";
+    } else if (formData.email.trim().length > 255) {
+      nextErrors.email = "Email cannot exceed 255 characters.";
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
       nextErrors.email = "Enter a valid email address.";
     } else if (
@@ -92,6 +96,11 @@ function UserForm({
 
     if (!isEditing && !formData.password.trim()) {
       nextErrors.password = "Password is required.";
+    } else if (
+      !isEditing &&
+      new TextEncoder().encode(formData.password).length > 72
+    ) {
+      nextErrors.password = "Password cannot exceed 72 bytes.";
     }
 
     if (!assignableRoles.includes(formData.role)) {
@@ -500,7 +509,7 @@ export default function Users() {
   const { userId } = useParams();
 
   // Authentication through the shared application context.
-  const { user: currentUser } = useUser();
+  const { user: currentUser, setUser } = useUser();
   const role = currentUser?.role;
   const currentUserId = currentUser?.id;
   const [users, setUsers] = useState([]);
@@ -661,6 +670,16 @@ export default function Users() {
 
       setFormMode(null);
       setEditingUser(null);
+
+      if (
+        formMode === "edit" &&
+        String(editingUser.id) === String(currentUserId)
+      ) {
+        const { name, email, role, is_active } = formData;
+        setUser(is_active ? { id: currentUserId, name, email, role } : null);
+        // A role change remounts or reloads the protected view via context.
+        if (!is_active || role !== currentUser.role) return;
+      }
 
       const data = await api("/users");
 
