@@ -15,7 +15,7 @@ Express remains the default provider while Laravel resource routes are under dev
 | Provider | Configuration                | Supported functionality                                          |
 | -------- | ---------------------------- | ---------------------------------------------------------------- |
 | Express  | `VITE_AUTH_PROVIDER=express` | Existing application functionality                               |
-| Laravel | `VITE_AUTH_PROVIDER=laravel` | Sanctum session, native inventory and 17 bridged operations |
+| Laravel | `VITE_AUTH_PROVIDER=laravel` | Sanctum session, native inventory and equipment management, 14 bridged operations |
 
 Only one authentication provider is selected by the React application at a
 time.
@@ -23,7 +23,7 @@ time.
 Express and Laravel maintain independent authentication sessions. A session
 established through one backend does not authenticate requests to the other.
 
-In Laravel mode, React sends resource requests to `/api`. Laravel reads inventory directly and signs the remaining approved operations for Express. The browser uses one session. A failed request never triggers a fallback to an independent Express login.
+In Laravel mode, React sends resource requests to `/api`. Laravel reads and writes equipment directly and signs the remaining approved operations for Express. The browser uses one session. A failed request never triggers a fallback to an independent Express login.
 
 These frontend restrictions do not replace server-side authorization.
 
@@ -569,7 +569,7 @@ An active session alone cannot authorize an operation. The server resolves the a
 
 Story 5 tests use session-backed routes with `auth.active` before route model binding. The public session lookup still allows guests to check whether they are signed in. The login and logout routes retain their CSRF handling. A CSRF failure can return 419 before any resource permission check.
 
-All 18 rental operations require an active account. Laravel authorizes inventory through `EquipmentPolicy::viewAny`. For the other 17, Laravel checks the role and signs the request. Express validates it and applies the resource rules. See [authorization](authorization.md#12-laravel-authorization).
+All 18 rental operations require an active account. Laravel uses `EquipmentPolicy` for the inventory read and three equipment writes. For the other 14 operations, Laravel checks the role and signs the request. Express verifies the request and applies its resource rules. See [authorization](authorization.md#12-laravel-authorization).
 
 ### Resource failures and session recovery
 
@@ -627,7 +627,68 @@ React looks up `/equipment/:equipmentId` in the returned array. A missing item d
 
 #### Preserving status during an edit
 
-Staff submit the existing full `PUT /api/equipment/{id}` payload. A valid `status` remains required. If the selection matches the original display, React adds `"preserve_status": true`. Express keeps the current database value in the same UPDATE. A different selection omits the flag. Omission or Boolean false writes the supplied status. A non-Boolean flag returns 400. Creation is unchanged.
+Compare the final status and condition selections independently with the values shown when the edit form opened. This includes changing a selection and then reverting it. See the [management API](#equipment-management-api) for both flags.
+
+### Equipment management API
+
+Lab Staff and Department Leads use the Laravel session and a valid CSRF token. React requests `GET /sanctum/csrf-cookie` with credentials before each write, decodes the cookie and sends `X-XSRF-TOKEN`. Send `Accept: application/json` and use JSON for nonempty bodies. Use positive decimal IDs without leading zeros. Omit query parameters and method overrides.
+
+| Request | Success | JSON response example |
+| --- | --- | --- |
+| `POST /api/equipment` | 201 | `{"message":"Equipment added successfully","equipmentId":42}` |
+| `PUT /api/equipment/{id}` | 200 | `{"message":"Equipment updated successfully"}` |
+| `DELETE /api/equipment/{id}` | 200 | `{"message":"Equipment deleted successfully"}` |
+
+The creation response includes a numeric ID. React sends DELETE without a body. The following PUT changes only the location of the example inventory item while preserving both selections.
+
+```json
+{
+  "name": "Digital Camera",
+  "asset_tag": "CAM-042",
+  "description": null,
+  "location": "Room 305",
+  "status": "checked_out",
+  "equipment_condition": "good",
+  "preserve_status": true,
+  "preserve_condition": true
+}
+```
+
+| Field | POST and PUT behavior |
+| --- | --- |
+| `name`, `asset_tag` | Required strings, nonempty after trimming. Maximum submitted lengths are 150 and 100 UTF-16 code units respectively. Store trimmed values. Asset tags must be unique. |
+| `description`, `location` | Optional text or null. Omitted and empty values clear the column on PUT. The API trims location before checking its 150-unit limit. React also trims description. |
+| `status` | One of `available`, `checked_out`, `maintenance`, `retired`. POST defaults to `available`. Required on PUT. |
+| `equipment_condition` | One of `excellent`, `good`, `fair`, `poor`, `damaged`. POST defaults to `good`. Required on PUT. |
+| `preserve_status`, `preserve_condition` | PUT only. Boolean true retains the corresponding value at write time. False or omission writes the submitted value. Both fields still require valid selections. POST ignores the flags. |
+
+React sends each flag only when the final selection matches the initial value. IDs, timestamps and loan relationships are outside the writable fields. The server uses the route ID to identify the target.
+
+#### Equipment write errors
+
+Validation and business errors use the JSON `error` field. The client also accepts Laravel's `message` field for authorization failures.
+
+| HTTP | Cause and response |
+| --- | --- |
+| 400 | Unsupported method override or query (`Unsupported resource request.`), malformed JSON (`Invalid JSON request.`) or invalid update (`Invalid equipment data`) |
+| 400 | Creation returns the first applicable field error, listed below. |
+| 401 / 403 | Authentication required, unrecognized role or denied permission |
+| 404 | `Equipment not found` for a missing record on a valid item path |
+| 409 | `Asset tag already exists` |
+| 409 | `Equipment status cannot be changed while an active loan exists.` |
+| 409 | `Equipment has related records and cannot be deleted` |
+| 415 / 419 | `Unsupported content type.` or `CSRF token mismatch.` |
+| 500 | `Failed to add equipment`, `Failed to update equipment` or `Failed to delete equipment`. Diagnostics stay server-side. |
+
+Creation checks identifiers, status, condition, description and location in order.
+
+- `Valid equipment name and asset tag are required`
+- `Invalid equipment status`
+- `Invalid equipment condition`
+- `Description must be text`
+- `Location must be text and no longer than 150 characters`
+
+A failed inventory refresh after a successful POST or PUT does not undo the write. Reload and verify the stored result before submitting again.
 
 ### Signed resource requests
 
@@ -641,7 +702,7 @@ Laravel signs the version, HTTP method, path, authenticated user ID, expiration,
 | `POST /api/loans/checkout` | Staff | Create the checkout |
 | `PATCH /api/loans/{id}/return` | Staff | Return the identified loan |
 
-For the complete list, prefix the paths in the [permission matrix](authorization.md#4-resource-permission-matrix) with `/api` and substitute actual IDs. Exclude the native inventory GET when checking signed destinations.
+For the complete list, prefix the paths in the [permission matrix](authorization.md#4-resource-permission-matrix) with `/api` and substitute actual IDs. Exclude all four native equipment operations when checking signed destinations.
 
 ## Automated Verification
 
@@ -694,8 +755,9 @@ docker compose --profile test run --build --rm laravel_test php vendor/bin/phpun
 | React session context | 28 |
 | React route protection | 70 |
 | React inventory | 18 |
-| React interactions | 27 |
-| **React total** | **182** |
+| React interactions | 36 |
+| React equipment management | 38 |
+| **Expected React total** | **229** |
 
 The Node.js provider, Sanctum, service and error suites are part of the full 270-test Node.js run. The historical counts below describe the earlier Story 5 versions.
 
@@ -713,7 +775,7 @@ VITE_AUTH_PROVIDER=express npm run test:react
 VITE_AUTH_PROVIDER=laravel npm run test:react
 ```
 
-Vitest uses jsdom and the shared setup in `tests/react/setup.mjs`. The Story 1 run passed 182 React cases. The suites mock authentication calls or HTTP responses, so verify actual server communication separately. The 43 error tests also passed locally.
+Vitest uses jsdom and the shared setup in `tests/react/setup.mjs`. The full Story 2 React run passed. The total above sums the individual suite counts. The suites mock authentication calls or HTTP responses, so verify actual server communication separately. The 43 error tests also passed locally.
 
 Verify both frontend authentication build configurations:
 
@@ -750,7 +812,11 @@ The migration service prepares `db_bridge_test`. Express runs `tests/bridge/*.in
 
 ### Complete Regression Coverage
 
-#### Story 6 local results
+#### Sprint 3 equipment management
+
+The [Story 2 results](../README.md#sprint-3-equipment-management-verification) include 30 Express and 109 Laravel bridge integration tests. Both staff roles exercised native equipment writes with forwarding disabled. Cross-backend cases covered checkout and all seven return outcomes.
+
+#### Sprint 2 Story 6 local results
 
 The [local regression summary](../README.md#sprint-2-local-verification) records 1,851 distinct tests and 14,089 PHPUnit assertions. Express bridge integration passed 28 tests. Laravel bridge integration passed 92 tests with 2,556 assertions. Both suites are included in the totals.
 
