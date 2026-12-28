@@ -183,7 +183,7 @@ through the `VITE_AUTH_PROVIDER` environment variable.
 | Authorization | Laravel gates and policies for native routes, Express checks on forwarded requests | Laravel |
 | User management | Native in Laravel mode, also available in direct Express mode | Laravel |
 | Equipment management | Native in Laravel mode, also available in direct Express mode | Laravel |
-| Loan management       | Express                                  | Laravel        |
+| Loan management | Native checkout in Laravel mode, Express for loan reads and returns | Laravel |
 | Database access       | Express and Laravel                      | Laravel        |
 | API health monitoring | Express and Laravel                      | Laravel        |
 
@@ -220,9 +220,19 @@ Release the React changes, native account routes, reduced bridge allowlist and E
 4. Verify borrower denial, staff restrictions, lead-only promotions, self-deletion denial and duplicate-email conflicts. Use a second browser session to check a deactivated account receives 401 on a protected read. Reactivate it and verify the revoked cookie still fails until a fresh login.
 5. Use isolated test data for active, overdue and returned loan conflicts. Confirm deactivation keeps each record and the checkout options exclude inactive or promoted accounts. Run the [automated checks](../README.md#sprint-3-account-verification) and review [rollback](adr/0016-native-user-management.md#rollback).
 
+### Equipment checkout verification
+
+Deploy the [native checkout routes](authentication.md#equipment-checkout-api) and the reduced forwarding allowlist together. Keep Express available for returns and loan reads. No new configuration, migration or seed data is required. Use an isolated disposable database for manual writes. A successful loan permanently links its borrower and equipment, even after return.
+
+1. Inspect `docker compose exec -T laravel php artisan route:list --path=api/loans/checkout -vv`. Check both actions, the web session, CSRF middleware, active-account verification, Sanctum and the staff gate.
+2. In Laravel mode, open `/checkout-equipment` as Lab Staff and a Department Lead in independent browser sessions. In local development, stop only `app` with `docker compose stop app`. Reload the form directly in each window. Dashboard loan lists still need Express.
+3. Confirm options use eligible borrowers, available equipment and the database date plus 14 days. Select the same item in both sessions. Submit once, then submit the stale second form. Expect one 200, one 409 and a single new loan. Check the refreshed options and native inventory. Test a same-day loan, invalid date, inactive target and borrower denial with valid CSRF separately.
+4. Restore Express with `docker compose up -d --build --no-deps app` even if a check fails. Confirm the new loan in staff lists and the selected borrower's My Loans. Verify another borrower cannot see it. Return it through Express and confirm the new inventory condition, status, checkout options and retained history.
+5. Compare results with the [automated checks](../README.md#sprint-3-checkout-verification). Review [rollback](adr/0017-native-equipment-checkout.md#rollback) before release. Never remove real history to undo a test.
+
 ### Bridge retirement before production
 
-Track the [18 resource operations](authorization.md#4-resource-permission-matrix) by method and path. The four equipment and four account operations are native. Equipment history and nine loan operations still require Express.
+Track the [18 resource operations](authorization.md#4-resource-permission-matrix) by method and path. The four equipment operations, four account operations and two checkout operations are native. Equipment history and seven loan operations still require Express.
 
 1. On disposable staging records, check the [inventory contract](authentication.md#equipment-inventory-api) with each role. Confirm guest denial, revoked sessions and correct availability after checkout and return. Compare the stored status and condition before and after editing only the location. Repeat the appropriate checks for each migrated operation.
 2. After all 18 operations have migrated, disable the bridge and remove its credentials from runtime configuration. Confirm no protected operation requires the internal Docker host `app`, a legacy session or a Vite proxy.

@@ -15,7 +15,7 @@ Express remains the default provider while Laravel resource routes are under dev
 | Provider | Configuration                | Supported functionality                                          |
 | -------- | ---------------------------- | ---------------------------------------------------------------- |
 | Express  | `VITE_AUTH_PROVIDER=express` | Existing application functionality                               |
-| Laravel | `VITE_AUTH_PROVIDER=laravel` | Sanctum session, native equipment and account management, 10 bridged operations |
+| Laravel | `VITE_AUTH_PROVIDER=laravel` | Sanctum session, native equipment, accounts and checkout, 8 bridged operations |
 
 Only one authentication provider is selected by the React application at a
 time.
@@ -569,7 +569,7 @@ An active session alone cannot authorize an operation. The server resolves the a
 
 Story 5 tests use session-backed routes with `auth.active` before route model binding. The public session lookup still allows guests to check whether they are signed in. The login and logout routes retain their CSRF handling. A CSRF failure can return 419 before any resource permission check.
 
-All 18 rental operations require an active account. Laravel uses `EquipmentPolicy` for equipment and `UserPolicy` for accounts. For the other 10 operations, Laravel checks the role and signs the request. Express verifies the request and applies its resource rules. See [authorization](authorization.md#12-laravel-authorization).
+All 18 rental operations require an active account. Laravel uses `EquipmentPolicy` for equipment, `UserPolicy` for accounts and `LoanPolicy` for checkout. For the other 8 operations, Laravel checks the role and signs the request. Express verifies the request and applies its resource rules. See [authorization](authorization.md#12-laravel-authorization).
 
 ### Resource failures and session recovery
 
@@ -721,6 +721,47 @@ Creation requires a nonblank password. Laravel hashes the original bytes, includ
 
 Application errors use `error`. Framework denials may use `message`. React reads either. The history conflict replaces a generic failure from the old forwarded deletion. Deactivate the account to retain all loans. See [ADR 0016](adr/0016-native-user-management.md) for revocation timing and concurrency.
 
+### Equipment checkout API
+
+Both endpoints require a current Lab Staff or Department Lead session. Send `Accept: application/json` and credentials. Neither endpoint accepts query parameters. In Laravel mode they run with the bridge disabled. The direct Express provider retains its own session and handlers.
+
+**GET `/api/loans/checkout-options`** takes no body. A 200 response contains two arrays and two MySQL calendar dates. Empty lists are `[]`. The response uses `Cache-Control: no-store`.
+
+```json
+{
+  "equipment": [{"id": 15, "name": "Camera", "asset_tag": "CAM-15"}],
+  "borrowers": [{"id": 9, "name": "Sam", "email": "sam@example.com"}],
+  "today": "2032-02-15",
+  "default_due_date": "2032-02-29"
+}
+```
+
+Equipment must have stored status `available` and no open loan, including overdue loans. Results sort by name then asset tag. Only active borrowers appear, ordered by name then email. Dates and identifiers above are illustrative. The form should use the current response.
+
+**POST `/api/loans/checkout`** requires JSON and the current Sanctum CSRF header. The two IDs are positive JSON integers within the signed MySQL INT range. The due date is a real calendar date in `YYYY-MM-DD` format. Today is valid. The 14-day suggestion is a default with no business-rule maximum. MySQL supplies the checkout timestamp. Extra attributes cannot set the loan ID, return details, timestamps, generated key or equipment status.
+
+```json
+{"equipment_id": 15, "borrower_id": 9, "due_date": "2032-02-29"}
+```
+
+Success returns HTTP 200 with `{"message":"Equipment checked out successfully!"}`. The same commit creates the loan and sets the equipment status to `checked_out`. React refreshes the options after success. A failed refresh does not reverse the checkout.
+
+| HTTP | Response or cause |
+| --- | --- |
+| 400 | `A due date is required for equipment checkout.` or `Due date must be a valid date in YYYY-MM-DD format.` |
+| 400 | `Due date cannot be earlier than today's date.` |
+| 400 | `A valid equipment ID is required.` or `A valid borrower ID is required.` |
+| 400 | `Invalid JSON request.`, `Unexpected request body.` or `Unsupported resource request.` |
+| 401 | `Authentication required` |
+| 403 | Staff permission denied or unrecognized role |
+| 404 | `Equipment not found.` or `Borrower not found.` |
+| 409 | `Equipment is not available.` or `Only active borrowers can receive equipment.` |
+| 415 | `Unsupported content type.` |
+| 419 | `CSRF token mismatch.` |
+| 500 | `An internal server error occurred.` |
+
+Application failures use `error`. Authorization middleware may use `message`. Check the loan list after a lost response before repeating a write. See [ADR 0017](adr/0017-native-equipment-checkout.md) for locking and conflict handling.
+
 ### Signed resource requests
 
 Laravel signs the version, HTTP method, path, authenticated user ID, expiration, nonce and SHA-256 body digest with HMAC-SHA-256. Express verifies the signature and checks freshness. A unique nonce prevents a captured request from being accepted twice. Each new submission can carry a different nonce, so repeated user actions still require application-level safeguards.
@@ -730,10 +771,13 @@ Laravel signs the version, HTTP method, path, authenticated user ID, expiration,
 | `GET /api/equipment/{id}/history` | Staff | Equipment loan history |
 | `GET /api/loans/my` | Borrower | Own outstanding loans |
 | `GET /api/loans` | Staff | Administrative reads |
-| `POST /api/loans/checkout` | Staff | Create the checkout |
+| `GET /api/loans/active` | Staff | Outstanding loans |
+| `GET /api/loans/overdue` | Staff | Overdue loans |
+| `GET /api/loans/borrower/{borrower_id}` | Staff | Borrower outstanding loans |
+| `GET /api/loans/borrower/history/{borrower_id}` | Staff | Borrower history |
 | `PATCH /api/loans/{id}/return` | Staff | Return the identified loan |
 
-For the complete list, prefix the paths in the [permission matrix](authorization.md#4-resource-permission-matrix) with `/api` and substitute actual IDs. Exclude the four account and four native equipment operations when checking signed destinations.
+The allowlist now contains seven GET operations and one PATCH. Laravel rejects both checkout destinations before signing. See the [full permission matrix](authorization.md#4-resource-permission-matrix) for all 18 operations.
 
 ## Automated Verification
 
@@ -843,6 +887,10 @@ Use `--no-deps` only after the first command has prepared the database. If the s
 The migration service prepares `db_bridge_test`. Express runs `tests/bridge/*.integration.cjs` and Laravel runs `tests/Bridge` against the internal server. Keep both sides on the same test secret. Record these results separately from the normal PHPUnit and Jest runs. The CI workflow shown for Story 6 does not launch this profile.
 
 ### Complete Regression Coverage
+
+#### Sprint 3 equipment checkout
+
+Run the [checkout checks](../README.md#sprint-3-checkout-verification). The native suites verify the real session routes, role changes during lock waits, duplicate requests and transaction rollback. The [React suite](../tests/react/EquipmentCheckout.vitest.jsx) exercises the shared API and CSRF client with mocked HTTP responses. The shared database suites verify borrower and staff visibility and actual Express returns.
 
 #### Sprint 3 user account management
 

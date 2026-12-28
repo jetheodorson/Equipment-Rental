@@ -129,7 +129,7 @@ class LoanBridgeIntegrationTest extends BridgeTestCase
 
     /**
      * Verify native Laravel inventory reflects equipment changes
-     * performed through the transitional Express backend.
+     * from native checkout and bridged returns.
      */
     private function assertInventoryStatus(string $expectedStatus): void
     {
@@ -156,7 +156,7 @@ class LoanBridgeIntegrationTest extends BridgeTestCase
                 $item['status']
             );
         } finally {
-            // Restore forwarding for subsequent checkout and return operations.
+            // Restore forwarding for subsequent reads and returns.
             config(['auth_bridge.enabled' => $bridgeEnabled]);
         }
     }
@@ -711,7 +711,7 @@ class LoanBridgeIntegrationTest extends BridgeTestCase
 
     /**
      * Capture equipment attributes as displayed by native Laravel
-     * inventory before a subsequent Express loan operation.
+     * inventory before a subsequent loan operation.
      */
     private function equipmentEditPayload(): array
     {
@@ -738,16 +738,16 @@ class LoanBridgeIntegrationTest extends BridgeTestCase
 
     /**
      * Verify native Laravel modifications preserve checkout
-     * changes committed through Express after an edit form opens.
+     * changes committed through Laravel after an edit form opens.
      */
-    public function test_native_update_preserves_express_checkout(): void
+    public function test_native_update_preserves_later_checkout(): void
     {
         // Capture the equipment before checkout.
         $payload = $this->equipmentEditPayload();
 
         $this->assertSame('available', $payload['status']);
 
-        // Complete checkout through the authenticated Express bridge.
+        // Complete the native checkout after opening the edit form.
         $loanId = $this->checkoutEquipment();
 
         $this->assertInventoryStatus('checked_out');
@@ -891,9 +891,9 @@ class LoanBridgeIntegrationTest extends BridgeTestCase
 
     /**
      * Verify native Laravel rejects conflicting equipment changes
-     * while an Express-created checkout remains active.
+     * while a Laravel-created checkout remains active.
      */
-    public function test_native_management_protects_express_active_loans(): void
+    public function test_native_management_protects_active_loans(): void
     {
         $loanId = $this->checkoutEquipment();
 
@@ -924,7 +924,7 @@ class LoanBridgeIntegrationTest extends BridgeTestCase
                 'error' => 'Equipment status cannot be changed while an active loan exists.',
             ]);
 
-            // Reject deletion while the Express checkout remains active.
+            // Reject deletion while the checkout remains active.
             $this->deleteJson("/api/equipment/{$this->equipmentId}")
                 ->assertConflict()
                 ->assertExactJson([

@@ -1,8 +1,8 @@
 # Equipment Rental — Authorization
 
-**Sprint 3 · Story 3 · [Issue #36](https://github.com/jetheodorson/Equipment-Rental/issues/36)**
+**Sprint 3 · Story 4 · [Issue #37](https://github.com/jetheodorson/Equipment-Rental/issues/37)**
 
-Laravel handles [inventory](authentication.md#equipment-inventory-api), [equipment management](authentication.md#equipment-management-api) and [account management](authentication.md#user-management-api) directly. Express enforces the resource rules for the 10 forwarded operations, including equipment loan history.
+Laravel handles [inventory](authentication.md#equipment-inventory-api), [equipment management](authentication.md#equipment-management-api), [account management](authentication.md#user-management-api) and [checkout](authentication.md#equipment-checkout-api) directly. Express enforces the resource rules for the 8 forwarded operations, including equipment loan history.
 
 - [Express endpoints and corresponding Laravel policy abilities](#4-resource-permission-matrix)
 - [Laravel request handling and policy rules](#12-laravel-authorization)
@@ -432,8 +432,9 @@ The existing checkout workflow additionally requires:
 - A valid due date.
 - A due date that does not precede the checkout calendar date.
 
-The existing implementation verifies equipment availability and borrower
-eligibility within a database transaction using row-level locking.
+Both native routes require `auth.active`, `auth:sanctum` and `access-staff`. The Form Request uses `LoanPolicy::viewCheckoutOptions` for GET and `LoanPolicy::checkout` for POST. Borrowers cannot list eligible accounts or submit a checkout, even for themselves.
+
+The service locks the equipment and both accounts before writing. It checks the current actor again with `LoanPolicy`. A disabled or deleted actor loses the session (401). A demoted actor receives 403. A missing borrower returns 404 and a borrower who became inactive or changed role returns 409. An existing overdue loan blocks that item until return. Existing loans on other items do not disqualify a borrower.
 
 Authorization and checkout eligibility are separate requirements.
 Successful authorization does not guarantee that a checkout operation
@@ -730,7 +731,7 @@ docker compose --profile test run --build --rm laravel_test php vendor/bin/phpun
 docker compose --profile test run --build --rm laravel_test php artisan route:list -vv
 ```
 
-Check the 18 resource method and path pairs against section 4. Expect four operations each on `EquipmentController` and `UserController`, plus ten on `AuthBridgeController`. Exclude implicit HEAD registrations. The temporary `/api/testing` routes remain confined to tests.
+Check the 18 resource method and path pairs against section 4. Expect four operations each on `EquipmentController` and `UserController`, two on `EquipmentCheckoutController` and eight on `AuthBridgeController`. Exclude implicit HEAD registrations. The temporary `/api/testing` routes remain confined to tests.
 
 To focus on the personal loan query and its HTTP behavior, run the following command.
 
@@ -744,7 +745,7 @@ docker compose --profile test run --build --rm laravel_test php vendor/bin/phpun
 | --- | --- |
 | 1–3 · Existing permissions | Sections 2–5 document the original roles and all 18 operations. The enum and policy tests check compatibility. |
 | 4 · Laravel authorization mechanisms | Section 12 identifies the middleware, gates, policies and borrower query. |
-| 5 · Protected endpoints | Equipment and account operations use native policies. Keep active-session and role checks for every remaining migration. |
+| 5 · Protected endpoints | Equipment, account and checkout operations use native policies. Keep active-session and role checks for every remaining migration. |
 | 6–8 · Three application roles | The gate, policy and HTTP matrices exercise allowed and denied operations for each role. |
 | 9 · Borrower privacy | The query and HTTP tests verify separate borrowers, outstanding items, field selection and rejected identity overrides. |
 | 10–11 · Server-side restrictions | Direct HTTP tests exercise staff and administrative decisions independently of React. Production writes still require the checks in section 14. |
