@@ -191,6 +191,37 @@ describe("User Management CRUD Tests", () => {
     jest.clearAllMocks();
   });
 
+  test("Laravel bcrypt credentials work in Express without a database rewrite", async () => {
+    const user = {
+      id: 900,
+      name: "PHP Account",
+      email: "php-account@example.com",
+      password_hash:
+        "$2y$12$4i4JcXkgShbykDF0Uydax.7JzuGNjnV/aNzO0D2s1jOwqjvXhVy46",
+      role: "borrower",
+      is_active: 1,
+    };
+    const original = user.password_hash;
+    mockUsers.push(user);
+    try {
+      const login = await request(app).post("/login").send({
+        email: user.email,
+        password: "CompatibilityTest123!",
+      });
+      expect(login.status).toBe(200);
+      expect(login.body.user.id).toBe(user.id);
+      expect(login.body.user).not.toHaveProperty("password_hash");
+      const denied = await request(app).post("/login").send({
+        email: user.email,
+        password: "Incorrect!",
+      });
+      expect(denied.status).toBe(401);
+      expect(user.password_hash).toBe(original);
+    } finally {
+      mockUsers = mockUsers.filter((entry) => entry.id !== user.id);
+    }
+  });
+
   test("POST /users - Create user", async () => {
     const response = await agent.post("/users").send({
       name: "Jest Test User",
