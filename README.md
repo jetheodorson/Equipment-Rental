@@ -12,9 +12,9 @@ Equipment Rental is independently developed and maintained by [James Theodorson]
 
 **Active Development — Laravel Migration**
 
-**Sprint 3 · Story 1 · [Issue #34](https://github.com/jetheodorson/Equipment-Rental/issues/34)** — In Laravel mode, React loads inventory from `GET /api/equipment`. Laravel reads MySQL directly and checks for active loans before displaying an item as available. The other 17 protected resource operations still use the signed Express bridge. React and MySQL remain in place.
+**Sprint 3 · Story 2 · [Issue #35](https://github.com/jetheodorson/Equipment-Rental/issues/35)** — In Laravel mode, React can list, create, edit and delete equipment with Express stopped. These four native operations share the existing MySQL records. The other 14 protected operations still use the signed bridge, including equipment history, loan workflows and user administration.
 
-See the [inventory API](docs/authentication.md#equipment-inventory-api), [availability rules](docs/adr/0014-native-equipment-inventory.md) and [local verification](#sprint-3-inventory-verification).
+See the [inventory API](docs/authentication.md#equipment-inventory-api), [equipment management API](docs/authentication.md#equipment-management-api), [write safeguards](docs/adr/0015-native-equipment-management.md) and [local verification](#sprint-3-equipment-management-verification).
 
 The [Laravel database baseline](#database-management) passed isolated tests on both a clean MySQL 8 database and a populated schema built from the original Express migrations.
 
@@ -603,6 +603,29 @@ See the [Authentication and API Reference](docs/authentication.md) for complete 
 
 Run these commands from the repository root after configuring both environment files. Compose starts the required test database for each suite. The development services can stay stopped.
 
+### Sprint 3 equipment management verification
+
+Local checks for #35 passed on December 27, 2026. Check the pull request separately for GitHub Actions results.
+
+| Suite | Local result | PHPUnit assertions |
+| --- | ---: | ---: |
+| Laravel PHPUnit | 1,367 passed | 21,916 |
+| Express Jest | 417 passed in 16 suites | — |
+| Express bridge integration | 30 passed | — |
+| Laravel bridge integration | 109 passed | 3,234 |
+| Node.js utilities | Passed | — |
+| React Vitest | Passed | — |
+
+The two PHPUnit runs recorded **25,150 assertions**. The full frontend runs passed without recorded counts, so the table omits a combined test total. ESLint and the Vite production build passed.
+
+The standard Laravel run includes 385 equipment management cases. To rerun those tests from the repository root, use the isolated test profile.
+
+```bash
+docker compose --profile test run --rm --build -T laravel_test php artisan test --filter='EquipmentManagement' --compact
+```
+
+Browser checks covered both staff roles, hidden borrower controls, duplicate tags and blocked deletion for active and completed loans. With Express stopped, Lab Staff created, edited and deleted a temporary item and verified the results after reloading. After Express restarted, the dashboard and equipment history loaded again. See the [verification procedure](docs/deployment.md#equipment-management-verification).
+
 ### Sprint 3 inventory verification
 
 Local results for Story 1 on December 27, 2026. Each suite is counted once. Focused reruns are excluded. Verify GitHub Actions separately on the pull request.
@@ -630,7 +653,7 @@ npm run lint
 npm run build
 ```
 
-Use `node` in place of `node.exe` outside Windows. Run the [two bridge suites](docs/authentication.md#bridge-integration-tests) separately. Their shared database verifies that Express writes are visible to native Laravel reads.
+Use `node` in place of `node.exe` outside Windows. Run the [two bridge suites](docs/authentication.md#bridge-integration-tests) separately. Their shared database verifies that Laravel edits preserve Express checkout and return outcomes.
 
 ### Sprint 2 local verification
 
@@ -874,7 +897,7 @@ npm run test:auth-errors
 
 The standalone Node.js run passed 270 tests, including 43 for authentication error handling. The individual scripts above cover selected suites. Use the wildcard command to run all Node.js regression files.
 
-The local Vitest run passed 182 tests, including 45 inventory tests. See the [suite breakdown](docs/authentication.md#frontend-authentication-tests).
+The React regression suite passed. See the [suite breakdown](docs/authentication.md#frontend-authentication-tests) for inventory, editing and management coverage.
 
 ### Code Quality and Production Build
 
@@ -1248,7 +1271,7 @@ Branch protection rules are intended to preserve application stability throughou
 
 - [x] Implement native Laravel inventory and availability for all three roles (#34).
 - Verify permissions and stored results as each remaining resource moves to Laravel.
-- Migrate equipment creation, editing and deletion (#35).
+- [x] Implement and verify native equipment creation, editing and deletion locally (#35).
 - Migrate user management.
 - Implement checkout and return functionality.
 - Migrate active and overdue loan management.
@@ -1310,6 +1333,7 @@ The original CIS-272 deployment environment is maintained separately from the in
 | [ADR 0012](docs/adr/0012-laravel-role-based-authorization.md) | Laravel authorization design and integration decisions                             |
 | [ADR 0013](docs/adr/0013-react-laravel-authentication-integration.md) | React integration, signed requests and bridge retirement |
 | [ADR 0014](docs/adr/0014-native-equipment-inventory.md) | Native inventory, active loans and status preservation |
+| [ADR 0015](docs/adr/0015-native-equipment-management.md) | Native equipment writes, loan protection and concurrent edits |
 | [Database Migration Strategy](docs/database-migration.md)  | Database transition and preservation strategy                                         |
 | [Production Deployment Guide](docs/deployment.md)          | DreamHost hosting, deployment, and recovery procedures                                |
 | [User Guide](docs/user-guide.md)                           | Application functionality and role-specific workflows                                 |

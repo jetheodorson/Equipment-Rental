@@ -55,7 +55,22 @@ Use the returned `status` for the badge, status filter and totals. Laravel inclu
 
 Search name, asset tag, description and location locally. Treat a null description or location as empty text. Preserve response order. Use **No equipment found.** for empty results and **Equipment not found.** for a missing detail record. Only staff see editing, deletion and history controls.
 
-The [edit contract](authentication.md#preserving-status-during-an-edit) protects a stored status when the selection is unchanged. Compare the final selection with its initial value, including when a user changes the selection and then changes it back.
+### Equipment management forms
+
+Use the same form for **Add Equipment** and **Edit Equipment**. Limit name, asset tag and location to 150, 100 and 150 characters respectively. Trim submitted text. Compare asset tags without regard to case and exclude the current item. Mark invalid inputs with `aria-invalid` and connect each message through `aria-describedby`. Keep server validation authoritative.
+
+Compare each final selection with its initial display, including a selection changed and then reverted. The [edit contract](authentication.md#equipment-management-api) defines two independent Boolean flags.
+
+| Final edit | Send on PUT |
+| --- | --- |
+| Neither selection changed | Both `preserve_status` and `preserve_condition` set to true |
+| Only status changed | `preserve_condition` set to true |
+| Only condition changed | `preserve_status` set to true |
+| Both changed | Omit both flags |
+
+Omit both flags on creation. Disable controls during submission. On a failed save, keep the form values and display the server error. On a successful save followed by a failed refresh, direct the user to reload before resubmitting.
+
+The **Delete Equipment** dialog identifies the item by name and tag and focuses **Cancel**. Confirmation sends a bodyless DELETE. Remove only the matching row after success. Cancellation and conflicts leave the list intact.
 
 ## Typography
 
@@ -442,7 +457,7 @@ npm run test:auth-errors
 npm run test:react
 ```
 
-For focused inventory checks, run `npm run test:react -- tests/react/EquipmentInventory.vitest.jsx tests/react/EquipmentInteractions.vitest.jsx`. The first suite exercises the API client with mocked HTTP responses. The second mocks the client and checks user interactions, submitted payloads and refresh feedback.
+Run `npm run test:react -- tests/react/EquipmentInventory.vitest.jsx tests/react/EquipmentInteractions.vitest.jsx tests/react/EquipmentManagement.vitest.jsx`. Inventory and management tests use the real API client with mocked HTTP responses. Interaction tests mock the client and check form behavior, filtering and request payloads.
 
 The Express integration suite also runs in CI. For local database-dependent tests, verify that the environment points to a disposable test database before running `npm test -- --runInBand`. See the [README](../README.md) for environment setup.
 
