@@ -181,7 +181,7 @@ through the `VITE_AUTH_PROVIDER` environment variable.
 | Authentication        | Express default, Laravel opt-in          | Laravel        |
 | Session management    | Express SQLite and Laravel file sessions | Laravel        |
 | Authorization | Laravel gates and policies for native routes, Express checks on forwarded requests | Laravel |
-| User management       | Express                                  | Laravel        |
+| User management | Native in Laravel mode, also available in direct Express mode | Laravel |
 | Equipment management | Native in Laravel mode, also available in direct Express mode | Laravel |
 | Loan management       | Express                                  | Laravel        |
 | Database access       | Express and Laravel                      | Laravel        |
@@ -210,9 +210,19 @@ Issue #35 requires no schema change. Release the React form and both compatible 
 3. Restore Express with `docker compose up -d --build --no-deps app` even if a check fails. Verify the staff dashboard and equipment history. Use temporary test records to check duplicate asset tags and deletion conflicts for active and returned loans (409).
 4. Verify borrower controls are hidden and direct writes with valid CSRF credentials return 403. Use the isolated integration tests to check stale edits after checkout and return. Rehearse the [rollback procedure](adr/0015-native-equipment-management.md#rollback) before release.
 
+### Account management verification
+
+Release the React changes, native account routes, reduced bridge allowlist and Express login compatibility together. No schema change is required. Keep the configured Laravel bcrypt driver and production cost. Use disposable accounts and keep a separate working lead.
+
+1. Inspect `docker compose exec -T laravel php artisan route:list --path=api/users -vv`. Confirm the four actions belong to `UserController`, with web sessions, active-account verification, Sanctum and the staff gate.
+2. In Laravel mode, open **Users** as Lab Staff. Stop only the development Express service with `docker compose stop app`. Create, edit, deactivate, reactivate and delete a temporary borrower without history. Reload after each save. Check the six list fields and CSRF initialization before writes. The history panel and dashboard still depend on Express.
+3. Restore Express even after a failed check with `docker compose up -d --build --no-deps app`. Confirm the dashboard and history panel recover. Test login for a Laravel-created account separately in direct Express mode, then return to Laravel mode.
+4. Verify borrower denial, staff restrictions, lead-only promotions, self-deletion denial and duplicate-email conflicts. Use a second browser session to check a deactivated account receives 401 on a protected read. Reactivate it and verify the revoked cookie still fails until a fresh login.
+5. Use isolated test data for active, overdue and returned loan conflicts. Confirm deactivation keeps each record and the checkout options exclude inactive or promoted accounts. Run the [automated checks](../README.md#sprint-3-account-verification) and review [rollback](adr/0016-native-user-management.md#rollback).
+
 ### Bridge retirement before production
 
-Track the [18 resource operations](authorization.md#4-resource-permission-matrix) by method and path. Four equipment operations are native. The other 14 still need Express, including equipment history, user management and checkout options. The current application still requires the bridge for a complete workflow.
+Track the [18 resource operations](authorization.md#4-resource-permission-matrix) by method and path. The four equipment and four account operations are native. Equipment history and nine loan operations still require Express.
 
 1. On disposable staging records, check the [inventory contract](authentication.md#equipment-inventory-api) with each role. Confirm guest denial, revoked sessions and correct availability after checkout and return. Compare the stored status and condition before and after editing only the location. Repeat the appropriate checks for each migrated operation.
 2. After all 18 operations have migrated, disable the bridge and remove its credentials from runtime configuration. Confirm no protected operation requires the internal Docker host `app`, a legacy session or a Vite proxy.

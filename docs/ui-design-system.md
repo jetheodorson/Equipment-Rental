@@ -55,6 +55,12 @@ Use the returned `status` for the badge, status filter and totals. Laravel inclu
 
 Search name, asset tag, description and location locally. Treat a null description or location as empty text. Preserve response order. Use **No equipment found.** for empty results and **Equipment not found.** for a missing detail record. Only staff see editing, deletion and history controls.
 
+### Account management forms
+
+Use **Users** for the directory and the shared create and edit form. The [account API](authentication.md#user-management-api) returns numeric status flags. Show **Active** or **Inactive** and send a boolean on edits. Show the password field only on creation. Preserve entered password spaces. Validate byte length separately from the name and email character limits.
+
+Lab Staff can view staff rows but only manage borrowers. Show privileged roles only to Department Leads. Disable self-deletion, identify the target in the confirmation dialog and retain the row after cancellation or a conflict. When a user edits their own profile, refresh their identity in context or clear it on self-deactivation. Keep account details visible if the separate history request fails.
+
 ### Equipment management forms
 
 Use the same form for **Add Equipment** and **Edit Equipment**. Limit name, asset tag and location to 150, 100 and 150 characters respectively. Trim submitted text. Compare asset tags without regard to case and exclude the current item. Mark invalid inputs with `aria-invalid` and connect each message through `aria-describedby`. Keep server validation authoritative.
