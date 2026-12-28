@@ -34,7 +34,6 @@ class AuthBridgeEndpointTest extends TestCase
     {
         return [
             'equipment history' => ['GET', '/equipment/42/history'],
-            'view users' => ['GET', '/users'],
             'view loans' => ['GET', '/loans'],
             'personal loans' => ['GET', '/loans/my'],
             'active loans' => ['GET', '/loans/active'],
@@ -42,11 +41,8 @@ class AuthBridgeEndpointTest extends TestCase
             'checkout options' => ['GET', '/loans/checkout-options'],
             'borrower loans' => ['GET', '/loans/borrower/42'],
             'borrower history' => ['GET', '/loans/borrower/history/42'],
-            'create user' => ['POST', '/users'],
             'checkout equipment' => ['POST', '/loans/checkout'],
-            'update user' => ['PUT', '/users/42'],
             'return equipment' => ['PATCH', '/loans/42/return'],
-            'delete user' => ['DELETE', '/users/42'],
         ];
     }
 
@@ -71,6 +67,10 @@ class AuthBridgeEndpointTest extends TestCase
     {
         return [
             // Migrated native Laravel resource endpoints.
+            'view users' => ['GET', '/users'],
+            'create user' => ['POST', '/users'],
+            'update user' => ['PUT', '/users/42'],
+            'delete user' => ['DELETE', '/users/42'],
             'native equipment inventory' => ['GET', '/equipment'],
             'native equipment creation' => ['POST', '/equipment'],
             'native equipment modification' => ['PUT', '/equipment/42'],
@@ -86,14 +86,14 @@ class AuthBridgeEndpointTest extends TestCase
             'unknown resource' => ['GET', '/unknown'],
 
             // Unsupported HTTP methods.
-            'HEAD' => ['HEAD', '/users'],
-            'OPTIONS' => ['OPTIONS', '/users'],
-            'TRACE' => ['TRACE', '/users'],
-            'CONNECT' => ['CONNECT', '/users'],
-            'lowercase method' => ['get', '/users'],
-            'mixed capitalization' => ['Get', '/users'],
-            'empty method' => ['', '/users'],
-            'method whitespace' => [' GET ', '/users'],
+            'HEAD' => ['HEAD', '/loans'],
+            'OPTIONS' => ['OPTIONS', '/loans'],
+            'TRACE' => ['TRACE', '/loans'],
+            'CONNECT' => ['CONNECT', '/loans'],
+            'lowercase method' => ['get', '/loans'],
+            'mixed capitalization' => ['Get', '/loans'],
+            'empty method' => ['', '/loans'],
+            'method whitespace' => [' GET ', '/loans'],
 
             // Incorrect method and endpoint combinations.
             'delete equipment collection' => ['DELETE', '/equipment'],

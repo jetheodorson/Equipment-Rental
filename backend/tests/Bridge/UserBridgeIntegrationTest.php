@@ -10,6 +10,31 @@ class UserBridgeIntegrationTest extends BridgeTestCase
 {
     private array $createdEmails = [];
 
+    public function test_native_account_changes_control_bridged_checkout_options(): void
+    {
+        $this->authenticateUser('department_lead');
+        $data = $this->userPayload('borrower');
+        $id = $this->postJson('/api/users', $data)->assertCreated()->json('userId');
+        unset($data['password']);
+
+        foreach ([['borrower', true], ['borrower', false], ['lab_staff', true], ['borrower', true]] as [$role, $active]) {
+            $data['role'] = $role;
+            $data['is_active'] = $active;
+            $this->putJson("/api/users/{$id}", $data)->assertOk();
+            $options = $this->call('GET', '/api/loans/checkout-options', [], [], [],
+                ['HTTP_ACCEPT' => 'application/json'], '')->assertOk();
+            $this->assertSame(
+                $active && $role === 'borrower',
+                in_array($id, array_column($options->json('borrowers'), 'id'), true)
+            );
+        }
+
+        $this->deleteJson("/api/users/{$id}")->assertOk();
+        $options = $this->call('GET', '/api/loans/checkout-options', [], [], [],
+            ['HTTP_ACCEPT' => 'application/json'], '')->assertOk();
+        $this->assertNotContains($id, array_column($options->json('borrowers'), 'id'));
+    }
+
     protected function tearDown(): void
     {
         try {
