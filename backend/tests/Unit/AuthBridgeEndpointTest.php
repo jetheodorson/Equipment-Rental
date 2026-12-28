@@ -38,10 +38,8 @@ class AuthBridgeEndpointTest extends TestCase
             'personal loans' => ['GET', '/loans/my'],
             'active loans' => ['GET', '/loans/active'],
             'overdue loans' => ['GET', '/loans/overdue'],
-            'checkout options' => ['GET', '/loans/checkout-options'],
             'borrower loans' => ['GET', '/loans/borrower/42'],
             'borrower history' => ['GET', '/loans/borrower/history/42'],
-            'checkout equipment' => ['POST', '/loans/checkout'],
             'return equipment' => ['PATCH', '/loans/42/return'],
         ];
     }
@@ -75,6 +73,8 @@ class AuthBridgeEndpointTest extends TestCase
             'native equipment creation' => ['POST', '/equipment'],
             'native equipment modification' => ['PUT', '/equipment/42'],
             'native equipment deletion' => ['DELETE', '/equipment/42'],
+            'checkout options' => ['GET', '/loans/checkout-options'],
+            'checkout equipment' => ['POST', '/loans/checkout'],
             // Authentication and unrelated endpoints.
             'root' => ['GET', '/'],
             'login' => ['POST', '/login'],

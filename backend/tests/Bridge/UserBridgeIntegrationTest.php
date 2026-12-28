@@ -10,7 +10,7 @@ class UserBridgeIntegrationTest extends BridgeTestCase
 {
     private array $createdEmails = [];
 
-    public function test_native_account_changes_control_bridged_checkout_options(): void
+    public function test_native_account_changes_control_native_checkout_options(): void
     {
         $this->authenticateUser('department_lead');
         $data = $this->userPayload('borrower');

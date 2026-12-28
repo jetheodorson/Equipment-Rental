@@ -187,17 +187,17 @@ class AuthBridgeForwarderTest extends TestCase
             '*' => Http::response(['id' => 1], 201),
         ]);
 
-        $body = '{"equipment_id": 2, "borrower_id": 7}';
+        $body = '{"condition": "good", "notes": "Test"}';
 
         $response = $this->forwarder->forward(
-            $this->createRequest('POST', '/loans/checkout', $body),
-            '/loans/checkout'
+            $this->createRequest('PATCH', '/loans/7/return', $body),
+            '/loans/7/return'
         );
 
         $this->assertSame(201, $response->getStatusCode());
 
         Http::assertSent(function (ClientRequest $request) use ($body): bool {
-            return $request->method() === 'POST'
+            return $request->method() === 'PATCH'
                 && $request->body() === $body
                 && $request->hasHeader('Content-Type', 'application/json');
         });
@@ -346,6 +346,8 @@ class AuthBridgeForwarderTest extends TestCase
     public static function migratedResourceProvider(): array
     {
         return [
+            'Native checkout options' => ['GET', '/loans/checkout-options', ''],
+            'Native checkout' => ['POST', '/loans/checkout', '{}'],
             'Native user listing' => ['GET', '/users', ''],
             'Native user creation' => ['POST', '/users', '{}'],
             'Native user modification' => ['PUT', '/users/42', '{}'],
@@ -437,8 +439,8 @@ class AuthBridgeForwarderTest extends TestCase
         Http::fake();
 
         $response = $this->forwarder->forward(
-            $this->createRequest('POST', '/loans/checkout', '{"name":'),
-            '/loans/checkout'
+            $this->createRequest('PATCH', '/loans/7/return', '{"condition":'),
+            '/loans/7/return'
         );
 
         $this->assertSame(400, $response->getStatusCode());
@@ -458,9 +460,9 @@ class AuthBridgeForwarderTest extends TestCase
         Http::fake();
 
         $request = $this->createRequest(
-            'POST',
-            '/loans/checkout',
-            'name=Borrower'
+            'PATCH',
+            '/loans/7/return',
+            'condition=good'
         );
 
         $request->headers->set(
@@ -468,7 +470,7 @@ class AuthBridgeForwarderTest extends TestCase
             'application/x-www-form-urlencoded'
         );
 
-        $response = $this->forwarder->forward($request, '/loans/checkout');
+        $response = $this->forwarder->forward($request, '/loans/7/return');
 
         $this->assertSame(415, $response->getStatusCode());
 
@@ -763,11 +765,11 @@ class AuthBridgeForwarderTest extends TestCase
 
         $response = $this->forwarder->forward(
             $this->createRequest(
-                'POST',
-                '/loans/checkout',
-                '{"equipment_id":2}'
+                'PATCH',
+                '/loans/7/return',
+                '{"condition":"good"}'
             ),
-            '/loans/checkout'
+            '/loans/7/return'
         );
 
         $this->assertSame(502, $response->getStatusCode());
