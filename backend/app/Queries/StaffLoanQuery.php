@@ -2,6 +2,7 @@
 
 namespace App\Queries;
 
+use App\Models\Equipment;
 use App\Models\Loan;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -69,6 +70,26 @@ final class StaffLoanQuery
             ->select([...self::DETAILS, 'equipment.name as equipment_name'])
             ->selectRaw('DATEDIFF(CURDATE(), loans.due_date) AS days_overdue')
             ->orderByDesc('days_overdue')->orderBy('loans.id')->toBase()->get();
+    }
+
+    public function forEquipment(Equipment $item): Collection
+    {
+        $loans = $item->loans();
+        $borrower = $loans->getRelated()->borrower();
+
+        // Include former borrowers. Only the current name belongs in the history response.
+        return $loans->join(
+            $borrower->getRelated()->getTable(),
+            $borrower->getQualifiedOwnerKeyName(),
+            '=',
+            $borrower->getQualifiedForeignKeyName()
+        )->select([
+            'loans.id', 'loans.equipment_id', 'loans.borrower_id',
+            'users.name as borrower_name', 'loans.checkout_date', 'loans.due_date',
+            'loans.return_date', 'loans.return_condition',
+        ])->selectRaw(
+            "CASE WHEN loans.return_date IS NULL THEN 'active' ELSE 'returned' END AS status"
+        )->orderByDesc('loans.checkout_date')->orderByDesc('loans.id')->toBase()->get();
     }
 
     public function forBorrower(string $id, bool $history = false): ?Collection
