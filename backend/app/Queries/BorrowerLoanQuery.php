@@ -36,18 +36,21 @@ class BorrowerLoanQuery
         // Require an active borrower account.
         Gate::forUser($user)->authorize('viewMyLoans', Loan::class);
 
-        // Enforce ownership through the authenticated user's
-        // existing Eloquent relationship.
-        return $user->loans()
+        // Keep the user's ownership constraint and use Loan::equipment()
+        // for the join keys without hydrating a model for every item.
+        $loans = $user->loans();
+        $equipment = $loans->getRelated()->equipment();
+
+        return $loans
             ->join(
-                'equipment',
-                'equipment.id',
+                $equipment->getRelated()->getTable(),
+                $equipment->getQualifiedOwnerKeyName(),
                 '=',
-                'loans.equipment_id'
+                $equipment->getQualifiedForeignKeyName()
             )
             ->whereNull('loans.return_date')
             ->select([
-                'equipment.name as item_name',
+                $equipment->getRelated()->qualifyColumn('name').' as item_name',
                 'loans.checkout_date',
                 'loans.due_date',
             ])

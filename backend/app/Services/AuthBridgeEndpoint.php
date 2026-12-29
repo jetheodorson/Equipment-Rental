@@ -16,7 +16,6 @@ final class AuthBridgeEndpoint
         'GET' => [
             '#\A/equipment/[1-9][0-9]*/history\z#',
             '#\A/loans\z#',
-            '#\A/loans/my\z#',
             '#\A/loans/active\z#',
             '#\A/loans/overdue\z#',
             '#\A/loans/borrower/[1-9][0-9]*\z#',
