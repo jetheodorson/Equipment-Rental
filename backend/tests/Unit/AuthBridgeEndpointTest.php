@@ -35,7 +35,6 @@ class AuthBridgeEndpointTest extends TestCase
         return [
             'equipment history' => ['GET', '/equipment/42/history'],
             'view loans' => ['GET', '/loans'],
-            'personal loans' => ['GET', '/loans/my'],
             'active loans' => ['GET', '/loans/active'],
             'overdue loans' => ['GET', '/loans/overdue'],
             'borrower loans' => ['GET', '/loans/borrower/42'],
@@ -64,6 +63,7 @@ class AuthBridgeEndpointTest extends TestCase
     {
         return [
             // Migrated native Laravel resource endpoints.
+            'personal loans' => ['GET', '/loans/my'],
             'view users' => ['GET', '/users'],
             'create user' => ['POST', '/users'],
             'update user' => ['PUT', '/users/42'],

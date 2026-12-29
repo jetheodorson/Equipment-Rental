@@ -142,11 +142,15 @@ class AuthBridgeIntegrationTest extends BridgeTestCase
         Http::assertNothingSent();
     }
 
-    public function test_borrower_can_retrieve_personal_loans(): void
+    public function test_borrower_can_retrieve_personal_loans_without_bridge(): void
     {
         $user = $this->createBridgeUser('borrower');
 
         $this->actingAs($user, 'web');
+
+        config(['auth_bridge.enabled' => false]);
+        Http::preventStrayRequests();
+        Http::fake();
 
         $response = $this->call(
             'GET',
@@ -164,6 +168,7 @@ class AuthBridgeIntegrationTest extends BridgeTestCase
             'message' => 'You currently have no active loans.',
             'loans' => [],
         ]);
+        Http::assertNothingSent();
     }
 
     public function test_lab_staff_can_retrieve_users(): void

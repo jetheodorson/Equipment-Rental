@@ -15,7 +15,7 @@ Express remains the default provider while Laravel resource routes are under dev
 | Provider | Configuration                | Supported functionality                                          |
 | -------- | ---------------------------- | ---------------------------------------------------------------- |
 | Express  | `VITE_AUTH_PROVIDER=express` | Existing application functionality                               |
-| Laravel | `VITE_AUTH_PROVIDER=laravel` | Sanctum session, native equipment, accounts, checkout and returns, 7 bridged reads |
+| Laravel | `VITE_AUTH_PROVIDER=laravel` | Sanctum session, native equipment, accounts, checkout, returns and personal loans, six bridged staff reads |
 
 Only one authentication provider is selected by the React application at a
 time.
@@ -23,7 +23,7 @@ time.
 Express and Laravel maintain independent authentication sessions. A session
 established through one backend does not authenticate requests to the other.
 
-In Laravel mode, React sends resource requests to `/api`. Laravel reads and writes equipment and accounts directly and signs the remaining approved operations for Express. The browser uses one session. A failed request never triggers a fallback to an independent Express login.
+In Laravel mode, React sends resource requests to `/api`. Laravel handles equipment, accounts, checkout, returns and personal loans directly. It signs the remaining staff reads for Express. The browser uses one session. A failed request never triggers a fallback to an independent Express login.
 
 These frontend restrictions do not replace server-side authorization.
 
@@ -68,6 +68,7 @@ first-party React application and subsequent Laravel API migration.
 | `src/App.jsx`                 | Application route protection                     |
 | `src/Home.jsx` | Staff dashboard or borrower welcome page |
 | `src/hooks/useLogout.js` | Shared logout action and pending state |
+| `src/hooks/useBorrowerLoans.js` | Session-scoped reads for borrower home and My Loans |
 | `src/authErrors.mjs` | Safe messages and session recheck decisions |
 | `vite.config.mjs`             | Development API proxy configuration              |
 
@@ -136,7 +137,7 @@ docker compose up -d --build --force-recreate app laravel
 docker compose ps app laravel db
 ```
 
-4. Start Vite with `VITE_AUTH_PROVIDER=laravel npm run dev`. Stay on `http://localhost:5173`. As a borrower, open **My Loans** to test forwarding. Neither the health check nor the native inventory read verifies bridge access.
+4. Start Vite with `VITE_AUTH_PROVIDER=laravel npm run dev`. Stay on `http://localhost:5173`. The staff **Loans** list uses forwarding. Borrower home, **My Loans** and inventory all work independently of the bridge.
 
 Laravel accepts the internal destination `http://app:3000` only. Its default connection timeout is 3 seconds and the overall request timeout is 10 seconds. The development server uses `--no-reload` so its HTTP subprocess retains the environment supplied by Compose.
 
@@ -144,7 +145,8 @@ Laravel accepts the internal destination `http://app:3000` only. Its default con
 | --- | --- |
 | Laravel exits with a missing Sanctum provider | [Synchronize the persistent vendor volume](../README.md#updating-laravel-dependencies) from the lock file. |
 | Login returns 500 and MySQL reports `127.0.0.1` while Artisan reports `db` | Verify the Compose server command includes `--no-reload`. Recreate Laravel and retry login. Keep the host-side database setting separate. |
-| Inventory works but My Loans fails | Verify the bridge settings on both services, clock agreement, internal URL and nonce migration. Keep secrets private. |
+| Inventory works but My Loans fails | Check the active borrower session, the native route and the database connection. This request does not use Express in Laravel mode. |
+| Inventory works but staff loan lists fail | Verify the bridge settings on both services, clock agreement, internal URL and nonce migration. Keep secrets private. |
 | Provider changes have no effect | Restart Vite for development. Rebuild the frontend for compiled deployments. |
 
 To return to direct Express development, set `VITE_AUTH_PROVIDER=express`, disable the bridge on both servers, recreate them and restart Vite. Sign in to Express separately. Keep the adopted database and migration history intact.
@@ -569,7 +571,7 @@ An active session alone cannot authorize an operation. The server resolves the a
 
 Story 5 tests use session-backed routes with `auth.active` before route model binding. The public session lookup still allows guests to check whether they are signed in. The login and logout routes retain their CSRF handling. A CSRF failure can return 419 before any resource permission check.
 
-All 18 rental operations require an active account. Laravel uses `EquipmentPolicy` for equipment, `UserPolicy` for accounts and `LoanPolicy` for checkout and return. For the other 7 operations, Laravel checks the role and signs the request. Express verifies the request and applies its resource rules. See [authorization](authorization.md#12-laravel-authorization).
+All 18 rental operations require an active account. Laravel uses `EquipmentPolicy` for equipment, `UserPolicy` for accounts and `LoanPolicy` for checkout, return and personal loans. For the six remaining staff reads, Laravel checks the role and signs the request. Express verifies the request and applies its resource rules. See [authorization](authorization.md#12-laravel-authorization).
 
 ### Resource failures and session recovery
 
@@ -794,6 +796,40 @@ HTTP 200 returns `{"message":"Equipment returned successfully!"}`. The loan reta
 
 React reads `error` first, then `message`. Resolve conflicts by checking current data. Repeated submissions cannot alter an earlier return. See [ADR 0018](adr/0018-native-equipment-returns.md).
 
+### Borrower loans API
+
+`GET /api/loans/my` requires an active borrower web session, Sanctum and the borrower gate. Send credentials and `Accept: application/json`. Omit the body and query string. The route accepts no account identifier. The [controller](../backend/app/Http/Controllers/BorrowerLoanController.php) calls the authorized [borrower query](authorization.md#124-personal-loan-data) directly. Successful responses use `Cache-Control: private, no-store`.
+
+**200 with outstanding loans** returns a `loans` array in ascending due-date order. For example, when the database date is March 1, 2032, the response could be
+
+```json
+{
+  "loans": [
+    {"item_name": "Camera", "checkout_date": "2032-02-28 23:59:59", "due_date": "2032-02-29", "status": "overdue"},
+    {"item_name": "Tripod", "checkout_date": "2032-03-01 08:10:00", "due_date": "2032-03-01", "status": "active"}
+  ]
+}
+```
+
+Each row contains exactly four strings. MySQL supplies the name, original checkout timestamp and date-only deadline. Only outstanding loans due before `CURDATE()` are overdue. Loans due today or later are active. The client displays calendar dates without shifting them to the browser time zone.
+
+**200 with no outstanding loans** returns the same empty state for a first-time borrower and one who has returned everything.
+
+```json
+{"message":"You currently have no active loans.","loans":[]}
+```
+
+| HTTP status | JSON field and value |
+| --- | --- |
+| 400 | `error` · `Unsupported resource request.` for query parameters or a rejected method at the controller |
+| 400 | `error` · `Unexpected request body.` for a nonempty GET body |
+| 401 | `error` · `Authentication required` for missing, expired or revoked sessions |
+| 403 | `message` · `This action is unauthorized.` for either staff role. An unknown role receives `error` · `Unrecognized role`. |
+| 404 / 405 | Routing rejects a personal path with an appended ID or an unsupported method. |
+| 500 | `error` · `Failed to fetch loans` on a loan query failure |
+
+The direct Express provider retains `GET /loans/my`. In Laravel mode, React never retries a failed request through Express. A failed read shows an error and supplies no counts. The [decision record](adr/0019-native-borrower-loans.md) explains the separate staff contract.
+
 ### Signed resource requests
 
 Laravel signs the version, HTTP method, path, authenticated user ID, expiration, nonce and SHA-256 body digest with HMAC-SHA-256. Express verifies the signature and checks freshness. A unique nonce prevents a captured request from being accepted twice. Each new submission can carry a different nonce, so repeated user actions still require application-level safeguards.
@@ -801,14 +837,13 @@ Laravel signs the version, HTTP method, path, authenticated user ID, expiration,
 | Browser request | Access | Purpose |
 | --- | --- | --- |
 | `GET /api/equipment/{id}/history` | Staff | Equipment loan history |
-| `GET /api/loans/my` | Borrower | Own outstanding loans |
 | `GET /api/loans` | Staff | Administrative reads |
 | `GET /api/loans/active` | Staff | Outstanding loans |
 | `GET /api/loans/overdue` | Staff | Overdue loans |
 | `GET /api/loans/borrower/{borrower_id}` | Staff | Borrower outstanding loans |
 | `GET /api/loans/borrower/history/{borrower_id}` | Staff | Borrower history |
 
-The allowlist now contains seven bodyless GET operations. Laravel rejects every write destination before signing, including returns. See the [full permission matrix](authorization.md#4-resource-permission-matrix) for all 18 operations.
+The allowlist now contains six bodyless staff GET operations. Laravel rejects personal loans and all write destinations before signing. See the [full permission matrix](authorization.md#4-resource-permission-matrix) for all 18 operations.
 
 ## Automated Verification
 
@@ -864,7 +899,10 @@ docker compose --profile test run --build --rm laravel_test php vendor/bin/phpun
 | React interactions | 36 |
 | React equipment management | 38 |
 | React account management | 14 |
-| **React total** | **243** |
+| React equipment checkout | 14 |
+| React equipment returns | 9 |
+| React borrower home and My Loans | 17 |
+| **React total** | **283** |
 
 The Node.js provider, Sanctum, service and error suites are part of the full 270-test Node.js run. The historical counts below describe the earlier Story 5 versions.
 

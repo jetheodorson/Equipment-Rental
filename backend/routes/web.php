@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthBridgeController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BorrowerLoanController;
 use App\Http\Controllers\EquipmentCheckoutController;
 use App\Http\Controllers\EquipmentController;
 use App\Http\Controllers\EquipmentReturnController;
@@ -39,10 +40,9 @@ Route::prefix('api')->group(function () {
         Route::get('/equipment', [EquipmentController::class, 'index'])
             ->middleware('auth:sanctum');
 
-        // Borrower-exclusive functionality.
-        Route::middleware('can:access-borrower')->group(function () {
-            Route::get('/loans/my', AuthBridgeController::class);
-        });
+        // The session is the only source of personal loan ownership.
+        Route::get('/loans/my', BorrowerLoanController::class)
+            ->middleware(['auth:sanctum', 'can:access-borrower']);
 
         // Shared Lab Staff and Department Lead functionality.
         Route::middleware('can:access-staff')->group(function () {
@@ -78,7 +78,7 @@ Route::prefix('api')->group(function () {
                     ->where('id', '[1-9][0-9]*');
             });
 
-            // Native loan writes. Only reads still use Express.
+            // Native loan writes. Only staff reads still use Express.
             Route::middleware('auth:sanctum')->group(function () {
                 Route::get('/loans/checkout-options', [EquipmentCheckoutController::class, 'options']);
                 Route::post('/loans/checkout', [EquipmentCheckoutController::class, 'store']);

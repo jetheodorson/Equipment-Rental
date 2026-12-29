@@ -1,25 +1,12 @@
-import { useEffect, useState } from "react";
 import { formatDate } from "./utils/dates.mjs";
-import { api } from "./api";
+import { useBorrowerLoans } from "./hooks/useBorrowerLoans";
 import PageHeader from "./components/PageHeader";
 import DataTable from "./components/DataTable";
 import StatusBadge from "./components/StatusBadge";
 import { Message, LoadingState } from "./components/Feedback";
 
 export default function MyLoans() {
-  const [loans, setLoans] = useState(null);
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-
-  // Retrieve the authenticated borrower's active loans.
-  useEffect(() => {
-    api("/loans/my")
-      .then((data) => {
-        setLoans(data.loans);
-        setMessage(data.message || "");
-      })
-      .catch((err) => setError(err.message));
-  }, []);
+  const { loans, message, error } = useBorrowerLoans();
 
   return (
     <div className="page-container">
