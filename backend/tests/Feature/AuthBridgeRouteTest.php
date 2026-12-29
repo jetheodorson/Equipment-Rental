@@ -55,11 +55,9 @@ class AuthBridgeRouteTest extends TestCase
     public static function endpointProvider(): array
     {
         $staff = ['lab_staff', 'department_lead'];
-        $borrower = ['borrower'];
 
         return [
             'equipment history' => ['GET', '/equipment/1/history', $staff],
-            'personal loans' => ['GET', '/loans/my', $borrower],
             'all loans' => ['GET', '/loans', $staff],
             'active loans' => ['GET', '/loans/active', $staff],
             'overdue loans' => ['GET', '/loans/overdue', $staff],

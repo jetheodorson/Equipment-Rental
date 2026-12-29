@@ -611,6 +611,8 @@ class LoanBridgeIntegrationTest extends BridgeTestCase
             ->where('id', $otherEquipment)
             ->value('name');
 
+        // Switch from the staff request to an independent borrower session.
+        $this->app['auth']->forgetGuards();
         $this->actingAs($this->borrower, 'web');
 
         $response = $this->getResource('/api/loans/my');
@@ -643,6 +645,8 @@ class LoanBridgeIntegrationTest extends BridgeTestCase
             'condition' => 'good',
         ])->assertOk();
 
+        // Switch from the staff request to an independent borrower session.
+        $this->app['auth']->forgetGuards();
         $this->actingAs($this->borrower, 'web');
 
         $response = $this->getResource('/api/loans/my');
