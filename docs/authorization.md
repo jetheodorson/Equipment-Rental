@@ -1,8 +1,8 @@
 # Equipment Rental — Authorization
 
-**Sprint 3 · Story 4 · [Issue #37](https://github.com/jetheodorson/Equipment-Rental/issues/37)**
+**Sprint 3 · Story 5 · [Issue #38](https://github.com/jetheodorson/Equipment-Rental/issues/38)**
 
-Laravel handles [inventory](authentication.md#equipment-inventory-api), [equipment management](authentication.md#equipment-management-api), [account management](authentication.md#user-management-api) and [checkout](authentication.md#equipment-checkout-api) directly. Express enforces the resource rules for the 8 forwarded operations, including equipment loan history.
+Laravel handles [inventory](authentication.md#equipment-inventory-api), [equipment management](authentication.md#equipment-management-api), [account management](authentication.md#user-management-api), [checkout](authentication.md#equipment-checkout-api) and [returns](authentication.md#equipment-return-api) directly. Express enforces the resource rules for the 7 forwarded reads, including equipment loan history.
 
 - [Express endpoints and corresponding Laravel policy abilities](#4-resource-permission-matrix)
 - [Laravel request handling and policy rules](#12-laravel-authorization)
@@ -451,8 +451,9 @@ The existing return workflow additionally requires:
 - A valid return condition.
 - Valid condition notes when supplied.
 
-Return processing updates the equipment record and associated loan
-within a database transaction.
+The [native PATCH](authentication.md#equipment-return-api) requires an active Sanctum session and the staff gate before validation. The service locks the acting account and checks `LoanPolicy::returnEquipment` again on the locked loan. The policy delegates to `access-staff`, which uses `UserRole`. A borrower cannot process a return even for their own loan. Account revocation during a lock wait prevents the write.
+
+The original borrower must still exist. Deactivation or a later role change does not prevent staff from recovering the item. The transaction preserves that borrower and the equipment link. New checkouts still require an eligible borrower.
 
 ### 7.4 Historical Records
 
@@ -634,7 +635,8 @@ In Laravel mode, prefix each Express path in section 4 with `/api`. Laravel reso
 | `GET /api/loans/my` | `auth.active` and `access-borrower` | Scope active loans to the verified borrower |
 | POST, PUT and DELETE under `/api/equipment` | `auth.active`, `auth:sanctum`, `access-staff` and the corresponding equipment policy | None in Laravel mode |
 | GET, POST, PUT and DELETE under `/api/users` | `auth.active`, `auth:sanctum`, `access-staff` and `UserPolicy` | None in Laravel mode |
-| Other nine staff operations | `auth.active` and `access-staff` | Verify loan operations and equipment history |
+| Checkout options, checkout and return | `auth.active`, `auth:sanctum`, `access-staff` and `LoanPolicy` | None in Laravel mode |
+| Six staff reads | `auth.active` and `access-staff` | Verify loan lists and history |
 
 The controller checks `create` against the equipment class and `update` or `delete` against the item. A staff account can still receive 409 after authorization. While a loan is active, Laravel blocks a change to a different stored status unless the requested status is `checked_out`. Unrelated edits remain possible. Any associated loan, including a returned loan, blocks deletion. See [ADR 0015](adr/0015-native-equipment-management.md).
 
@@ -731,7 +733,7 @@ docker compose --profile test run --build --rm laravel_test php vendor/bin/phpun
 docker compose --profile test run --build --rm laravel_test php artisan route:list -vv
 ```
 
-Check the 18 resource method and path pairs against section 4. Expect four operations each on `EquipmentController` and `UserController`, two on `EquipmentCheckoutController` and eight on `AuthBridgeController`. Exclude implicit HEAD registrations. The temporary `/api/testing` routes remain confined to tests.
+Check the 18 resource method and path pairs against section 4. Expect four operations each on `EquipmentController` and `UserController`, two on `EquipmentCheckoutController`, one on `EquipmentReturnController` and seven on `AuthBridgeController`. Exclude implicit HEAD registrations. The temporary `/api/testing` routes remain confined to tests.
 
 To focus on the personal loan query and its HTTP behavior, run the following command.
 
@@ -745,7 +747,7 @@ docker compose --profile test run --build --rm laravel_test php vendor/bin/phpun
 | --- | --- |
 | 1–3 · Existing permissions | Sections 2–5 document the original roles and all 18 operations. The enum and policy tests check compatibility. |
 | 4 · Laravel authorization mechanisms | Section 12 identifies the middleware, gates, policies and borrower query. |
-| 5 · Protected endpoints | Equipment, account and checkout operations use native policies. Keep active-session and role checks for every remaining migration. |
+| 5 · Protected endpoints | Equipment, account, checkout and return operations use native policies. Keep active-session and role checks for every remaining migration. |
 | 6–8 · Three application roles | The gate, policy and HTTP matrices exercise allowed and denied operations for each role. |
 | 9 · Borrower privacy | The query and HTTP tests verify separate borrowers, outstanding items, field selection and rejected identity overrides. |
 | 10–11 · Server-side restrictions | Direct HTTP tests exercise staff and administrative decisions independently of React. Production writes still require the checks in section 14. |
