@@ -51,7 +51,7 @@ During this transition, the application supports two authentication configuratio
 | Configuration | Available Functionality                                                                                            |
 | ------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Express       | Existing application functionality, including equipment management, borrowing, returns, and account administration |
-| Laravel | Sign-in, equipment management, account administration and checkout work independently. Loan lists, history and returns still require the bridge. |
+| Laravel | Sign-in, equipment management, account administration, checkout and return processing run in Laravel. The Loans page uses the bridge to load and refresh lists and history. |
 
 Express remains the default configuration while the remaining application features are migrated.
 
@@ -432,7 +432,7 @@ After confirmation, the form clears your selections and refreshes the list. If t
 
 ![Equipment Check-In](screenshots/26-check-in.png)
 
-1. Open the active equipment loans.
+1. Open **Loans** and select **Active** or **Overdue**.
 2. Locate the equipment being returned.
 3. Select Check In.
 4. Verify the equipment, asset tag, and borrower.
@@ -452,7 +452,9 @@ Available return conditions:
 
 Condition notes can be used to document damage, missing parts, or other issues discovered during inspection.
 
-After a successful check-in, the completed loan is removed from the active-loan list.
+Working items become available for another checkout. Damaged items and those with missing parts go to maintenance. The system records the return time automatically. Completed loans leave Active, Overdue and the borrower’s My Loans. Staff can still find them under **All** and in equipment and borrower history.
+
+If a check-in succeeds but the list fails to refresh, reload **Loans** and check **All** before taking further action. If another staff member already returned the item, refresh the list and verify the loan ID. A later checkout of the same item has its own ID.
 
 ### 6.3 Viewing Active Loans
 

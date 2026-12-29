@@ -15,7 +15,7 @@ Express remains the default provider while Laravel resource routes are under dev
 | Provider | Configuration                | Supported functionality                                          |
 | -------- | ---------------------------- | ---------------------------------------------------------------- |
 | Express  | `VITE_AUTH_PROVIDER=express` | Existing application functionality                               |
-| Laravel | `VITE_AUTH_PROVIDER=laravel` | Sanctum session, native equipment, accounts and checkout, 8 bridged operations |
+| Laravel | `VITE_AUTH_PROVIDER=laravel` | Sanctum session, native equipment, accounts, checkout and returns, 7 bridged reads |
 
 Only one authentication provider is selected by the React application at a
 time.
@@ -569,7 +569,7 @@ An active session alone cannot authorize an operation. The server resolves the a
 
 Story 5 tests use session-backed routes with `auth.active` before route model binding. The public session lookup still allows guests to check whether they are signed in. The login and logout routes retain their CSRF handling. A CSRF failure can return 419 before any resource permission check.
 
-All 18 rental operations require an active account. Laravel uses `EquipmentPolicy` for equipment, `UserPolicy` for accounts and `LoanPolicy` for checkout. For the other 8 operations, Laravel checks the role and signs the request. Express verifies the request and applies its resource rules. See [authorization](authorization.md#12-laravel-authorization).
+All 18 rental operations require an active account. Laravel uses `EquipmentPolicy` for equipment, `UserPolicy` for accounts and `LoanPolicy` for checkout and return. For the other 7 operations, Laravel checks the role and signs the request. Express verifies the request and applies its resource rules. See [authorization](authorization.md#12-laravel-authorization).
 
 ### Resource failures and session recovery
 
@@ -762,6 +762,38 @@ Success returns HTTP 200 with `{"message":"Equipment checked out successfully!"}
 
 Application failures use `error`. Authorization middleware may use `message`. Check the loan list after a lost response before repeating a write. See [ADR 0017](adr/0017-native-equipment-checkout.md) for locking and conflict handling.
 
+### Equipment return API
+
+**PATCH `/api/loans/{id}/return`** closes one outstanding loan, including an overdue loan. Supply its positive signed INT loan ID in the path. Lab Staff and Department Leads use the same session and Sanctum CSRF headers as checkout. Send JSON without query parameters or method overrides.
+
+```json
+{"condition":"missing_parts","conditionNotes":"Lens cap missing"}
+```
+
+The server trims and lowercases the required condition. Notes are optional text. Omitted, null or blank notes become SQL NULL. Other notes are trimmed and must fit the 65,535-byte TEXT column. Extra fields cannot change IDs, dates, the generated key, inventory state or timestamps. MySQL sets the return time. The UI offers Working, Damaged and Missing Parts. The API also accepts the existing inventory grades.
+
+| Normalized condition | Inventory status | Physical condition |
+| --- | --- | --- |
+| `working` | `available` | Keep existing value |
+| `excellent`, `good`, `fair` | `available` | Use submitted grade |
+| `poor`, `damaged` | `maintenance` | Use submitted grade |
+| `missing_parts` | `maintenance` | Keep existing value |
+
+HTTP 200 returns `{"message":"Equipment returned successfully!"}`. The loan retains the exact normalized return condition, including values that cannot be stored on equipment. The staff list is a separate GET. A failed refresh cannot undo the PATCH.
+
+| HTTP | Response or cause |
+| --- | --- |
+| 400 | `A valid return condition is required.` or `Invalid return condition.` |
+| 400 | `Condition notes must be text.` or `Condition notes exceed 65535 bytes.` |
+| 400 | `Invalid JSON request.` or `Unsupported resource request.` |
+| 401 / 403 | Missing or revoked session / staff access denied |
+| 404 | `No active loans with the id provided.` for an absent or closed loan. Malformed paths can fail routing first. |
+| 409 | `Return date cannot precede checkout date.` or `The loan has an invalid equipment or borrower reference.` |
+| 415 / 419 | `Unsupported content type.` / `CSRF token mismatch.` |
+| 500 | `An internal server error occurred.` |
+
+React reads `error` first, then `message`. Resolve conflicts by checking current data. Repeated submissions cannot alter an earlier return. See [ADR 0018](adr/0018-native-equipment-returns.md).
+
 ### Signed resource requests
 
 Laravel signs the version, HTTP method, path, authenticated user ID, expiration, nonce and SHA-256 body digest with HMAC-SHA-256. Express verifies the signature and checks freshness. A unique nonce prevents a captured request from being accepted twice. Each new submission can carry a different nonce, so repeated user actions still require application-level safeguards.
@@ -775,9 +807,8 @@ Laravel signs the version, HTTP method, path, authenticated user ID, expiration,
 | `GET /api/loans/overdue` | Staff | Overdue loans |
 | `GET /api/loans/borrower/{borrower_id}` | Staff | Borrower outstanding loans |
 | `GET /api/loans/borrower/history/{borrower_id}` | Staff | Borrower history |
-| `PATCH /api/loans/{id}/return` | Staff | Return the identified loan |
 
-The allowlist now contains seven GET operations and one PATCH. Laravel rejects both checkout destinations before signing. See the [full permission matrix](authorization.md#4-resource-permission-matrix) for all 18 operations.
+The allowlist now contains seven bodyless GET operations. Laravel rejects every write destination before signing, including returns. See the [full permission matrix](authorization.md#4-resource-permission-matrix) for all 18 operations.
 
 ## Automated Verification
 
@@ -890,7 +921,7 @@ The migration service prepares `db_bridge_test`. Express runs `tests/bridge/*.in
 
 #### Sprint 3 equipment checkout
 
-Run the [checkout checks](../README.md#sprint-3-checkout-verification). The native suites verify the real session routes, role changes during lock waits, duplicate requests and transaction rollback. The [React suite](../tests/react/EquipmentCheckout.vitest.jsx) exercises the shared API and CSRF client with mocked HTTP responses. The shared database suites verify borrower and staff visibility and actual Express returns.
+Run the [checkout checks](../README.md#sprint-3-checkout-verification). The native suites verify the real session routes, role changes during lock waits, duplicate requests and transaction rollback. The [React suite](../tests/react/EquipmentCheckout.vitest.jsx) exercises the shared API and CSRF client with mocked HTTP responses. The shared database suites verify borrower and staff visibility and Express reads after native returns.
 
 #### Sprint 3 user account management
 

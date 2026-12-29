@@ -40,7 +40,6 @@ class AuthBridgeEndpointTest extends TestCase
             'overdue loans' => ['GET', '/loans/overdue'],
             'borrower loans' => ['GET', '/loans/borrower/42'],
             'borrower history' => ['GET', '/loans/borrower/history/42'],
-            'return equipment' => ['PATCH', '/loans/42/return'],
         ];
     }
 
@@ -102,6 +101,7 @@ class AuthBridgeEndpointTest extends TestCase
             'create personal loans' => ['POST', '/loans/my'],
             'update loan collection' => ['PUT', '/loans'],
             'read checkout submission' => ['GET', '/loans/checkout'],
+            'return equipment' => ['PATCH', '/loans/42/return'],
             'read return submission' => ['GET', '/loans/42/return'],
             'patch user' => ['PATCH', '/users/42'],
             'patch equipment' => ['PATCH', '/equipment/42'],

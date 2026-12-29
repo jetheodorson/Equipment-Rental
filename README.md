@@ -12,7 +12,7 @@ Equipment Rental is independently developed and maintained by [James Theodorson]
 
 **Active Development — Laravel Migration**
 
-**Sprint 3 · Story 4 · [Issue #37](https://github.com/jetheodorson/Equipment-Rental/issues/37)** — Laravel handles 10 of 18 protected operations. Lab Staff and Department Leads can load checkout options and check out equipment without Express. The bridge still handles loan lists, history and returns. See the [checkout API](docs/authentication.md#equipment-checkout-api), [transaction design](docs/adr/0017-native-equipment-checkout.md) and [verification steps](#sprint-3-checkout-verification).
+**Sprint 3 · Story 5 · [Issue #38](https://github.com/jetheodorson/Equipment-Rental/issues/38)** — Laravel handles 11 of 18 protected operations, including every write. Lab Staff and Department Leads can return equipment through [PATCH](docs/authentication.md#equipment-return-api). The Loans page still needs Express to load and refresh the list. The bridge forwards seven reads for loan lists and history. See [ADR 0018](docs/adr/0018-native-equipment-returns.md) and the [return checks](#sprint-3-return-verification).
 
 Story 3 passed CI and merged into `develop` through [PR #45](https://github.com/jetheodorson/Equipment-Rental/pull/45) at `657135a`. Its [account regression results](#sprint-3-account-verification) are recorded below.
 
@@ -605,6 +605,47 @@ See the [Authentication and API Reference](docs/authentication.md) for complete 
 
 Run these commands from the repository root after configuring both environment files. Compose starts the required test database for each suite. The development services can stay stopped.
 
+### Sprint 3 return verification
+
+Issue #38 uses the existing React client, MySQL schema and provider settings. No migration or reseeding is needed. The native checks cover all seven conditions, authorization, validation, database time, overdue returns, rollback, duplicate returns and concurrent checkout. The integration suites verify that signed reads reflect native writes.
+
+The December 28, 2026 review used the `4138d6a` snapshot plus Story 5 changes in an isolated Linux environment with PHP 8.4.29 and MySQL 8.0.46. All 2,545 tests passed across six suites. Counts include 21 focused Laravel return tests and nine React check-in tests. ESLint and both Vite production builds passed. GitHub Actions requires a separate run on the pushed branch.
+
+| Suite | Tests passed | PHPUnit assertions |
+| --- | ---: | ---: |
+| Laravel PHPUnit | 1,451 | 25,094 |
+| Express Jest | 418 | — |
+| Laravel bridge integration | 110 | 3,280 |
+| Express bridge integration | 30 | — |
+| Node.js | 270 | — |
+| React Vitest | 266 | — |
+| **Total** | **2,545** | **28,374** |
+
+Separate Chromium sessions verified borrower visibility, staff check-in, checkout of the same item again, rejection of a stale return and a Department Lead’s damaged return. Both completed loans remained in All. With Express stopped after loading the list, a Missing Parts return succeeded, the refresh failed and the page retained the confirmation. MySQL showed maintenance status and the original physical grade. Separate HTTP checks confirmed CSRF rejection (419) and borrower denial (403).
+
+```bash
+docker compose --profile test run --rm --build -T laravel_test php vendor/bin/phpunit --filter EquipmentReturn --no-progress
+npm run test:react -- tests/react/EquipmentReturn.vitest.jsx
+```
+
+Use the [full regression commands](#sprint-3-checkout-verification), [bridge suites](docs/authentication.md#bridge-integration-tests) and [browser procedure](docs/deployment.md#equipment-return-verification). Record GitHub Actions on the PR.
+
+#### Story 5 local Windows verification
+
+December 28, 2026 — All 2,545 automated tests passed locally, including 1,451 Laravel tests with 25,092 assertions and 110 Laravel bridge tests with 3,280 assertions. The combined PHPUnit assertion count was 28,372. ESLint and both production builds passed.
+
+Manual browser and MySQL verification confirmed the following behavior.
+
+- Native Laravel returns succeeded with Express stopped.
+- Duplicate returns were rejected without overwriting completed loan details.
+- Subsequent checkout created a distinct loan while preserving historical records.
+- Department Lead returns correctly applied damaged condition and maintenance status.
+- Maintenance equipment was excluded from checkout options.
+- Completed loans disappeared from borrower outstanding loans and remained accessible through authorized history.
+- Database verification confirmed five loans, three completed loans, two outstanding overdue loans and no duplicate active checkouts.
+
+GitHub Actions verification remains pending.
+
 ### Sprint 3 checkout verification
 
 Issue #37 uses the current schema, React form and provider settings. No data migration, reseeding or new dependencies are required. Use disposable records for checkout because returning equipment preserves its loan history.
@@ -638,7 +679,7 @@ docker compose --profile test run --rm --build -T laravel_test php vendor/bin/ph
 docker compose --profile test run --rm --build -T test
 ```
 
-Run the [bridge integration suites](docs/authentication.md#bridge-integration-tests) for Express reads and returns of Laravel-created loans. Then run the frontend checks in Git Bash.
+Run the [bridge integration suites](docs/authentication.md#bridge-integration-tests) for Express reads of loans created and returned through Laravel. Then run the frontend checks in Git Bash.
 
 ```bash
 node.exe --test --test-concurrency=1 tests/*.node.mjs
@@ -739,7 +780,7 @@ npm run lint
 npm run build
 ```
 
-Use `node` in place of `node.exe` outside Windows. Run the [two bridge suites](docs/authentication.md#bridge-integration-tests) separately. Their shared database verifies that Laravel edits preserve checkout and bridged return outcomes.
+Use `node` in place of `node.exe` outside Windows. Run the [two bridge suites](docs/authentication.md#bridge-integration-tests) separately. Their shared database verifies that Laravel edits preserve checkout and return outcomes.
 
 ### Sprint 2 local verification
 
@@ -1365,8 +1406,10 @@ Branch protection rules are intended to preserve application stability throughou
 - [x] Implement native checkout options and submission (#37).
 - [x] Complete local checkout verification, including all 2,521 automated tests (#37).
 - [x] Verify native checkout without Express, duplicate prevention, borrower isolation, returns and historical data preservation (#37).
-- [ ] Confirm both GitHub Actions jobs (#37).
-- [ ] Migrate equipment returns (#38).
+- [x] Confirm CI and merge checkout through PR #46 (#37).
+- [x] Implement native equipment returns and remove the last bridged write (#38).
+- [x] Verify equipment returns in isolated automated suites and Chromium (#38).
+- [ ] Confirm GitHub Actions for equipment returns (#38).
 - Migrate active and overdue loan management.
 - Migrate equipment and borrower history.
 - Integrate React components with Laravel APIs.
@@ -1429,6 +1472,7 @@ The original CIS-272 deployment environment is maintained separately from the in
 | [ADR 0015](docs/adr/0015-native-equipment-management.md)              | Native equipment writes, loan protection and concurrent edits                         |
 | [ADR 0016](docs/adr/0016-native-user-management.md)                   | Account permissions, credential compatibility and loan history                        |
 | [ADR 0017](docs/adr/0017-native-equipment-checkout.md) | Native checkout, borrower eligibility, date rules and duplicate prevention |
+| [ADR 0018](docs/adr/0018-native-equipment-returns.md) | Native returns, condition handling, loan history and concurrency |
 | [Database Migration Strategy](docs/database-migration.md)             | Database transition and preservation strategy                                         |
 | [Production Deployment Guide](docs/deployment.md)                     | DreamHost hosting, deployment, and recovery procedures                                |
 | [User Guide](docs/user-guide.md)                                      | Application functionality and role-specific workflows                                 |

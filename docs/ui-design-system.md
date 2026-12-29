@@ -180,6 +180,12 @@ Tables should use horizontal dividers, consistent padding, readable column headi
 
 Reuse the same form for adding and editing a resource. Set the native `disabled` attribute when a button or control is unavailable. Disabled buttons and form controls use 50% opacity and a blocked cursor.
 
+### Check-in form
+
+[Loans.jsx](../src/Loans.jsx) opens a confirmation form from an outstanding row. Keep the equipment name, asset tag and borrower visible. Use the loan ID for [PATCH](authentication.md#equipment-return-api). Preserve condition and notes after an error. Disable repeated submission while saving and keep other check-in buttons disabled through refresh.
+
+After success, clear the form and reload the staff list. Returned rows appear only in All with no Check In action. If refresh fails, retain the success message, hide the stale list and direct staff to reload. [React coverage](../tests/react/EquipmentReturn.vitest.jsx) exercises these states.
+
 ### Checkout form
 
 [Checkout.jsx](../src/Checkout.jsx) matches `name (asset_tag)` and `name (email)` against the current options. Keep numeric IDs in the request and use the database calendar strings directly for the minimum and suggested due dates. Avoid converting these values through a browser time zone.

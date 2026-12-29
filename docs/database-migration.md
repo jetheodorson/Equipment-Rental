@@ -26,6 +26,10 @@ Use the [isolated regression tests](../README.md#sprint-3-equipment-management-v
 
 The transaction inserts only the two relationship IDs and due date, then sets the locked item's status to `checked_out`. MySQL derives `active_equipment_id` while `return_date` is NULL. The unique index `uq_loans_active_equipment` protects each open loan. The restrictive foreign keys preserve both parents. On failure both writes roll back. A return releases the unique value and retains the historical row.
 
+**Sprint 3 · Issue #38** — [Native returns](adr/0018-native-equipment-returns.md) need no schema, grant, seed or backfill changes. Laravel locks the equipment, actor and borrower before rechecking the exact open loan under lock. The guarded update uses MySQL `NOW()` for the comparison with `checkout_date` and for `return_date`. This preserves the session time zone and the existing `chk_loans_return_date` constraint. A past due date never blocks check-in.
+
+MySQL derives a NULL `active_equipment_id` on closure. The unique index can then accept a new loan for the same item if inventory permits. Both foreign keys, the original checkout and due dates, and all prior loans survive. The equipment update shares the transaction. Any failure rolls back both records. Keep the nonce table for signed reads.
+
 **Starting Express no longer runs migrations.** Provision the schema explicitly before serving requests. Never run the Express SQL runner against a Laravel-created database.
 
 ## 1. Current environments
@@ -436,7 +440,7 @@ Laravel authentication has been verified using demonstration accounts representi
 
 The development seeders provide authentication verification accounts without requiring additional Laravel user tables, separate authentication records or changes to the existing account schema.
 
-Laravel handles equipment inventory, equipment writes, account administration and checkout. History, loan lists and returns still use Express during the transition.
+Laravel handles equipment inventory, equipment writes, account administration, checkout and returns. History and loan lists still use Express during the transition.
 
 Demonstration accounts and shared development passwords must never be provisioned in production.
 

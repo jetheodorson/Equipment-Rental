@@ -65,7 +65,6 @@ class AuthBridgeRouteTest extends TestCase
             'overdue loans' => ['GET', '/loans/overdue', $staff],
             'borrower loans' => ['GET', '/loans/borrower/1', $staff],
             'borrower history' => ['GET', '/loans/borrower/history/1', $staff],
-            'return equipment' => ['PATCH', '/loans/1/return', $staff],
         ];
     }
 
@@ -128,10 +127,6 @@ class AuthBridgeRouteTest extends TestCase
     ): void {
         $this->authenticateUser($role);
 
-        $body = in_array($method, ['POST', 'PUT', 'PATCH'], true)
-            ? '{"test":true}'
-            : '';
-
         $response = $this->call(
             $method,
             '/api'.$target,
@@ -142,7 +137,7 @@ class AuthBridgeRouteTest extends TestCase
                 'HTTP_ACCEPT' => 'application/json',
                 'CONTENT_TYPE' => 'application/json',
             ],
-            $body
+            ''
         );
 
         if (! $allowed) {
@@ -164,12 +159,11 @@ class AuthBridgeRouteTest extends TestCase
         Http::assertSent(
             function (ClientRequest $request) use (
                 $method,
-                $target,
-                $body
+                $target
             ): bool {
                 return $request->method() === $method
                     && $request->url() === 'http://app:3000'.$target
-                    && $request->body() === $body
+                    && $request->body() === ''
                     && $request->hasHeader('X-Bridge-User-Id', '42')
                     && $request->hasHeader('X-Bridge-Version', 'v1')
                     && $request->hasHeader('X-Bridge-Signature')

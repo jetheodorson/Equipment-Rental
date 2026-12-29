@@ -4,6 +4,7 @@ use App\Http\Controllers\AuthBridgeController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\EquipmentCheckoutController;
 use App\Http\Controllers\EquipmentController;
+use App\Http\Controllers\EquipmentReturnController;
 use App\Http\Controllers\UserController;
 use App\Http\Middleware\ValidateEquipmentManagementRequest;
 use Illuminate\Support\Facades\Route;
@@ -77,10 +78,12 @@ Route::prefix('api')->group(function () {
                     ->where('id', '[1-9][0-9]*');
             });
 
-            // Native checkout. Only loan reads and returns still use Express.
+            // Native loan writes. Only reads still use Express.
             Route::middleware('auth:sanctum')->group(function () {
                 Route::get('/loans/checkout-options', [EquipmentCheckoutController::class, 'options']);
                 Route::post('/loans/checkout', [EquipmentCheckoutController::class, 'store']);
+                Route::patch('/loans/{id}/return', EquipmentReturnController::class)
+                    ->where('id', '[1-9][0-9]*');
             });
 
             // Remaining loan management.
@@ -95,9 +98,6 @@ Route::prefix('api')->group(function () {
 
             Route::get('/loans/borrower/history/{borrower_id}', AuthBridgeController::class)
                 ->where('borrower_id', '[1-9][0-9]*');
-
-            Route::patch('/loans/{id}/return', AuthBridgeController::class)
-                ->where('id', '[1-9][0-9]*');
         });
     });
 });

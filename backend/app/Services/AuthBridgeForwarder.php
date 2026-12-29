@@ -73,27 +73,10 @@ final class AuthBridgeForwarder
         $body = $request->getContent();
 
         // Existing resource reads do not accept request bodies.
-        if ($method === 'GET' && $body !== '') {
+        if ($body !== '') {
             return response()->json([
                 'error' => 'Unexpected request body.',
             ], 400);
-        }
-
-        // Require JSON when forwarding request payloads.
-        if ($body !== '') {
-            if (! $request->isJson()) {
-                return response()->json([
-                    'error' => 'Unsupported content type.',
-                ], 415);
-            }
-
-            try {
-                json_decode($body, false, 512, JSON_THROW_ON_ERROR);
-            } catch (JsonException) {
-                return response()->json([
-                    'error' => 'Invalid JSON request.',
-                ], 400);
-            }
         }
 
         try {
@@ -112,11 +95,6 @@ final class AuthBridgeForwarder
                 ->withoutRedirecting()
                 ->connectTimeout(config('auth_bridge.connect_timeout'))
                 ->timeout(config('auth_bridge.timeout'));
-
-            // Preserve the exact bytes used during signature generation.
-            if ($body !== '') {
-                $client->withBody($body, 'application/json');
-            }
 
             $response = $client->send(
                 $method,
