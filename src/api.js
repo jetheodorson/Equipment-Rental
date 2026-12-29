@@ -64,7 +64,7 @@ async function request(
  * Route application resource requests through the configured
  * authentication provider during the backend migration.
  *
- * Laravel handles authenticated resource forwarding to Express.
+ * Laravel handles all rental resources through its own session.
  * Never fall back to an independent Express session on failure.
  */
 export async function api(path, options = {}) {
