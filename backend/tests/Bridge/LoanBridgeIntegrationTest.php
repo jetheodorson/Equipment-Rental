@@ -129,7 +129,7 @@ class LoanBridgeIntegrationTest extends BridgeTestCase
 
     /**
      * Verify native Laravel inventory reflects equipment changes
-     * from native checkout and bridged returns.
+     * from native checkout and returns.
      */
     private function assertInventoryStatus(string $expectedStatus): void
     {
@@ -481,6 +481,17 @@ class LoanBridgeIntegrationTest extends BridgeTestCase
             'id' => $loanId,
             'days_overdue' => 3,
         ]);
+
+        $this->patchJson("/api/loans/{$loanId}/return", [
+            'condition' => 'working',
+        ])->assertOk();
+
+        $overdue = $this->getResource('/api/loans/overdue')->assertOk();
+        $this->assertNotContains($loanId, array_column($overdue->json(), 'id'));
+        $this->getResource('/api/loans')->assertOk()->assertJsonFragment([
+            'id' => $loanId,
+            'status' => 'returned',
+        ]);
     }
 
     public function test_returned_equipment_is_excluded_from_active_loans(): void
@@ -802,10 +813,10 @@ class LoanBridgeIntegrationTest extends BridgeTestCase
 
     /**
      * Verify native Laravel equipment modifications preserve
-     * every supported Express return status and condition outcome.
+     * every supported native return status and condition outcome.
      */
     #[DataProvider('returnConditionProvider')]
-    public function test_native_update_preserves_express_return_outcomes(
+    public function test_native_update_preserves_native_return_outcomes(
         string $condition,
         string $expectedStatus,
         string $expectedCondition
@@ -818,10 +829,10 @@ class LoanBridgeIntegrationTest extends BridgeTestCase
         $this->assertSame('checked_out', $payload['status']);
         $this->assertSame('good', $payload['equipment_condition']);
 
-        // Complete the return through the existing Express backend.
+        // Complete the return through Laravel.
         $this->patchJson("/api/loans/{$loanId}/return", [
             'condition' => $condition,
-            'conditionNotes' => 'Cross-backend return verification',
+            'conditionNotes' => 'Native return verification',
         ])->assertOk();
 
         $this->assertDatabaseHas('equipment', [
