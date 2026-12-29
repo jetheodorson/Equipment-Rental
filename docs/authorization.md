@@ -2,7 +2,7 @@
 
 **Sprint 3 · Story 6 · [Issue #39](https://github.com/jetheodorson/Equipment-Rental/issues/39)**
 
-Laravel handles [inventory](authentication.md#equipment-inventory-api), [equipment management](authentication.md#equipment-management-api), [account management](authentication.md#user-management-api), [checkout](authentication.md#equipment-checkout-api), [returns](authentication.md#equipment-return-api) and [personal loans](authentication.md#borrower-loans-api) directly. Express enforces the resource rules for the six forwarded staff reads, including equipment loan history.
+Laravel handles [inventory](authentication.md#equipment-inventory-api), [equipment management](authentication.md#equipment-management-api), [account management](authentication.md#user-management-api), [checkout](authentication.md#equipment-checkout-api), [returns](authentication.md#equipment-return-api) and [personal loans](authentication.md#borrower-loans-api) directly. The five [staff loan reads](authentication.md#staff-loan-api) also run in Laravel. Only equipment history is forwarded.
 
 - [Express endpoints and corresponding Laravel policy abilities](#4-resource-permission-matrix)
 - [Laravel request handling and policy rules](#12-laravel-authorization)
@@ -176,6 +176,8 @@ Equipment deletion remains subject to existing database relationship
 constraints.
 
 ### 4.2 Loan Permissions
+
+All nine loan operations run in Laravel when the SPA uses Sanctum. For the five administrative GETs, `auth.active` verifies the current account, `auth:sanctum` authenticates the session and `access-staff` requires `UserRole::LabStaff` or `UserRole::DepartmentLead`. Each route also checks the class-level ability below before looking up a target. Borrower IDs select records only after authorization. Deactivation revokes access while preserving staff access to that account’s history.
 
 | Method | Endpoint                               | Borrower | Lab Staff | Department Lead | Laravel policy ability |
 | ------ | -------------------------------------- | -------- | --------- | --------------- | --- |
@@ -637,7 +639,8 @@ In Laravel mode, prefix each Express path in section 4 with `/api`. Laravel reso
 | POST, PUT and DELETE under `/api/equipment` | `auth.active`, `auth:sanctum`, `access-staff` and the corresponding equipment policy | None in Laravel mode |
 | GET, POST, PUT and DELETE under `/api/users` | `auth.active`, `auth:sanctum`, `access-staff` and `UserPolicy` | None in Laravel mode |
 | Checkout options, checkout and return | `auth.active`, `auth:sanctum`, `access-staff` and `LoanPolicy` | None in Laravel mode |
-| Six staff reads | `auth.active` and `access-staff` | Verify loan lists and history |
+| Five administrative loan reads | `auth.active`, `auth:sanctum`, `access-staff` and the corresponding `LoanPolicy` ability | None in Laravel mode |
+| Equipment history | `auth.active` and `access-staff` | Verify signed identity and staff access |
 
 The controller checks `create` against the equipment class and `update` or `delete` against the item. A staff account can still receive 409 after authorization. While a loan is active, Laravel blocks a change to a different stored status unless the requested status is `checked_out`. Unrelated edits remain possible. Any associated loan, including a returned loan, blocks deletion. See [ADR 0015](adr/0015-native-equipment-management.md).
 
@@ -738,7 +741,7 @@ docker compose --profile test run --build --rm laravel_test php vendor/bin/phpun
 docker compose --profile test run --build --rm laravel_test php artisan route:list -vv
 ```
 
-Check the 18 resource method and path pairs against section 4. Expect four operations each on `EquipmentController` and `UserController`, two on `EquipmentCheckoutController`, one each on `EquipmentReturnController` and `BorrowerLoanController` and six on `AuthBridgeController`. Exclude implicit HEAD registrations. The temporary `/api/testing` routes remain confined to tests.
+Check the 18 resource method and path pairs against section 4. Expect four operations each on `EquipmentController` and `UserController`, two on `EquipmentCheckoutController`, one each on `EquipmentReturnController` and `BorrowerLoanController` plus five on `StaffLoanController` and one on `AuthBridgeController`. Exclude implicit HEAD registrations. The temporary `/api/testing` routes remain confined to tests.
 
 To focus on the personal loan query and its HTTP behavior, run the following command.
 
@@ -789,3 +792,4 @@ For each Sprint 3 workflow, verify the following against the actual Laravel rout
 - [ADR 0012 — Laravel Role-Based Authorization](adr/0012-laravel-role-based-authorization.md)
 - [ADR 0013 — React Authentication and the Laravel-to-Express Bridge](adr/0013-react-laravel-authentication-integration.md)
 - [ADR 0019 — Native borrower loans and overdue tracking](adr/0019-native-borrower-loans.md)
+- [ADR 0020 — Native staff loan management and history](adr/0020-native-staff-loans.md)

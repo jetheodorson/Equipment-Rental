@@ -12,9 +12,9 @@ Equipment Rental is independently developed and maintained by [James Theodorson]
 
 **Active Development — Laravel Migration**
 
-**Sprint 3 · Story 6 · [Issue #39](https://github.com/jetheodorson/Equipment-Rental/issues/39)** — Laravel handles 12 of 18 protected operations. Borrower home and **My Loans** use the native [personal loans API](docs/authentication.md#borrower-loans-api). In Laravel mode borrowers can see their outstanding and overdue items with Express offline. Five staff loan reads and equipment history still use the bridge.
+**Sprint 3 · Story 7 · [Issue #40](https://github.com/jetheodorson/Equipment-Rental/issues/40)** — Laravel handles 17 of 18 protected rental operations. The [staff dashboard, loan lists and borrower history](docs/authentication.md#staff-loan-api) work with Express offline in Laravel mode. Only equipment-specific history uses signed forwarding.
 
-Story 5 passed CI and merged into `develop` through [PR #47](https://github.com/jetheodorson/Equipment-Rental/pull/47). See [ADR 0019](docs/adr/0019-native-borrower-loans.md) and the [borrower verification results](#sprint-3-borrower-verification) for Story 6.
+Story 6 passed CI and merged into `develop` through [PR #48](https://github.com/jetheodorson/Equipment-Rental/pull/48). See [ADR 0020](docs/adr/0020-native-staff-loans.md) and [staff loan verification](#sprint-3-staff-loan-verification) for the current changes.
 
 Story 3 passed CI and merged into `develop` through [PR #45](https://github.com/jetheodorson/Equipment-Rental/pull/45) at `657135a`. Its [account regression results](#sprint-3-account-verification) are recorded below.
 
@@ -137,7 +137,7 @@ flowchart TD
     A --> P
     P -->|Express - default| B
     P -->|Laravel - opt-in| C
-    C -->|Signed rental requests| B
+    C -->|Signed equipment history| B
 
     B --> D
     C --> D
@@ -149,13 +149,13 @@ flowchart TD
 
 - React provides the application interface.
 - Vite provides frontend development and production builds.
-- Express serves direct Express requests and the operations Laravel still forwards.
+- Express serves its own clients and receives signed equipment history requests from Laravel.
 - Laravel provides health endpoints, manages schema changes after baseline registration, and implements Eloquent models and relationships for application data.
 - Laravel checks permissions through `auth.active`, three role gates and the User, Equipment and Loan policies.
 - Laravel provides session-based authentication through Sanctum and the web authentication guard.
 - React selects the authentication provider through environment configuration.
 - Express and Laravel maintain independent authentication sessions.
-- Laravel checks the active session and applicable permissions. Express verifies signed requests for the remaining bridge operations.
+- Laravel checks the active session and applicable permissions. Express verifies the signature and permissions for equipment history.
 - MySQL stores persistent application records.
 - Docker Compose manages local backend and database services.
 - GitHub Actions provides automated verification.
@@ -380,7 +380,7 @@ Alternatively, select Laravel authentication for the current development server 
 VITE_AUTH_PROVIDER=laravel npm run dev
 ```
 
-In Laravel mode, **Browse Equipment** uses `GET /api/equipment`. Borrower home and **My Loans** use `GET /api/loans/my`. All three views work without the bridge. Staff loan lists and history still require the [development bridge](docs/authentication.md#development-bridge).
+In Laravel mode, **Browse Equipment**, **My Loans**, both dashboards, **Loans** and borrower history run without Express. Equipment history still requires the [development bridge](docs/authentication.md#development-bridge).
 
 To select direct Express authentication again, use the following setting.
 
@@ -608,6 +608,32 @@ See the [Authentication and API Reference](docs/authentication.md) for complete 
 
 Run these commands from the repository root after configuring both environment files. Compose starts the required test database for each suite. The development services can stay stopped.
 
+### Sprint 3 staff loan verification
+
+[Issue #40](https://github.com/jetheodorson/Equipment-Rental/issues/40) moves five staff GETs to Laravel. No dependency, configuration, migration or seed changes are required. The [API contract](docs/authentication.md#staff-loan-api) distinguishes an empty list from a missing account and specifies the database date rules.
+
+```bash
+docker compose --profile test run --rm --build -T laravel_test php artisan route:list --path=api/loans -vv
+docker compose --profile test run --rm -T laravel_test php vendor/bin/phpunit --filter StaffLoanTest --no-progress
+npm run test:react -- tests/react/StaffLoans.vitest.jsx
+```
+
+The route listing should show nine loan operations, including five on `StaffLoanController`. [StaffLoanTest](backend/tests/Feature/StaffLoanTest.php) exercises the real routes with both bridge settings. [StaffLoans.vitest.jsx](tests/react/StaffLoans.vitest.jsx) checks the Laravel client, dashboard, badge, local filters, sorting and borrower history with simulated HTTP responses.
+
+The December 28, 2026 isolated Linux run used snapshot `21a2351` with Story 7 changes, PHP 8.4.27, MySQL 8.0.46 and Node.js 24.24.0. The runners used separate test databases without Docker. The 23 focused Laravel cases (679 assertions) and 12 React cases are included below.
+
+| Suite | Passed | PHPUnit assertions |
+| --- | ---: | ---: |
+| Laravel PHPUnit | 1,463 | 25,921 |
+| Express Jest | 418 | — |
+| Laravel bridge integration | 110 | 3,281 |
+| Express bridge integration | 30 | — |
+| Node.js | 270 | — |
+| React Vitest | 295 | — |
+| **Total** | **2,586** | **29,202** |
+
+ESLint and both Vite provider builds passed. The route listing confirmed 17 native operations and only equipment history on the bridge. The Windows Docker runs and GitHub Actions are separate checks. Browser verification is reserved for the consolidated Sprint 3 review.
+
 ### Sprint 3 borrower verification
 
 Issue #39 uses the existing schema, provider settings and credentials. No dependencies, migrations or seed changes are required. MySQL supplies the current day. An outstanding loan due today remains active. Returned loans stay in history and leave the personal list.
@@ -624,7 +650,7 @@ The December 28, 2026 isolated Linux run used the `ee3968e` snapshot plus Story 
 | React Vitest               |          283 |                  — |
 | **Total**                  |    **2,566** |         **28,558** |
 
-ESLint and both Vite provider builds passed. The Laravel route listing confirms 12 native operations and six staff reads on the bridge. The personal route checks the active session before Sanctum and the borrower gate. GitHub Actions for #39 requires the new PR.
+ESLint and both Vite provider builds passed. The Story 6 route listing confirmed 12 native operations and six staff reads on the bridge. The personal route checks the active session before Sanctum and the borrower gate. GitHub Actions passed on PR #48.
 
 #### Story 6 local Windows verification
 
@@ -643,7 +669,7 @@ Manual browser verification is deferred until the consolidated Sprint 3 review.
 | 1–6 · Existing behavior and native integration        | [ADR 0019](docs/adr/0019-native-borrower-loans.md) traces Express, React, Eloquent and the existing query.                                                                                                                                                     |
 | 7–10, 19–24 · Privacy, authorization and query count  | [BorrowerAuthorizationTest](backend/tests/Feature/BorrowerAuthorizationTest.php) and [BorrowerLoanTest](backend/tests/Feature/BorrowerLoanTest.php) exercise the actual session route, denials, exact fields and one joined read.                              |
 | 11–18, 25–26 · Dates, order, empty results and errors | [API contract](docs/authentication.md#borrower-loans-api), [query tests](backend/tests/Feature/BorrowerLoanQueryTest.php) and HTTP tests cover database midnight, invalid requests and database failure.                                                       |
-| 27–32 · Route ownership and loan lifecycle            | The bridge endpoint, route and forwarder tests cover the six remaining reads. Native tests check checkout, return, reissue and preservation of all three tables. [React tests](tests/react/BorrowerLoans.vitest.jsx) cover totals, badges and session changes. |
+| 27–32 · Route ownership and loan lifecycle            | The bridge endpoint, route and forwarder tests covered the six reads remaining at Story 6. Native tests check checkout, return, reissue and preservation of all three tables. [React tests](tests/react/BorrowerLoans.vitest.jsx) cover totals, badges and session changes. |
 | 33–38 · Automated coverage and regressions            | The Laravel, Express, bridge, Node.js and React suites above cover these checks.                                                                                                                                                                               |
 | 39 · GitHub Actions                                   | Pending the Story 6 pull request.                                                                                                                                                                                                                              |
 | 40 · Documentation                                    | See the [architecture](docs/architecture.md#borrower-loan-request-path), [authorization rules](docs/authorization.md#124-personal-loan-data) and [borrower guide](docs/user-guide.md#4-borrower-guide).                                                        |
@@ -722,7 +748,7 @@ docker compose --profile test run --rm --build -T laravel_test php vendor/bin/ph
 docker compose --profile test run --rm --build -T test
 ```
 
-Run the [bridge integration suites](docs/authentication.md#bridge-integration-tests) for Express reads of loans created and returned through Laravel. Then run the frontend checks in Git Bash.
+Run the [bridge integration suites](docs/authentication.md#bridge-integration-tests) for equipment history after native checkout and return. Then run the frontend checks in Git Bash.
 
 ```bash
 node.exe --test --test-concurrency=1 tests/*.node.mjs
@@ -1454,8 +1480,9 @@ Branch protection rules are intended to preserve application stability throughou
 - [x] Verify equipment returns in isolated automated suites and Chromium (#38).
 - [x] Confirm GitHub Actions and merge equipment returns through PR #47 (#38).
 - [x] Implement native borrower loans, overdue status and personal dashboard counts (#39).
-- [ ] Confirm GitHub Actions and merge borrower loans (#39).
-- [ ] Migrate staff loan management and borrower history (#40).
+- [x] Confirm GitHub Actions and merge borrower loans through PR #48 (#39).
+- [x] Implement native staff loan management and borrower history (#40).
+- [ ] Confirm GitHub Actions and merge staff loans (#40).
 - [ ] Migrate equipment history (#41).
 - [ ] Complete React integration and verify all 18 operations without Express (#42).
 
@@ -1519,6 +1546,7 @@ The original CIS-272 deployment environment is maintained separately from the in
 | [ADR 0017](docs/adr/0017-native-equipment-checkout.md)                | Native checkout, borrower eligibility, date rules and duplicate prevention            |
 | [ADR 0018](docs/adr/0018-native-equipment-returns.md)                 | Native returns, condition handling, loan history and concurrency                      |
 | [ADR 0019](docs/adr/0019-native-borrower-loans.md)                    | Borrower isolation, outstanding loans, overdue dates and dashboard counts             |
+| [ADR 0020](docs/adr/0020-native-staff-loans.md) | Staff loan retrieval, borrower history and dashboard counts |
 | [Database Migration Strategy](docs/database-migration.md)             | Database transition and preservation strategy                                         |
 | [Production Deployment Guide](docs/deployment.md)                     | DreamHost hosting, deployment, and recovery procedures                                |
 | [User Guide](docs/user-guide.md)                                      | Application functionality and role-specific workflows                                 |

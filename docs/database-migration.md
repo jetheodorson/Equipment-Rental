@@ -32,6 +32,8 @@ MySQL derives a NULL `active_equipment_id` on closure. The unique index can then
 
 **Sprint 3 · Issue #39** — [Personal loans](adr/0019-native-borrower-loans.md) require no migration, new grants or backfill. The existing borrower foreign key scopes the read. `return_date IS NULL` keeps outstanding items, including overdue ones. The join supplies the equipment name in one query. MySQL compares the DATE column with its own `CURDATE()` and returns the original checkout DATETIME. Keep the same MySQL session time zone for both providers. No status flag is persisted. Tests compare users, equipment and loans before and after retrieval.
 
+**Sprint 3 · Issue #40** — [Staff loan reads](adr/0020-native-staff-loans.md) require no schema or data change. The borrower lookup uses the existing generated `active_equipment_id`. Open loans have an equipment ID there and completed loans have NULL. Summary and overdue queries test `return_date IS NULL`. History retains a separate row for each checkout, including subsequent loans for the same equipment. Keep the nonce table for equipment history.
+
 **Starting Express no longer runs migrations.** Provision the schema explicitly before serving requests. Never run the Express SQL runner against a Laravel-created database.
 
 ## 1. Current environments
@@ -442,7 +444,7 @@ Laravel authentication has been verified using demonstration accounts representi
 
 The development seeders provide authentication verification accounts without requiring additional Laravel user tables, separate authentication records or changes to the existing account schema.
 
-Laravel handles equipment inventory, equipment writes, account administration, checkout and returns. History and loan lists still use Express during the transition.
+Laravel handles equipment inventory, equipment writes, account administration and all loan operations. Only equipment-specific history still uses Express in Laravel mode.
 
 Demonstration accounts and shared development passwords must never be provisioned in production.
 
@@ -1143,7 +1145,7 @@ Development seeder environment restrictions, database connection safeguards, dup
 
 Laravel authentication, existing bcrypt credential compatibility, login, logout, session retrieval, session expiration, inactive account rejection, session revocation during session retrieval and API-level credential exclusion have been verified through automated testing and isolated development verification.
 
-Sprint 2 verified policies and the borrower query. Issues #34–39 apply these checks to live Laravel routes for inventory, management, checkout, returns and personal loans. Staff loan reads and equipment history still use Express.
+Sprint 2 verified policies and the borrower query. Issues #34–40 apply these checks to live Laravel routes for inventory, management, checkout, returns, personal loans and staff loan reads. Only equipment history still uses Express in Laravel mode.
 
 Before completing the authentication and database transition:
 

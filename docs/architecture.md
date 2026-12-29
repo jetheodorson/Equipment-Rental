@@ -33,7 +33,7 @@ The Express backend remains responsible for existing application functionality u
 
 **Sprint 2 · Story 6 · Issue #27.** [ADR 0013](adr/0013-react-laravel-authentication-integration.md) introduced the signed bridge for 18 resource operations.
 
-**Sprint 3 · Stories 1–6 · Issues #34–39.** Laravel handles 12 of 18 operations. These cover equipment, accounts, checkout, returns and [personal loans](adr/0019-native-borrower-loans.md). The six forwarded reads all require staff access. See [ADR 0014](adr/0014-native-equipment-inventory.md), [ADR 0015](adr/0015-native-equipment-management.md), [ADR 0016](adr/0016-native-user-management.md), [ADR 0017](adr/0017-native-equipment-checkout.md) and [ADR 0018](adr/0018-native-equipment-returns.md).
+**Sprint 3 · Stories 1–7 · Issues #34–40.** Laravel handles 17 of 18 operations. These cover equipment, accounts, checkout, returns and [personal loans](adr/0019-native-borrower-loans.md). [Staff loans](adr/0020-native-staff-loans.md) are native. Only equipment history requires forwarding. See [ADR 0014](adr/0014-native-equipment-inventory.md), [ADR 0015](adr/0015-native-equipment-management.md), [ADR 0016](adr/0016-native-user-management.md), [ADR 0017](adr/0017-native-equipment-checkout.md) and [ADR 0018](adr/0018-native-equipment-returns.md).
 
 This approach allows development to proceed without requiring a complete application rewrite or interrupting existing functionality.
 
@@ -202,7 +202,10 @@ flowchart TD
     J -->|Personal loans| Z[BorrowerLoanController]
     Z --> AA[BorrowerLoanQuery]
     AA --> L
-    J -->|6 staff reads| Q[AuthBridgeController]
+    J -->|Staff loans| AB[StaffLoanController]
+    AB --> AC[StaffLoanQuery]
+    AC --> L
+    J -->|Equipment history| Q[AuthBridgeController]
     Q -->|Signed request| R[Express bridge verifier]
     R -->|Verified identity| I
     R -->|Claim nonce| M
@@ -223,7 +226,7 @@ Both backends use the existing MySQL application schema while maintaining indepe
 | Checkout options and submission | Operational | Native policy, validation and transaction |
 | Returns | Operational | Native check-in transaction |
 | Personal loans | Operational | Native borrower query and overdue status |
-| Staff loan reads | Operational | Forwarded to Express |
+| Staff loan reads | Operational | Five native Laravel requests |
 | Database schema management        | Historical migrations | Laravel baseline and subsequent migrations |
 | Development data seeding          | Historical reference  | Implemented                                |
 
@@ -252,7 +255,7 @@ sequenceDiagram
     end
 ```
 
-The form does not submit a checkout timestamp. MySQL supplies it. The bridge handles `GET /api/loans`. Laravel handles `PATCH /api/loans/{id}/return` directly. Both providers use the same committed rows.
+The form does not submit a checkout timestamp. MySQL supplies it. Laravel handles `GET /api/loans` and `PATCH /api/loans/{id}/return` directly. Both providers use the same committed rows.
 
 The Laravel authentication implementation is documented in the [Authentication and API Reference](authentication.md).
 
@@ -410,7 +413,7 @@ Laravel provides the foundation for the application's replacement backend and su
 - Remaining Express API replacement.
 - Production authentication and deployment verification.
 
-In Laravel mode, Express handles five staff loan reads and equipment loan history. Direct Express mode retains its own routes and session.
+In Laravel mode, Express handles only equipment loan history. Direct Express mode retains its own routes and session.
 
 ### 3.6 Data Layer
 
@@ -1297,7 +1300,12 @@ Laravel Sanctum stateful API middleware is also enabled to support first-party S
 | POST | `/api/loans/checkout` | Native `EquipmentCheckoutController@store` |
 | PATCH | `/api/loans/{id}/return` | Native `EquipmentReturnController` |
 | GET | `/api/loans/my` | Native `BorrowerLoanController` |
-| GET | Staff loan lists and history | 6 operations through `AuthBridgeController` |
+| GET | `/api/loans` | Native `StaffLoanController@index` |
+| GET | `/api/loans/active` | Native `StaffLoanController@active` |
+| GET | `/api/loans/overdue` | Native `StaffLoanController@overdue` |
+| GET | `/api/loans/borrower/{borrower_id}` | Native `StaffLoanController@borrower` |
+| GET | `/api/loans/borrower/history/{borrower_id}` | Native `StaffLoanController@history` |
+| GET | `/api/equipment/{id}/history` | `AuthBridgeController` |
 
 The Laravel framework also registers local storage routes according to its filesystem configuration.
 
@@ -1311,7 +1319,11 @@ The Laravel framework also registers local storage routes according to its files
 
 [Loans.jsx](../src/Loans.jsx) sends the selected loan ID, condition and optional notes. The [Form Request](../backend/app/Http/Requests/EquipmentReturnRequest.php) restricts input to the [return contract](authentication.md#equipment-return-api). The [controller](../backend/app/Http/Controllers/EquipmentReturnController.php) obtains the actor from the session.
 
-[EquipmentReturnService](../backend/app/Services/EquipmentReturnService.php) uses an initial open loan only to locate lock keys. It locks equipment first, then accounts in ID order, then reads the current open loan under lock. The policy checks the current actor. The service verifies both relationships before closing the loan and saving inventory together. [ADR 0018](adr/0018-native-equipment-returns.md) details competing requests and recovery. Only the initial list and refresh still use Express on this page.
+[EquipmentReturnService](../backend/app/Services/EquipmentReturnService.php) uses an initial open loan only to locate lock keys. It locks equipment first, then accounts in ID order, then reads the current open loan under lock. The policy checks the current actor. The service verifies both relationships before closing the loan and saving inventory together. [ADR 0018](adr/0018-native-equipment-returns.md) details competing requests and recovery. Both list requests now use Laravel.
+
+#### Staff loan request path
+
+After the [staff gate and policy checks](authorization.md#42-loan-permissions), [StaffLoanController](../backend/app/Http/Controllers/StaffLoanController.php) rejects unsupported inputs before calling [StaffLoanQuery](../backend/app/Queries/StaffLoanQuery.php). The dashboard reads the active list and counts numeric flags. The header uses the overdue collection. Both rely on the MySQL session calendar. [ADR 0020](adr/0020-native-staff-loans.md) explains the projections, query counts and rollback.
 
 #### Borrower loan request path
 
@@ -1327,7 +1339,7 @@ The staff group in [web.php](../backend/routes/web.php) requires an active sessi
 
 [UserManagementService](../backend/app/Services/UserManagementService.php) loads the current actor and target in ID order under a write lock. It checks the actor again, runs the matching policy and writes in one transaction. Deletion checks `User::loans()` before MySQL enforces the restrictive borrower key. [ADR 0016](adr/0016-native-user-management.md) explains why permissions must be checked after waiting for the lock.
 
-React resolves user details from the directory. The separate history panel still calls the bridged borrower history endpoint and native inventory. A working user list alone cannot demonstrate bridge connectivity.
+React resolves user details from the directory. The history panel loads native borrower history and inventory together and matches equipment by ID.
 
 #### Inventory read path
 
@@ -1519,7 +1531,7 @@ Laravel now has server-side gates and policies. Express continues to handle the 
 | Session storage             | SQLite      | File-based development sessions |
 | Role retrieval              | Implemented | Implemented                     |
 | Resource authorization | Resource and target checks | Active session and role gates |
-| Rental workflows | Implemented | Native equipment, account, checkout, return and personal loan operations, signed forwarding for staff loan lists and history |
+| Rental workflows | Implemented | Native equipment, account, checkout, return and personal loan operations, native staff loan lists and borrower history, signed forwarding for equipment history |
 
 The complete Laravel authentication API, development configuration, and verification procedures are documented in the [Authentication and API Reference](authentication.md).
 
@@ -1936,7 +1948,7 @@ The existing application roles remain:
 
 Express continues to enforce resource authorization for existing application functionality.
 
-Sprint 2 verified policies and queries in isolation and through temporary HTTP routes. Issue #39 moves the borrower authorization suite to the live route. The six remaining staff reads still require native integration.
+Sprint 2 verified policies and queries in isolation and through temporary HTTP routes. Issue #39 moves the borrower authorization suite to the live route. Issue #40 exercises all five staff reads through their production routes.
 
 The following requirements must be maintained during subsequent resource migration:
 
@@ -4960,6 +4972,7 @@ These decisions document the transition toward Laravel, the development infrastr
 | [0017](adr/0017-native-equipment-checkout.md) | Native Equipment Checkout | Proposed |
 | [0018](adr/0018-native-equipment-returns.md) | Native Equipment Returns | Proposed |
 | [0019](adr/0019-native-borrower-loans.md) | Native Borrower Loans and Overdue Tracking | Proposed |
+| [0020](adr/0020-native-staff-loans.md) | Native Staff Loan Management and History | Proposed |
 
 #### Decision Relationships
 
@@ -4979,7 +4992,8 @@ The independent application architecture builds upon several original technical 
 - ADR 0016 moves four account operations to Laravel and rechecks the actor and target under lock.
 - ADR 0017 moves checkout options and submission to Laravel and protects the loan and inventory update in one transaction.
 - ADR 0018 moved returns to Laravel and retired the last forwarded write.
-- ADR 0019 moves personal loans to Laravel. Only six staff reads still use the bridge.
+- ADR 0019 moves personal loans to Laravel.
+- ADR 0020 moves staff loan reads to Laravel. Equipment history remains on the bridge.
 
 The original MySQL database decision established in ADR 0002 remains applicable.
 
