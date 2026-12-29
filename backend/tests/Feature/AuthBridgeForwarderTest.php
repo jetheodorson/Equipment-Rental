@@ -179,30 +179,6 @@ class AuthBridgeForwarderTest extends TestCase
         });
     }
 
-    public function test_exact_json_request_bytes_are_preserved(): void
-    {
-        $this->authenticateUser('lab_staff');
-
-        Http::fake([
-            '*' => Http::response(['id' => 1], 201),
-        ]);
-
-        $body = '{"condition": "good", "notes": "Test"}';
-
-        $response = $this->forwarder->forward(
-            $this->createRequest('PATCH', '/loans/7/return', $body),
-            '/loans/7/return'
-        );
-
-        $this->assertSame(201, $response->getStatusCode());
-
-        Http::assertSent(function (ClientRequest $request) use ($body): bool {
-            return $request->method() === 'PATCH'
-                && $request->body() === $body
-                && $request->hasHeader('Content-Type', 'application/json');
-        });
-    }
-
     public function test_forwarded_signature_matches_transmitted_bytes(): void
     {
         $this->authenticateUser('department_lead');
@@ -211,18 +187,16 @@ class AuthBridgeForwarderTest extends TestCase
             '*' => Http::response([], 200),
         ]);
 
-        $body = '{"return_condition_notes":"José García"}';
-
         $this->forwarder->forward(
-            $this->createRequest('PATCH', '/loans/7/return', $body),
-            '/loans/7/return'
+            $this->createRequest('GET', '/loans/active'),
+            '/loans/active'
         );
 
         Http::assertSent(function (ClientRequest $request): bool {
             $payload = implode("\n", [
                 'equipment-rental-bridge-v1',
                 $request->method(),
-                '/loans/7/return',
+                '/loans/active',
                 $request->header('X-Bridge-User-Id')[0],
                 $request->header('X-Bridge-Timestamp')[0],
                 $request->header('X-Bridge-Nonce')[0],
@@ -346,6 +320,7 @@ class AuthBridgeForwarderTest extends TestCase
     public static function migratedResourceProvider(): array
     {
         return [
+            'Native return' => ['PATCH', '/loans/42/return', '{"condition":"good"}'],
             'Native checkout options' => ['GET', '/loans/checkout-options', ''],
             'Native checkout' => ['POST', '/loans/checkout', '{}'],
             'Native user listing' => ['GET', '/users', ''],
@@ -428,56 +403,6 @@ class AuthBridgeForwarderTest extends TestCase
         );
 
         $this->assertSame(400, $response->getStatusCode());
-
-        Http::assertNothingSent();
-    }
-
-    public function test_malformed_json_is_rejected(): void
-    {
-        $this->authenticateUser('lab_staff');
-
-        Http::fake();
-
-        $response = $this->forwarder->forward(
-            $this->createRequest('PATCH', '/loans/7/return', '{"condition":'),
-            '/loans/7/return'
-        );
-
-        $this->assertSame(400, $response->getStatusCode());
-
-        $this->assertSame(
-            ['error' => 'Invalid JSON request.'],
-            json_decode($response->getContent(), true)
-        );
-
-        Http::assertNothingSent();
-    }
-
-    public function test_non_json_payloads_are_rejected(): void
-    {
-        $this->authenticateUser('lab_staff');
-
-        Http::fake();
-
-        $request = $this->createRequest(
-            'PATCH',
-            '/loans/7/return',
-            'condition=good'
-        );
-
-        $request->headers->set(
-            'Content-Type',
-            'application/x-www-form-urlencoded'
-        );
-
-        $response = $this->forwarder->forward($request, '/loans/7/return');
-
-        $this->assertSame(415, $response->getStatusCode());
-
-        $this->assertSame(
-            ['error' => 'Unsupported content type.'],
-            json_decode($response->getContent(), true)
-        );
 
         Http::assertNothingSent();
     }
@@ -571,8 +496,8 @@ class AuthBridgeForwarderTest extends TestCase
         ]);
 
         $response = $this->forwarder->forward(
-            $this->createRequest('PATCH', '/loans/42/return'),
-            '/loans/42/return'
+            $this->createRequest('GET', '/loans'),
+            '/loans'
         );
 
         $this->assertSame(204, $response->getStatusCode());
@@ -753,7 +678,7 @@ class AuthBridgeForwarderTest extends TestCase
         );
     }
 
-    public function test_state_changing_requests_are_not_retried(): void
+    public function test_bridge_reads_are_not_retried(): void
     {
         $this->authenticateUser('lab_staff');
 
@@ -764,12 +689,8 @@ class AuthBridgeForwarderTest extends TestCase
         ]);
 
         $response = $this->forwarder->forward(
-            $this->createRequest(
-                'PATCH',
-                '/loans/7/return',
-                '{"condition":"good"}'
-            ),
-            '/loans/7/return'
+            $this->createRequest('GET', '/loans/active'),
+            '/loans/active'
         );
 
         $this->assertSame(502, $response->getStatusCode());

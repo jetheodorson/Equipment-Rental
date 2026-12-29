@@ -63,7 +63,7 @@ class AuthBridgeCsrfTest extends TestCase
     }
 
     /**
-     * All state-changing transitional resource endpoints.
+     * The final write migrated from the bridge still requires CSRF protection.
      */
     public static function resourceProvider(): array
     {
@@ -145,7 +145,7 @@ class AuthBridgeCsrfTest extends TestCase
      * Permit authenticated requests with matching session tokens.
      */
     #[DataProvider('resourceProvider')]
-    public function test_valid_csrf_tokens_allow_forwarding(
+    public function test_valid_csrf_tokens_reach_native_return_validation(
         string $method,
         string $target
     ): void {
@@ -160,13 +160,11 @@ class AuthBridgeCsrfTest extends TestCase
             'test' => true,
         ]);
 
-        $response->assertOk();
-
-        $response->assertExactJson([
-            'success' => true,
+        $response->assertStatus(400)->assertExactJson([
+            'error' => 'A valid return condition is required.',
         ]);
 
-        Http::assertSentCount(1);
+        Http::assertNothingSent();
     }
 
     /**

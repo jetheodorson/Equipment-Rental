@@ -22,10 +22,6 @@ final class AuthBridgeEndpoint
             '#\A/loans/borrower/[1-9][0-9]*\z#',
             '#\A/loans/borrower/history/[1-9][0-9]*\z#',
         ],
-
-        'PATCH' => [
-            '#\A/loans/[1-9][0-9]*/return\z#',
-        ],
     ];
 
     /**
