@@ -18,25 +18,6 @@ class AuthBridgeEndpointTest extends TestCase
         $this->endpoint = new AuthBridgeEndpoint();
     }
 
-    #[DataProvider('approvedEndpointProvider')]
-    public function test_approved_endpoints_are_accepted(
-        string $method,
-        string $target
-    ): void {
-        $this->assertTrue(
-            $this->endpoint->isAllowed($method, $target)
-        );
-
-        $this->endpoint->validate($method, $target);
-    }
-
-    public static function approvedEndpointProvider(): array
-    {
-        return [
-            'equipment history' => ['GET', '/equipment/42/history'],
-        ];
-    }
-
     #[DataProvider('unsupportedEndpointProvider')]
     public function test_unsupported_endpoints_are_rejected(
         string $method,
@@ -58,6 +39,7 @@ class AuthBridgeEndpointTest extends TestCase
     {
         return [
             // Migrated native Laravel resource endpoints.
+            'equipment history' => ['GET', '/equipment/42/history'],
             'view loans' => ['GET', '/loans'],
             'active loans' => ['GET', '/loans/active'],
             'overdue loans' => ['GET', '/loans/overdue'],

@@ -4,34 +4,11 @@ namespace App\Services;
 
 use InvalidArgumentException;
 
-final class AuthBridgeEndpoint
+class AuthBridgeEndpoint
 {
-    /**
-     * Explicitly approved Express resource endpoints.
-     *
-     * Authentication, session management, health checks, and
-     * arbitrary forwarding destinations are intentionally excluded.
-     */
-    private const ENDPOINTS = [
-        'GET' => [
-            '#\A/equipment/[1-9][0-9]*/history\z#',
-        ],
-    ];
-
-    /**
-     * Determine whether the HTTP method and resource target
-     * match an explicitly approved transitional endpoint.
-     */
+    // The last rental operation migrated in #41. No application target may be forwarded.
     public function isAllowed(string $method, string $target): bool
     {
-        $patterns = self::ENDPOINTS[$method] ?? [];
-
-        foreach ($patterns as $pattern) {
-            if (preg_match($pattern, $target) === 1) {
-                return true;
-            }
-        }
-
         return false;
     }
 

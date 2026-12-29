@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Equipment;
 use App\Models\User;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Support\Facades\Http;
@@ -168,23 +169,18 @@ class AuthBridgeCsrfTest extends TestCase
     }
 
     /**
-     * Confirm authenticated read-only bridge requests remain
+     * Confirm authenticated read-only native requests remain
      * available without CSRF tokens.
      */
     public function test_equipment_history_does_not_require_csrf(): void
     {
-        $response = $this->call(
-            'GET',
-            '/api/equipment/42/history',
-            [],
-            [],
-            [],
-            ['HTTP_ACCEPT' => 'application/json'],
-            ''
-        );
+        $this->assertIsolatedTestDatabase();
+        $this->resetIsolatedTestDatabase();
+        $this->artisan('migrate', ['--force' => true])->assertSuccessful();
+        $item = Equipment::factory()->create();
 
-        $response->assertOk();
-
-        Http::assertSentCount(1);
+        $this->get("/api/equipment/{$item->id}/history", ['Accept' => 'application/json'])
+            ->assertOk()->assertExactJson([]);
+        Http::assertNothingSent();
     }
 }
