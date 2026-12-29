@@ -59,7 +59,7 @@ class AuthBridgeForwarderTest extends TestCase
      */
     private function createRequest(
         string $method = 'GET',
-        string $target = '/loans/active',
+        string $target = '/equipment/42/history',
         string $body = ''
     ): Request {
         $request = Request::create(
@@ -85,14 +85,14 @@ class AuthBridgeForwarderTest extends TestCase
         $this->authenticateUser();
 
         Http::fake([
-            self::BASE_URL.'/loans/active' => Http::response([
+            self::BASE_URL.'/equipment/42/history' => Http::response([
                 ['id' => 1, 'equipment_name' => 'Camera'],
             ], 200),
         ]);
 
         $response = $this->forwarder->forward(
             $this->createRequest(),
-            '/loans/active'
+            '/equipment/42/history'
         );
 
         $this->assertSame(200, $response->getStatusCode());
@@ -115,11 +115,11 @@ class AuthBridgeForwarderTest extends TestCase
 
         $this->forwarder->forward(
             $this->createRequest(),
-            '/loans/active'
+            '/equipment/42/history'
         );
 
         Http::assertSent(function (ClientRequest $request): bool {
-            return $request->url() === self::BASE_URL.'/loans/active'
+            return $request->url() === self::BASE_URL.'/equipment/42/history'
                 && $request->method() === 'GET'
                 && $request->hasHeader('X-Bridge-Version', 'v1')
                 && $request->hasHeader('X-Bridge-User-Id', '42')
@@ -144,7 +144,7 @@ class AuthBridgeForwarderTest extends TestCase
         $request->headers->set('X-XSRF-TOKEN', 'browser-token');
         $request->headers->set('X-Bridge-Role', 'department_lead');
 
-        $this->forwarder->forward($request, '/loans/active');
+        $this->forwarder->forward($request, '/equipment/42/history');
 
         Http::assertSent(function (ClientRequest $request): bool {
             return ! $request->hasHeader('Authorization')
@@ -168,7 +168,7 @@ class AuthBridgeForwarderTest extends TestCase
         $request->headers->set('X-Bridge-User-Id', '999');
         $request->headers->set('X-Bridge-Signature', 'untrusted');
 
-        $this->forwarder->forward($request, '/loans/active');
+        $this->forwarder->forward($request, '/equipment/42/history');
 
         Http::assertSent(function (ClientRequest $request): bool {
             return $request->hasHeader('X-Bridge-User-Id', '42')
@@ -188,15 +188,15 @@ class AuthBridgeForwarderTest extends TestCase
         ]);
 
         $this->forwarder->forward(
-            $this->createRequest('GET', '/loans/active'),
-            '/loans/active'
+            $this->createRequest('GET', '/equipment/42/history'),
+            '/equipment/42/history'
         );
 
         Http::assertSent(function (ClientRequest $request): bool {
             $payload = implode("\n", [
                 'equipment-rental-bridge-v1',
                 $request->method(),
-                '/loans/active',
+                '/equipment/42/history',
                 $request->header('X-Bridge-User-Id')[0],
                 $request->header('X-Bridge-Timestamp')[0],
                 $request->header('X-Bridge-Nonce')[0],
@@ -226,7 +226,7 @@ class AuthBridgeForwarderTest extends TestCase
 
         $response = $this->forwarder->forward(
             $this->createRequest(),
-            '/loans/active'
+            '/equipment/42/history'
         );
 
         $this->assertSame(503, $response->getStatusCode());
@@ -238,9 +238,9 @@ class AuthBridgeForwarderTest extends TestCase
     {
         Http::fake();
 
-        $request = Request::create('/api/loans/active', 'GET');
+        $request = Request::create('/api/equipment/42/history', 'GET');
 
-        $response = $this->forwarder->forward($request, '/loans/active');
+        $response = $this->forwarder->forward($request, '/equipment/42/history');
 
         $this->assertSame(401, $response->getStatusCode());
 
@@ -253,7 +253,7 @@ class AuthBridgeForwarderTest extends TestCase
 
         $response = $this->forwarder->forward(
             $this->createRequest(),
-            '/loans/active'
+            '/equipment/42/history'
         );
 
         $this->assertSame(401, $response->getStatusCode());
@@ -269,7 +269,7 @@ class AuthBridgeForwarderTest extends TestCase
 
         $response = $this->forwarder->forward(
             $this->createRequest(),
-            '/loans/active'
+            '/equipment/42/history'
         );
 
         $this->assertSame(403, $response->getStatusCode());
@@ -306,7 +306,7 @@ class AuthBridgeForwarderTest extends TestCase
             'health' => ['/health'],
             'unknown resource' => ['/unknown'],
             'external destination' => ['https://example.com/equipment'],
-            'unexpected query' => ['/loans/active?page=2'],
+            'unexpected query' => ['/equipment/42/history?page=2'],
             'invalid identifier' => ['/equipment/invalid/history'],
         ];
     }
@@ -320,6 +320,11 @@ class AuthBridgeForwarderTest extends TestCase
     public static function migratedResourceProvider(): array
     {
         return [
+            'view loans' => ['GET', '/loans', ''],
+            'active loans' => ['GET', '/loans/active', ''],
+            'overdue loans' => ['GET', '/loans/overdue', ''],
+            'borrower loans' => ['GET', '/loans/borrower/42', ''],
+            'borrower history' => ['GET', '/loans/borrower/history/42', ''],
             'Native personal loans' => ['GET', '/loans/my', ''],
             'Native return' => ['PATCH', '/loans/42/return', '{"condition":"good"}'],
             'Native checkout options' => ['GET', '/loans/checkout-options', ''],
@@ -385,7 +390,7 @@ class AuthBridgeForwarderTest extends TestCase
 
         $request->query->set('page', '2');
 
-        $response = $this->forwarder->forward($request, '/loans/active');
+        $response = $this->forwarder->forward($request, '/equipment/42/history');
 
         $this->assertSame(400, $response->getStatusCode());
 
@@ -399,8 +404,8 @@ class AuthBridgeForwarderTest extends TestCase
         Http::fake();
 
         $response = $this->forwarder->forward(
-            $this->createRequest('GET', '/loans/active', '{}'),
-            '/loans/active'
+            $this->createRequest('GET', '/equipment/42/history', '{}'),
+            '/equipment/42/history'
         );
 
         $this->assertSame(400, $response->getStatusCode());
@@ -418,7 +423,7 @@ class AuthBridgeForwarderTest extends TestCase
 
         $response = $this->forwarder->forward(
             $this->createRequest(),
-            '/loans/active'
+            '/equipment/42/history'
         );
 
         $this->assertSame(503, $response->getStatusCode());
@@ -436,7 +441,7 @@ class AuthBridgeForwarderTest extends TestCase
 
         $response = $this->forwarder->forward(
             $this->createRequest(),
-            '/loans/active'
+            '/equipment/42/history'
         );
 
         $this->assertSame(503, $response->getStatusCode());
@@ -459,8 +464,8 @@ class AuthBridgeForwarderTest extends TestCase
         ]);
 
         $response = $this->forwarder->forward(
-            $this->createRequest('GET', '/loans'),
-            '/loans'
+            $this->createRequest('GET', '/equipment/42/history'),
+            '/equipment/42/history'
         );
 
         $this->assertSame($status, $response->getStatusCode());
@@ -497,8 +502,8 @@ class AuthBridgeForwarderTest extends TestCase
         ]);
 
         $response = $this->forwarder->forward(
-            $this->createRequest('GET', '/loans'),
-            '/loans'
+            $this->createRequest('GET', '/equipment/42/history'),
+            '/equipment/42/history'
         );
 
         $this->assertSame(204, $response->getStatusCode());
@@ -520,7 +525,7 @@ class AuthBridgeForwarderTest extends TestCase
 
         $response = $this->forwarder->forward(
             $this->createRequest(),
-            '/loans/active'
+            '/equipment/42/history'
         );
 
         $this->assertSame(502, $response->getStatusCode());
@@ -557,7 +562,7 @@ class AuthBridgeForwarderTest extends TestCase
 
         $response = $this->forwarder->forward(
             $this->createRequest(),
-            '/loans/active'
+            '/equipment/42/history'
         );
 
         $this->assertSame(502, $response->getStatusCode());
@@ -595,7 +600,7 @@ class AuthBridgeForwarderTest extends TestCase
 
         $response = $this->forwarder->forward(
             $this->createRequest(),
-            '/loans/active'
+            '/equipment/42/history'
         );
 
         $this->assertSame(503, $response->getStatusCode());
@@ -616,7 +621,7 @@ class AuthBridgeForwarderTest extends TestCase
 
         $response = $this->forwarder->forward(
             $this->createRequest(),
-            '/loans/active'
+            '/equipment/42/history'
         );
 
         $this->assertSame(502, $response->getStatusCode());
@@ -641,7 +646,7 @@ class AuthBridgeForwarderTest extends TestCase
 
         $response = $this->forwarder->forward(
             $this->createRequest(),
-            '/loans/active'
+            '/equipment/42/history'
         );
 
         $this->assertSame(502, $response->getStatusCode());
@@ -665,7 +670,7 @@ class AuthBridgeForwarderTest extends TestCase
 
         $response = $this->forwarder->forward(
             $this->createRequest(),
-            '/loans/active'
+            '/equipment/42/history'
         );
 
         $this->assertSame(200, $response->getStatusCode());
@@ -690,8 +695,8 @@ class AuthBridgeForwarderTest extends TestCase
         ]);
 
         $response = $this->forwarder->forward(
-            $this->createRequest('GET', '/loans/active'),
-            '/loans/active'
+            $this->createRequest('GET', '/equipment/42/history'),
+            '/equipment/42/history'
         );
 
         $this->assertSame(502, $response->getStatusCode());
@@ -724,7 +729,7 @@ class AuthBridgeForwarderTest extends TestCase
 
         $response = $this->forwarder->forward(
             $this->createRequest(),
-            '/loans/active'
+            '/equipment/42/history'
         );
 
         $this->assertSame(200, $response->getStatusCode());

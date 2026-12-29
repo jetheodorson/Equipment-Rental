@@ -419,6 +419,12 @@ const summary = summarizeDashboard(equipment, activeLoans);
 
 The helper checks `is_overdue === 1` and `due_this_week === 1`. A boolean `true` or string `"1"` will be skipped. When moving an endpoint to Laravel, verify these types or normalize them before calling the helper.
 
+### Staff loan views
+
+[Loans](../src/Loans.jsx) requests the full [staff summary](authentication.md#staff-loan-api) once and filters by status. Keep overdue items in Active and completed rows in All. After a successful return, the `loan-returned` event tells the mounted [header](../src/Header.jsx) to refresh its overdue count. An older response cannot replace the latest count.
+
+[Active User Loans](../src/ActiveUserLoans.jsx) and [User History](../src/UserHistory.jsx) share [useStaffBorrowerLoans](../src/hooks/useStaffBorrowerLoans.js). Changing the ID clears the previous selection and invalidates pending requests. Show a distinct message for loading, no records or an error. Fetch inventory only for nonempty results.
+
 ### Loan display
 
 ```jsx

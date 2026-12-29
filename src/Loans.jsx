@@ -44,6 +44,7 @@ export default function Loans() {
         method: "PATCH",
         body: { condition, conditionNotes },
       });
+      window.dispatchEvent(new Event("loan-returned"));
       setSelectedLoan(null);
       setCondition("");
       setConditionNotes("");

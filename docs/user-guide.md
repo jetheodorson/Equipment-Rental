@@ -51,7 +51,7 @@ During this transition, the application supports two authentication configuratio
 | Configuration | Available Functionality                                                                                            |
 | ------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Express       | Existing application functionality, including equipment management, borrowing, returns, and account administration |
-| Laravel | Sign-in, equipment management, account administration, checkout, returns and personal loans run in Laravel. Staff loan lists and history still use Express. |
+| Laravel | Sign-in, inventory, account administration, checkout, returns, personal loans, staff loan lists and borrower history run in Laravel. Only equipment history still uses Express. |
 
 Express remains the default configuration while the remaining application features are migrated.
 
@@ -468,21 +468,21 @@ Use this information to identify outstanding equipment, responsible borrowers, a
 
 ### 6.4 Viewing Overdue Loans
 
-Open the overdue-loan functionality to review equipment that has not been returned by its due date.
+Open **Loans** and select **Overdue**. The table shows the equipment, asset tag, borrower, checkout date and due date. Select **Check In** when an item comes back.
 
-The overdue information includes the equipment, borrower, due date, and number of days overdue.
+The dashboard counts every outstanding item under **Active loans**. **Overdue loans** counts the past-due items within that total. An item due today stays on time. **Due this week** includes today through Sunday, using the database calendar.
 
-Use this information to prioritize follow-up with borrowers and recover outstanding equipment.
+The badge beside **Loans** shows how many items are overdue. It refreshes after check-in. Open the dashboard to see the earliest deadlines first.
 
 An overdue loan remains outstanding until its return is processed.
 
 ### 6.5 Viewing Loans
 
-The Loans page provides three views:
+Select a view on **Loans** to filter the current list.
 
-- Active: Outstanding equipment loans.
-- Overdue: Outstanding loans past their required return date.
-- All: Current and historical loan records.
+- **Active** includes every outstanding item, including overdue items.
+- **Overdue** shows outstanding items whose due date has passed.
+- **All** includes current and completed loans. Only outstanding items have a check-in action.
 
 Use the available loan actions to process equipment returns
 and review loan information.
@@ -582,9 +582,9 @@ This information helps staff track equipment usage and previous borrowing activi
 
 ### 8.2 Borrower History
 
-1. Locate the borrower.
-2. Open the borrower's loan history.
-3. Review previous and outstanding equipment loans.
+1. Open **Users** and search by name or email.
+2. Select **View** and locate **Loan History**.
+3. Review the newest checkout first. Each time an item goes out, it gets a separate loan record. Earlier returns stay visible even after the account is deactivated.
 
 Borrower history includes equipment information, asset tags, checkout dates, due dates, return dates, and return conditions.
 
