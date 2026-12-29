@@ -30,6 +30,8 @@ The transaction inserts only the two relationship IDs and due date, then sets th
 
 MySQL derives a NULL `active_equipment_id` on closure. The unique index can then accept a new loan for the same item if inventory permits. Both foreign keys, the original checkout and due dates, and all prior loans survive. The equipment update shares the transaction. Any failure rolls back both records. Keep the nonce table for signed reads.
 
+**Sprint 3 · Issue #39** — [Personal loans](adr/0019-native-borrower-loans.md) require no migration, new grants or backfill. The existing borrower foreign key scopes the read. `return_date IS NULL` keeps outstanding items, including overdue ones. The join supplies the equipment name in one query. MySQL compares the DATE column with its own `CURDATE()` and returns the original checkout DATETIME. Keep the same MySQL session time zone for both providers. No status flag is persisted. Tests compare users, equipment and loans before and after retrieval.
+
 **Starting Express no longer runs migrations.** Provision the schema explicitly before serving requests. Never run the Express SQL runner against a Laravel-created database.
 
 ## 1. Current environments
@@ -1141,7 +1143,7 @@ Development seeder environment restrictions, database connection safeguards, dup
 
 Laravel authentication, existing bcrypt credential compatibility, login, logout, session retrieval, session expiration, inactive account rejection, session revocation during session retrieval and API-level credential exclusion have been verified through automated testing and isolated development verification.
 
-Story 5 verified role policies, protected test requests and the borrower read query. Issues #34 and #35 apply the inventory and management policies to live routes. The remaining workflows still require native integration.
+Sprint 2 verified policies and the borrower query. Issues #34–39 apply these checks to live Laravel routes for inventory, management, checkout, returns and personal loans. Staff loan reads and equipment history still use Express.
 
 Before completing the authentication and database transition:
 

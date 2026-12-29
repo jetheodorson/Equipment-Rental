@@ -1,8 +1,8 @@
 # Equipment Rental — Authorization
 
-**Sprint 3 · Story 5 · [Issue #38](https://github.com/jetheodorson/Equipment-Rental/issues/38)**
+**Sprint 3 · Story 6 · [Issue #39](https://github.com/jetheodorson/Equipment-Rental/issues/39)**
 
-Laravel handles [inventory](authentication.md#equipment-inventory-api), [equipment management](authentication.md#equipment-management-api), [account management](authentication.md#user-management-api), [checkout](authentication.md#equipment-checkout-api) and [returns](authentication.md#equipment-return-api) directly. Express enforces the resource rules for the 7 forwarded reads, including equipment loan history.
+Laravel handles [inventory](authentication.md#equipment-inventory-api), [equipment management](authentication.md#equipment-management-api), [account management](authentication.md#user-management-api), [checkout](authentication.md#equipment-checkout-api), [returns](authentication.md#equipment-return-api) and [personal loans](authentication.md#borrower-loans-api) directly. Express enforces the resource rules for the six forwarded staff reads, including equipment loan history.
 
 - [Express endpoints and corresponding Laravel policy abilities](#4-resource-permission-matrix)
 - [Laravel request handling and policy rules](#12-laravel-authorization)
@@ -335,8 +335,9 @@ and authentication responses.
 
 ### 6.1 Personal Loan Access
 
-The existing `GET /loans/my` endpoint is restricted to authenticated
-borrowers.
+Laravel serves `GET /api/loans/my` through `BorrowerLoanController`. The active web session, Sanctum and `access-borrower` gate run before retrieval. The gate checks `UserRole::Borrower`. The [query](#124-personal-loan-data) enforces the policy and ownership. A supplied query string or body is rejected. Identity headers cannot select a borrower. Both staff roles receive 403 and use their own administrative routes.
+
+The direct Express provider retains its borrower-only `GET /loans/my` endpoint.
 
 Borrower identity is obtained from the authenticated request.
 
@@ -632,7 +633,7 @@ In Laravel mode, prefix each Express path in section 4 with `/api`. Laravel reso
 | Protected route group | Laravel entry check | Express responsibility |
 | --- | --- | --- |
 | `GET /api/equipment` | `auth.active`, `auth:sanctum`, then `EquipmentPolicy::viewAny` | None in Laravel mode |
-| `GET /api/loans/my` | `auth.active` and `access-borrower` | Scope active loans to the verified borrower |
+| `GET /api/loans/my` | `auth.active`, `auth:sanctum`, `access-borrower` and `LoanPolicy::viewMyLoans` | None in Laravel mode |
 | POST, PUT and DELETE under `/api/equipment` | `auth.active`, `auth:sanctum`, `access-staff` and the corresponding equipment policy | None in Laravel mode |
 | GET, POST, PUT and DELETE under `/api/users` | `auth.active`, `auth:sanctum`, `access-staff` and `UserPolicy` | None in Laravel mode |
 | Checkout options, checkout and return | `auth.active`, `auth:sanctum`, `access-staff` and `LoanPolicy` | None in Laravel mode |
@@ -708,6 +709,10 @@ The [Express examples](#8-authentication-and-authorization-responses) describe t
 
 ### 13.1 Test inventory
 
+Issue #39 runs `BorrowerAuthorizationTest` on the production route, including expiration and changes to account status or role. Its 16 cases, six `BorrowerLoanTest` cases and 15 `BorrowerLoanQueryTest` cases give 37 focused checks. See [Story 6 verification](../README.md#sprint-3-borrower-verification).
+
+**Historical Sprint 2 authorization baseline**
+
 | PHPUnit class | Tests | Primary checks |
 | --- | ---: | --- |
 | `UserRoleTest` | 18 | Exact role strings and invalid values |
@@ -733,12 +738,12 @@ docker compose --profile test run --build --rm laravel_test php vendor/bin/phpun
 docker compose --profile test run --build --rm laravel_test php artisan route:list -vv
 ```
 
-Check the 18 resource method and path pairs against section 4. Expect four operations each on `EquipmentController` and `UserController`, two on `EquipmentCheckoutController`, one on `EquipmentReturnController` and seven on `AuthBridgeController`. Exclude implicit HEAD registrations. The temporary `/api/testing` routes remain confined to tests.
+Check the 18 resource method and path pairs against section 4. Expect four operations each on `EquipmentController` and `UserController`, two on `EquipmentCheckoutController`, one each on `EquipmentReturnController` and `BorrowerLoanController` and six on `AuthBridgeController`. Exclude implicit HEAD registrations. The temporary `/api/testing` routes remain confined to tests.
 
 To focus on the personal loan query and its HTTP behavior, run the following command.
 
 ```bash
-docker compose --profile test run --build --rm laravel_test php vendor/bin/phpunit --filter 'BorrowerLoanQueryTest|BorrowerAuthorizationTest'
+docker compose --profile test run --build --rm laravel_test php vendor/bin/phpunit --filter 'BorrowerLoanQueryTest|BorrowerAuthorizationTest|BorrowerLoanTest'
 ```
 
 ### 13.3 Issue #26 review
@@ -747,7 +752,7 @@ docker compose --profile test run --build --rm laravel_test php vendor/bin/phpun
 | --- | --- |
 | 1–3 · Existing permissions | Sections 2–5 document the original roles and all 18 operations. The enum and policy tests check compatibility. |
 | 4 · Laravel authorization mechanisms | Section 12 identifies the middleware, gates, policies and borrower query. |
-| 5 · Protected endpoints | Equipment, account, checkout and return operations use native policies. Keep active-session and role checks for every remaining migration. |
+| 5 · Protected endpoints | Equipment, account, checkout, return and personal loan operations use native policies. Keep active-session and role checks for every remaining migration. |
 | 6–8 · Three application roles | The gate, policy and HTTP matrices exercise allowed and denied operations for each role. |
 | 9 · Borrower privacy | The query and HTTP tests verify separate borrowers, outstanding items, field selection and rejected identity overrides. |
 | 10–11 · Server-side restrictions | Direct HTTP tests exercise staff and administrative decisions independently of React. Production writes still require the checks in section 14. |
@@ -783,3 +788,4 @@ For each Sprint 3 workflow, verify the following against the actual Laravel rout
 - [ADR 0011 — Laravel SPA Authentication](adr/0011-laravel-spa-authentication.md)
 - [ADR 0012 — Laravel Role-Based Authorization](adr/0012-laravel-role-based-authorization.md)
 - [ADR 0013 — React Authentication and the Laravel-to-Express Bridge](adr/0013-react-laravel-authentication-integration.md)
+- [ADR 0019 — Native borrower loans and overdue tracking](adr/0019-native-borrower-loans.md)

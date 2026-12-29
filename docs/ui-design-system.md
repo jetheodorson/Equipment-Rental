@@ -206,7 +206,7 @@ Use the same interface for both authentication providers. [Login](../src/Login.j
 | Role denied | Display **Access denied** and an explanation. Leave the account signed in. |
 | Logout in progress | Disable the action and display **Logging out...** until the request settles. |
 
-Borrowers see Browse Equipment and My Loans. Staff see Dashboard, Equipment, Loans and Users. Only staff request the overdue count. The Loans badge hides zero, caps its visual count at `99+` and exposes the actual overdue count in its accessible label.
+Borrowers see Browse Equipment and My Loans. Staff see Dashboard, Equipment, Loans and Users. Only the staff header requests the administrative overdue list. The Loans badge hides zero, caps its visual count at `99+` and exposes the actual overdue count in its accessible label.
 
 ## Shared React Components
 
@@ -396,6 +396,12 @@ Use `formatDateTime` for a timestamp that includes a time. It appends the record
 | `formatDate("2026-12-18")`              | Dec 18, 2026           |
 | `formatDateTime("2026-12-18 09:05:00")` | Dec 18, 2026, 09:05:00 |
 | `formatDate(null, "—")`                 | —                      |
+
+### Borrower summary and My Loans
+
+[Home](../src/Home.jsx) uses the existing page header, primary link and dashboard stat styles for the borrower summary. [My Loans](../src/MyLoans.jsx) keeps the four-column table, shared date formatter and Active or Overdue badges. Preserve the order supplied by the [personal loan API](authentication.md#borrower-loans-api).
+
+Both pages call [useBorrowerLoans](../src/hooks/useBorrowerLoans.js). Count every row once as outstanding and count only `status === "overdue"` in the overdue subset. Show loading or an error until a valid collection arrives. A successful empty array displays two zero counts on home and the empty message on My Loans. Keep the administrative flags below exclusive to the staff dashboard.
 
 ### Dashboard summaries
 

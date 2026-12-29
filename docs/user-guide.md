@@ -51,7 +51,7 @@ During this transition, the application supports two authentication configuratio
 | Configuration | Available Functionality                                                                                            |
 | ------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Express       | Existing application functionality, including equipment management, borrowing, returns, and account administration |
-| Laravel | Sign-in, equipment management, account administration, checkout and return processing run in Laravel. The Loans page uses the bridge to load and refresh lists and history. |
+| Laravel | Sign-in, equipment management, account administration, checkout, returns and personal loans run in Laravel. Staff loan lists and history still use Express. |
 
 Express remains the default configuration while the remaining application features are migrated.
 
@@ -277,7 +277,11 @@ Contact the application administrator if you require functionality that is unava
 
 ## 4. Borrower Guide
 
-Borrowers can view equipment inventory and monitor their own active loans.
+Borrowers can view equipment inventory and monitor their own outstanding loans.
+
+On the home page, **Outstanding loans** counts everything you still have checked out. **Overdue loans** counts the items in that total whose due date has passed. For example, three outstanding loans with one overdue means you have three items to return.
+
+Choose **View My Loans** to see each item. Select **Equipment Lab** in the header to return home. Reopen either page to see changes after staff check out or return equipment. If the page shows an error, the count is unknown. Sign in again if your session expired.
 
 ### 4.1 Viewing Equipment
 
@@ -306,7 +310,7 @@ Contact a staff member to borrow or return equipment.
 3. Check the checkout date, due date, and loan status.
 4. Return equipment by its assigned due date.
 
-My Loans lists your outstanding items in order of due date. Each entry shows the item name, checkout date, due date and status. An item due today becomes overdue the following day if it is still out. Returned items leave this view and remain in the loan history available to authorized staff.
+My Loans lists your outstanding items in order of due date. Each entry shows the item name, checkout date, due date and status. An item due today stays **Active**. It becomes **Overdue** on the next calendar day according to the rental system if it is still out. Returned items leave this view and remain in the loan history available to authorized staff.
 
 If you have no outstanding loans, the application displays “You currently have no active loans.”
 
