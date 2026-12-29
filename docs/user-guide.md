@@ -51,7 +51,7 @@ During this transition, the application supports two authentication configuratio
 | Configuration | Available Functionality                                                                                            |
 | ------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Express       | Existing application functionality, including equipment management, borrowing, returns, and account administration |
-| Laravel | Sign-in, inventory, account administration, checkout, returns, personal loans, staff loan lists and borrower history run in Laravel. Only equipment history still uses Express. |
+| Laravel | Sign-in, inventory, account administration, checkout, returns, personal loans, staff loan lists, borrower history and equipment history run in Laravel. |
 
 Express remains the default configuration while the remaining application features are migrated.
 
@@ -565,20 +565,15 @@ and delete eligible user accounts.
 
 ### 8.1 Equipment History
 
-1. Locate the equipment item.
-2. Open its checkout and return history.
-3. Review previous and outstanding loans.
+Lab Staff and Department Leads can review one item at a time.
 
-Equipment history includes:
+1. Open **Equipment** and locate the item by name or asset tag.
+2. Select **View** and scroll to **Loan History** on the details page.
+3. Check the total, active and returned counts. The newest checkout appears first. Each checkout has its own row, even when the same person borrows the item again.
 
-- Borrower information.
-- Checkout date.
-- Due date.
-- Return date.
-- Return condition.
-- Loan status.
+Each row shows the borrower’s current name, checkout time, due date, return time, return condition and status. **Active** includes overdue items until they are returned. **Not returned** means there is no recorded return time. Use **Loans** to identify overdue items.
 
-This information helps staff track equipment usage and previous borrowing activity.
+An unused item displays **No loan history found for this equipment.** A loading error means the history could not be retrieved. Reopen the item before repeating a checkout or return. Borrowers can view their own outstanding loans under **My Loans**.
 
 ### 8.2 Borrower History
 

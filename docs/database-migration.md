@@ -444,7 +444,9 @@ Laravel authentication has been verified using demonstration accounts representi
 
 The development seeders provide authentication verification accounts without requiring additional Laravel user tables, separate authentication records or changes to the existing account schema.
 
-Laravel handles equipment inventory, equipment writes, account administration and all loan operations. Only equipment-specific history still uses Express in Laravel mode.
+Laravel handles all 18 rental operations. [Equipment history](adr/0021-native-equipment-loan-history.md) uses the existing equipment and borrower foreign keys. No schema change, data backfill, reseeding or nonce cleanup is required. Preserve the original migration ledger and all historical loan IDs.
+
+The native read joins each loan to the current borrower name. A rename changes the displayed name. Retirement of the item or deactivation of its borrower leaves the existing checkout and return records available to staff. The [feature tests](../backend/tests/Feature/EquipmentLoanHistoryTest.php) compare the contents of all three tables before and after retrieval.
 
 Demonstration accounts and shared development passwords must never be provisioned in production.
 
@@ -1145,7 +1147,7 @@ Development seeder environment restrictions, database connection safeguards, dup
 
 Laravel authentication, existing bcrypt credential compatibility, login, logout, session retrieval, session expiration, inactive account rejection, session revocation during session retrieval and API-level credential exclusion have been verified through automated testing and isolated development verification.
 
-Sprint 2 verified policies and the borrower query. Issues #34–40 apply these checks to live Laravel routes for inventory, management, checkout, returns, personal loans and staff loan reads. Only equipment history still uses Express in Laravel mode.
+Sprint 2 verified policies and the borrower query. Issues #34–41 apply these checks to native inventory, management, checkout, returns, personal loans, staff reads and equipment history.
 
 Before completing the authentication and database transition:
 

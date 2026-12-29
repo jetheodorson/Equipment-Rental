@@ -8,14 +8,14 @@ Node.js/Express and Laravel during the transitional backend migration.
 Laravel authentication uses Laravel Sanctum, the Laravel web authentication
 guard, Eloquent user models, and server-side session storage.
 
-Express remains the default provider while Laravel resource routes are under development. See [Role-Based Authorization](authorization.md) for the permissions implemented in Story 5.
+Express remains the default provider. Laravel serves all 18 rental operations when selected. See [Role-Based Authorization](authorization.md) for the permissions implemented in Story 5.
 
 ## Authentication Providers
 
 | Provider | Configuration                | Supported functionality                                          |
 | -------- | ---------------------------- | ---------------------------------------------------------------- |
 | Express  | `VITE_AUTH_PROVIDER=express` | Existing application functionality                               |
-| Laravel | `VITE_AUTH_PROVIDER=laravel` | Sanctum session, native equipment, accounts, checkout, returns and personal loans, native staff loans and bridged equipment history |
+| Laravel | `VITE_AUTH_PROVIDER=laravel` | Sanctum session and all rental operations, including equipment history |
 
 Only one authentication provider is selected by the React application at a
 time.
@@ -23,7 +23,7 @@ time.
 Express and Laravel maintain independent authentication sessions. A session
 established through one backend does not authenticate requests to the other.
 
-In Laravel mode, React sends resource requests to `/api`. Laravel handles equipment, accounts, checkout, returns and personal loans directly. It serves staff loans directly and signs only equipment history requests for Express. The browser uses one session. A failed request never triggers a fallback to an independent Express login.
+In Laravel mode, React sends resource requests to `/api`. Laravel handles equipment, accounts, checkout, returns and personal loans directly. Staff loans and equipment history also run in Laravel. The browser uses one session. A failed request never triggers a fallback to an independent Express login.
 
 These frontend restrictions do not replace server-side authorization.
 
@@ -108,45 +108,16 @@ passwords, application keys, or other secrets in `VITE_` variables.
 
 ### Development bridge
 
-Use the root `.env` for Compose. Preserve the existing `SESSION_SECRET`. Set `AUTH_BRIDGE_ENABLED=true` and assign a **separate** 32-byte random value encoded as 64 hexadecimal characters to `AUTH_BRIDGE_SECRET`. Replace the two template values in place. Do not duplicate keys or copy the secret into React, screenshots or source control.
+Leave `AUTH_BRIDGE_ENABLED=false` for Laravel development. The application has no registered forwarding routes and the forwarder denies every production destination, even when the setting is enabled. Preserve the existing Express `SESSION_SECRET`. No bridge credential is needed to read history.
 
-With both template keys present, this Git Bash command fills a blank secret without displaying it. It stops if the secret is already set or the template is ambiguous.
-
-```bash
-node <<'NODE'
-const fs = require("node:fs");
-const { randomBytes } = require("node:crypto");
-const file = ".env";
-const text = fs.readFileSync(file, "utf8");
-const keys = text.match(/^[ \t]*(?:export[ \t]+)?AUTH_BRIDGE_SECRET[ \t]*=/gm) ?? [];
-const blank = /^AUTH_BRIDGE_SECRET=[ \t]*(?=\r?$)/m;
-if (keys.length !== 1 || !blank.test(text)) {
-  throw new Error("Expected exactly one blank AUTH_BRIDGE_SECRET entry.");
-}
-fs.writeFileSync(file, text.replace(blank, "AUTH_BRIDGE_SECRET=" + randomBytes(32).toString("hex")));
-NODE
-```
-
-1. Confirm that Git ignores the root `.env`. Use the existing secret if already configured. Never reuse a test credential.
-2. Verify the [database and migrations](database-migration.md#story-6-development-adoption) before forwarding requests. Both services must use `db:3306` and `equipment_checkout`.
-3. From the repository root, apply the server configuration after the database is ready.
-
-```bash
-docker compose config --quiet &&
-docker compose up -d --build --force-recreate app laravel
-docker compose ps app laravel db
-```
-
-4. Start Vite with `VITE_AUTH_PROVIDER=laravel npm run dev`. Stay on `http://localhost:5173`. Only the equipment history request uses forwarding.
-
-Laravel accepts the internal destination `http://app:3000` only. Its default connection timeout is 3 seconds and the overall request timeout is 10 seconds. The development server uses `--no-reload` so its HTTP subprocess retains the environment supplied by Compose.
+After [database setup](database-migration.md#story-6-development-adoption), select `VITE_AUTH_PROVIDER=laravel` and restart Vite. Use the same host throughout the session. The isolated [bridge integration tests](#bridge-integration-tests) still use a temporary secret for compatibility checks. See [ADR 0013](adr/0013-react-laravel-authentication-integration.md) for the original bridge design.
 
 | Symptom | Check |
 | --- | --- |
 | Laravel exits with a missing Sanctum provider | [Synchronize the persistent vendor volume](../README.md#updating-laravel-dependencies) from the lock file. |
 | Login returns 500 and MySQL reports `127.0.0.1` while Artisan reports `db` | Verify the Compose server command includes `--no-reload`. Recreate Laravel and retry login. Keep the host-side database setting separate. |
 | Inventory works but My Loans fails | Check the active borrower session, the native route and the database connection. This request does not use Express in Laravel mode. |
-| Equipment history fails but staff loans work | Verify the bridge settings on both services, clock agreement, internal URL and nonce migration. Keep secrets private. |
+| Equipment history fails but staff loans work | Check staff access, the item ID and the [native history endpoint](#equipment-loan-history-api). |
 | Staff loan lists fail | Check the active staff session, Laravel routes and MySQL connection. |
 | Provider changes have no effect | Restart Vite for development. Rebuild the frontend for compiled deployments. |
 
@@ -572,7 +543,7 @@ An active session alone cannot authorize an operation. The server resolves the a
 
 Story 5 tests use session-backed routes with `auth.active` before route model binding. The public session lookup still allows guests to check whether they are signed in. The login and logout routes retain their CSRF handling. A CSRF failure can return 419 before any resource permission check.
 
-All 18 rental operations require an active account. Laravel uses `EquipmentPolicy` for equipment, `UserPolicy` for accounts and `LoanPolicy` for every loan operation. For equipment history, Laravel checks the role and signs the request. Express verifies the request and applies its resource rules. See [authorization](authorization.md#12-laravel-authorization).
+All 18 rental operations require an active account. Laravel uses `EquipmentPolicy` for equipment, `UserPolicy` for accounts and `LoanPolicy` for every loan operation. For equipment history, Laravel checks the staff role and both the loan and equipment policies. See [authorization](authorization.md#12-laravel-authorization).
 
 ### Resource failures and session recovery
 
@@ -626,7 +597,7 @@ Overdue loans remain active until returned. Completed loans have no effect. Read
 | Unknown role or denied policy | 403 |
 | Inventory query failure | 500 · `{"error":"Failed to retrieve equipment"}` |
 
-React looks up `/equipment/:equipmentId` in the returned array. A missing item displays **Equipment not found.** There is no individual GET endpoint. A direct GET on `/api/equipment/999999` matches a write-only path and returns 405. A malformed path such as `/api/equipment/invalid` returns 404. Staff history still uses `GET /api/equipment/{id}/history`.
+React looks up `/equipment/:equipmentId` in the returned array. A missing item displays **Equipment not found.** There is no individual GET endpoint. A direct GET on `/api/equipment/999999` matches a write-only path and returns 405. A malformed path such as `/api/equipment/invalid` returns 404. The separate [history request](#equipment-loan-history-api) is restricted to staff.
 
 #### Preserving status during an edit
 
@@ -852,15 +823,36 @@ The Laravel client submits no query or body. React handles view filters, user se
 
 An absent, expired or inactive session gets 401. Borrowers get 403 even for their own administrative history. Lookup failures return 500 with `An internal server error occurred.` in `error`. Denials may use `message`. Read failures never trigger a second checkout or return.
 
+### Equipment loan history API
+
+`GET /api/equipment/{id}/history` returns one item’s entire loan history to active Lab Staff and Department Leads. Include the session cookie and `Accept: application/json`. Send no query parameters or body. No CSRF initialization is required for this read.
+
+A successful response is a bare JSON array with `Cache-Control: private, no-store`. An existing item with no loans returns `200 []`. Sort by checkout timestamp descending, then loan ID descending. The endpoint has no server-side filters, sorting options or pagination.
+
+| Fields | JSON type and meaning |
+| --- | --- |
+| `id`, `equipment_id`, `borrower_id` | Integer loan, equipment and borrower identifiers |
+| `borrower_name` | Current display name, including for a deactivated account |
+| `checkout_date`, `due_date` | Database strings in `YYYY-MM-DD HH:mm:ss` and `YYYY-MM-DD` formats respectively |
+| `return_date`, `return_condition` | Recorded timestamp and condition strings, or null where absent |
+| `status` | `active` while the return date is null, otherwise `returned` |
+
+React formats the recorded date and time without timezone conversion. An overdue item remains active here until returned. The [staff dashboard](#staff-loan-api) calculates overdue status separately. The response omits email, passwords, account state, return notes and internal tracking columns.
+
+| HTTP result | Meaning |
+| --- | --- |
+| 400 | `Unsupported resource request.` for query parameters or `Unexpected request body.` for a nonempty body |
+| 401 | Missing, expired or revoked session. The application returns `Authentication required` |
+| 403 | A borrower, unrecognized role or denied policy cannot read history |
+| 404 | Malformed IDs fail routing. A missing positive ID or one above 2147483647 gives `Equipment not found.` |
+| 405 | Unsupported methods, including a POST attempting to override the method to GET |
+| 500 | A lookup failure gives `An internal server error occurred.` without database diagnostics |
+
+Application errors use `error`. Laravel framework responses may use `message`. Direct Express mode retains `GET /equipment/:id/history` and its independent session.
+
 ### Signed resource requests
 
-Laravel signs the version, HTTP method, path, authenticated user ID, expiration, nonce and SHA-256 body digest with HMAC-SHA-256. Express verifies the signature and checks freshness. A unique nonce prevents a captured request from being accepted twice. Each new submission can carry a different nonce, so repeated user actions still require application-level safeguards.
-
-| Browser request | Access | Purpose |
-| --- | --- | --- |
-| `GET /api/equipment/{id}/history` | Staff | Equipment loan history |
-
-The allowlist contains just this bodyless staff GET. Laravel rejects all loan destinations and writes before signing. See the [full permission matrix](authorization.md#4-resource-permission-matrix) for all 18 operations.
+[Issue #41](adr/0021-native-equipment-loan-history.md) removed the last Laravel forwarding destination. No application route signs requests for Express. The compatibility suites still exercise the signer, Express verifier, nonce protection and transport. The transport tests use a synthetic destination scoped to the test instance.
 
 ## Automated Verification
 
@@ -976,7 +968,7 @@ The migration service prepares `db_bridge_test`. Express runs `tests/bridge/*.in
 
 #### Sprint 3 equipment checkout
 
-Run the [checkout checks](../README.md#sprint-3-checkout-verification). The native suites verify the real session routes, role changes during lock waits, duplicate requests and transaction rollback. The [React suite](../tests/react/EquipmentCheckout.vitest.jsx) exercises the shared API and CSRF client with mocked HTTP responses. The shared database suites verify borrower and staff visibility and Express equipment history after native returns.
+Run the [checkout checks](../README.md#sprint-3-checkout-verification). The native suites verify the real session routes, role changes during lock waits, duplicate requests and transaction rollback. The [React suite](../tests/react/EquipmentCheckout.vitest.jsx) exercises the shared API and CSRF client with mocked HTTP responses. The shared database suites verify borrower and staff visibility and native equipment history after returns with forwarding disabled.
 
 #### Sprint 3 user account management
 

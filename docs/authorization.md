@@ -1,8 +1,8 @@
 # Equipment Rental — Authorization
 
-**Sprint 3 · Story 6 · [Issue #39](https://github.com/jetheodorson/Equipment-Rental/issues/39)**
+**Sprint 3 · Story 8 · [Issue #41](https://github.com/jetheodorson/Equipment-Rental/issues/41)**
 
-Laravel handles [inventory](authentication.md#equipment-inventory-api), [equipment management](authentication.md#equipment-management-api), [account management](authentication.md#user-management-api), [checkout](authentication.md#equipment-checkout-api), [returns](authentication.md#equipment-return-api) and [personal loans](authentication.md#borrower-loans-api) directly. The five [staff loan reads](authentication.md#staff-loan-api) also run in Laravel. Only equipment history is forwarded.
+Laravel handles [inventory](authentication.md#equipment-inventory-api), [equipment management](authentication.md#equipment-management-api), [account management](authentication.md#user-management-api), [checkout](authentication.md#equipment-checkout-api), [returns](authentication.md#equipment-return-api) and [personal loans](authentication.md#borrower-loans-api) directly. The five [staff loan reads](authentication.md#staff-loan-api) also run in Laravel. [Equipment history](authentication.md#equipment-loan-history-api) is native and requires both loan and item authorization.
 
 - [Express endpoints and corresponding Laravel policy abilities](#4-resource-permission-matrix)
 - [Laravel request handling and policy rules](#12-laravel-authorization)
@@ -113,7 +113,7 @@ For direct Express session requests, the middleware performs these checks.
 6. Establishes the authenticated request identity.
 7. Allows subsequent authorization checks to execute.
 
-For a bridged request, the verified signature identifies the forwarded account. Express checks the current account before applying its resource rules. See [the bridge access checks](#11-transitional-architecture).
+The Express verifier remains available for compatibility tests. Laravel routes no longer send signed requests. See [the bridge access checks](#11-transitional-architecture).
 
 Client-supplied identity headers do not establish an authenticated identity.
 
@@ -161,7 +161,7 @@ ownership, validation, and database restrictions apply where documented.
 | Method | Endpoint                 | Borrower | Lab Staff | Department Lead | Laravel policy ability |
 | ------ | ------------------------ | -------- | --------- | --------------- | --- |
 | GET    | `/equipment`             | Yes      | Yes       | Yes             | `EquipmentPolicy::viewAny` |
-| GET    | `/equipment/:id/history` | No       | Yes       | Yes             | `EquipmentPolicy::viewHistory` |
+| GET    | `/equipment/:id/history` | No       | Yes       | Yes             | `LoanPolicy::viewAny` and `EquipmentPolicy::viewHistory` |
 | POST   | `/equipment`             | No       | Yes       | Yes             | `EquipmentPolicy::create` |
 | PUT    | `/equipment/:id`         | No       | Yes       | Yes             | `EquipmentPolicy::update` |
 | DELETE | `/equipment/:id`         | No       | Yes       | Yes             | `EquipmentPolicy::delete` |
@@ -630,7 +630,7 @@ VITE_AUTH_PROVIDER=laravel
 Laravel authentication establishes the user's identity and retrieves the
 current application role.
 
-In Laravel mode, prefix each Express path in section 4 with `/api`. Laravel resolves the active account from the session. The browser cannot select a different actor by submitting a user ID. Express verifies each signed request before its existing authorization checks.
+In Laravel mode, prefix each Express path in section 4 with `/api`. Laravel resolves the active account from the session. The browser cannot select a different actor by submitting a user ID. Direct Express mode uses its own session and authorization checks.
 
 | Protected route group | Laravel entry check | Express responsibility |
 | --- | --- | --- |
@@ -640,7 +640,9 @@ In Laravel mode, prefix each Express path in section 4 with `/api`. Laravel reso
 | GET, POST, PUT and DELETE under `/api/users` | `auth.active`, `auth:sanctum`, `access-staff` and `UserPolicy` | None in Laravel mode |
 | Checkout options, checkout and return | `auth.active`, `auth:sanctum`, `access-staff` and `LoanPolicy` | None in Laravel mode |
 | Five administrative loan reads | `auth.active`, `auth:sanctum`, `access-staff` and the corresponding `LoanPolicy` ability | None in Laravel mode |
-| Equipment history | `auth.active` and `access-staff` | Verify signed identity and staff access |
+| Equipment history | `auth.active`, `auth:sanctum`, `access-staff`, `LoanPolicy::viewAny` and `EquipmentPolicy::viewHistory` | None in Laravel mode |
+
+For [equipment history](adr/0021-native-equipment-loan-history.md), the staff gate and loan collection policy run before the item lookup. A borrower receives 403 even for equipment they currently hold or an ID that does not exist. After lookup, the equipment policy authorizes that item. The server scopes the loan query through the item relationship and returns only the borrower ID and name as personal details.
 
 The controller checks `create` against the equipment class and `update` or `delete` against the item. A staff account can still receive 409 after authorization. While a loan is active, Laravel blocks a change to a different stored status unless the requested status is `checked_out`. Unrelated edits remain possible. Any associated loan, including a returned loan, blocks deletion. See [ADR 0015](adr/0015-native-equipment-management.md).
 
@@ -741,7 +743,7 @@ docker compose --profile test run --build --rm laravel_test php vendor/bin/phpun
 docker compose --profile test run --build --rm laravel_test php artisan route:list -vv
 ```
 
-Check the 18 resource method and path pairs against section 4. Expect four operations each on `EquipmentController` and `UserController`, two on `EquipmentCheckoutController`, one each on `EquipmentReturnController` and `BorrowerLoanController` plus five on `StaffLoanController` and one on `AuthBridgeController`. Exclude implicit HEAD registrations. The temporary `/api/testing` routes remain confined to tests.
+Check the 18 resource method and path pairs against section 4. Expect four operations each on `EquipmentController` and `UserController`, two on `EquipmentCheckoutController`, one each on `EquipmentReturnController` and `BorrowerLoanController` and six on `StaffLoanController`. No route should use `AuthBridgeController`. Exclude implicit HEAD registrations. The temporary `/api/testing` routes remain confined to tests.
 
 To focus on the personal loan query and its HTTP behavior, run the following command.
 
@@ -755,7 +757,7 @@ docker compose --profile test run --build --rm laravel_test php vendor/bin/phpun
 | --- | --- |
 | 1–3 · Existing permissions | Sections 2–5 document the original roles and all 18 operations. The enum and policy tests check compatibility. |
 | 4 · Laravel authorization mechanisms | Section 12 identifies the middleware, gates, policies and borrower query. |
-| 5 · Protected endpoints | Equipment, account, checkout, return and personal loan operations use native policies. Keep active-session and role checks for every remaining migration. |
+| 5 · Protected endpoints | All 18 protected operations use Laravel policies in Laravel mode. |
 | 6–8 · Three application roles | The gate, policy and HTTP matrices exercise allowed and denied operations for each role. |
 | 9 · Borrower privacy | The query and HTTP tests verify separate borrowers, outstanding items, field selection and rejected identity overrides. |
 | 10–11 · Server-side restrictions | Direct HTTP tests exercise staff and administrative decisions independently of React. Production writes still require the checks in section 14. |
@@ -768,6 +770,8 @@ docker compose --profile test run --build --rm laravel_test php vendor/bin/phpun
 For inventory, verify that a deleted or deactivated account receives 401 and loses its stale session data. The middleware priority places `auth.active` before Sanctum so an early authentication rejection cannot skip session cleanup. An unsupported role or denied policy returns 403. A borrower attempting to override POST to GET still reaches staff-only creation authorization and receives 403.
 
 `EquipmentInventorySecurityTest` checks these cases and verifies the nine-field response for all three roles. The 66 cases in `EquipmentManagementSecurityTest` cover session revocation, borrower and policy denial, CSRF, malformed requests, protected fields and bridge independence. Staff must use the separate history route to retrieve loan history. No role receives borrower information in inventory.
+
+[EquipmentLoanHistoryTest](../backend/tests/Feature/EquipmentLoanHistoryTest.php) verifies that a borrower cannot use the item ID or query parameters to see another person’s history. It checks that a loan policy denial stops the item lookup and an equipment policy denial stops the loan query. Both staff roles receive the same nine-field projection, with borrower identity limited to ID and name.
 
 For each Sprint 3 workflow, verify the following against the actual Laravel route.
 
@@ -793,3 +797,4 @@ For each Sprint 3 workflow, verify the following against the actual Laravel rout
 - [ADR 0013 — React Authentication and the Laravel-to-Express Bridge](adr/0013-react-laravel-authentication-integration.md)
 - [ADR 0019 — Native borrower loans and overdue tracking](adr/0019-native-borrower-loans.md)
 - [ADR 0020 — Native staff loan management and history](adr/0020-native-staff-loans.md)
+- [ADR 0021 — Native equipment loan history](adr/0021-native-equipment-loan-history.md)

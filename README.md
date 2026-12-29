@@ -12,9 +12,9 @@ Equipment Rental is independently developed and maintained by [James Theodorson]
 
 **Active Development — Laravel Migration**
 
-**Sprint 3 · Story 7 · [Issue #40](https://github.com/jetheodorson/Equipment-Rental/issues/40)** — Laravel handles 17 of 18 protected rental operations. The [staff dashboard, loan lists and borrower history](docs/authentication.md#staff-loan-api) work with Express offline in Laravel mode. Only equipment-specific history uses signed forwarding.
+**Sprint 3 · Story 8 · [Issue #41](https://github.com/jetheodorson/Equipment-Rental/issues/41)** — Laravel now serves all 18 protected rental operations. Lab Staff and Department Leads can open an item’s [loan history](docs/authentication.md#equipment-loan-history-api) even when Express is offline. Each checkout has its own row, including repeated checkouts of the same item.
 
-Story 6 passed CI and merged into `develop` through [PR #48](https://github.com/jetheodorson/Equipment-Rental/pull/48). See [ADR 0020](docs/adr/0020-native-staff-loans.md) and [staff loan verification](#sprint-3-staff-loan-verification) for the current changes.
+See [ADR 0021](docs/adr/0021-native-equipment-loan-history.md) and [equipment history verification](#sprint-3-equipment-history-verification). The direct Express provider remains available. The consolidated frontend review belongs to issue #42.
 
 Story 3 passed CI and merged into `develop` through [PR #45](https://github.com/jetheodorson/Equipment-Rental/pull/45) at `657135a`. Its [account regression results](#sprint-3-account-verification) are recorded below.
 
@@ -34,7 +34,7 @@ Laravel session-based authentication is implemented using Laravel Sanctum, the w
 
 Laravel authentication includes login, logout, session retrieval, request validation, session regeneration, account revocation, CSRF protection, credentialed CORS configuration, and login rate limiting.
 
-React defaults to Express. In Laravel mode, React uses one Sanctum session for both native and forwarded operations.
+React defaults to Express. In Laravel mode, React uses one Sanctum session for all rental operations.
 
 Story 4 verified authentication with automated tests and an isolated browser session.
 
@@ -137,7 +137,6 @@ flowchart TD
     A --> P
     P -->|Express - default| B
     P -->|Laravel - opt-in| C
-    C -->|Signed equipment history| B
 
     B --> D
     C --> D
@@ -149,13 +148,13 @@ flowchart TD
 
 - React provides the application interface.
 - Vite provides frontend development and production builds.
-- Express serves its own clients and receives signed equipment history requests from Laravel.
+- Express serves clients that select the Express provider.
 - Laravel provides health endpoints, manages schema changes after baseline registration, and implements Eloquent models and relationships for application data.
 - Laravel checks permissions through `auth.active`, three role gates and the User, Equipment and Loan policies.
 - Laravel provides session-based authentication through Sanctum and the web authentication guard.
 - React selects the authentication provider through environment configuration.
 - Express and Laravel maintain independent authentication sessions.
-- Laravel checks the active session and applicable permissions. Express verifies the signature and permissions for equipment history.
+- Laravel checks staff access before looking up equipment history and applies the item policy before reading loans.
 - MySQL stores persistent application records.
 - Docker Compose manages local backend and database services.
 - GitHub Actions provides automated verification.
@@ -368,7 +367,7 @@ Express authentication remains the default configuration and provides access to 
 npm run dev
 ```
 
-For the full Laravel workflow, first [configure the development bridge](docs/authentication.md#development-bridge). Then set the provider in the root `.env` and restart Vite.
+To use Laravel, leave `AUTH_BRIDGE_ENABLED=false`, set the provider in the root `.env` and restart Vite.
 
 ```dotenv
 VITE_AUTH_PROVIDER=laravel
@@ -380,7 +379,7 @@ Alternatively, select Laravel authentication for the current development server 
 VITE_AUTH_PROVIDER=laravel npm run dev
 ```
 
-In Laravel mode, **Browse Equipment**, **My Loans**, both dashboards, **Loans** and borrower history run without Express. Equipment history still requires the [development bridge](docs/authentication.md#development-bridge).
+In Laravel mode, all rental workflows use Laravel directly. See the [equipment history guide](docs/user-guide.md#81-equipment-history) for staff access.
 
 To select direct Express authentication again, use the following setting.
 
@@ -590,7 +589,7 @@ Vite environment variables are included in frontend builds. Never store secrets 
 
 The supported authentication providers are `express` and `laravel`. Express is selected when no provider is configured.
 
-The root `.env` controls the development bridge. `AUTH_BRIDGE_ENABLED` defaults to `false`. When enabled, both servers require the same private 64-character hexadecimal `AUTH_BRIDGE_SECRET`. Compose supplies `AUTH_BRIDGE_URL=http://app:3000` to Laravel. Keep `BRIDGE_TEST_SECRET` separate for the disposable [integration environment](docs/authentication.md#bridge-integration-tests).
+Laravel has no approved Express forwarding destinations. The root `.env` retains the development bridge settings for compatibility. `AUTH_BRIDGE_ENABLED` defaults to `false`. When enabled, both servers require the same private 64-character hexadecimal `AUTH_BRIDGE_SECRET`. Compose supplies `AUTH_BRIDGE_URL=http://app:3000` to Laravel. Keep `BRIDGE_TEST_SECRET` separate for the disposable [integration environment](docs/authentication.md#bridge-integration-tests).
 
 Laravel authentication uses a dedicated HTTP-only session cookie named `equipment_rental_session`, file-based session storage, a default idle lifetime of 120 minutes, and a SameSite policy of Lax.
 
@@ -608,6 +607,34 @@ See the [Authentication and API Reference](docs/authentication.md) for complete 
 
 Run these commands from the repository root after configuring both environment files. Compose starts the required test database for each suite. The development services can stay stopped.
 
+### Sprint 3 equipment history verification
+
+The [Laravel feature suite](backend/tests/Feature/EquipmentLoanHistoryTest.php) covers authorization, input handling, privacy, ordering, two-query retrieval, repeated loans and history after account and equipment changes. [React inventory tests](tests/react/EquipmentInventory.vitest.jsx) exercise the routed details page with the real API client and simulated HTTP responses.
+
+```bash
+docker compose --profile test run --rm --build -T laravel_test php artisan route:list --path=api/equipment -vv
+docker compose --profile test run --rm -T laravel_test php artisan test --filter=EquipmentLoanHistoryTest
+npm run test:react -- tests/react/EquipmentInventory.vitest.jsx
+```
+
+Expect five equipment operations. The history route uses `StaffLoanController@equipmentHistory` with active-account verification, Sanctum, the staff gate and the loan collection policy. The controller checks the equipment policy before reading the item’s loans. No route uses `AuthBridgeController`. No new dependency, migration, seed or provider change is required.
+
+[LoanBridgeIntegrationTest](backend/tests/Bridge/LoanBridgeIntegrationTest.php) compares the Laravel response with the direct Express API using separate sessions and the same disposable MySQL records. It checks the empty array, active loan, completed loan and second checkout. Run it with the [bridge integration suites](docs/authentication.md#bridge-integration-tests).
+
+The December 29, 2026 isolated Linux run used snapshot `4a39fbe` plus the Story 8 changes, PHP 8.4.27, MySQL 8.0.46 and Node.js 24.24.0. All 14 focused Laravel cases passed with 356 assertions. The React inventory suite passed 26 tests, including eight new equipment history cases.
+
+| Suite | Tests passed | PHPUnit assertions |
+| --- | ---: | ---: |
+| Laravel unit and feature | 1,476 | 26,317 |
+| Laravel integration | 111 | 3,331 |
+| Express Jest | 418 | — |
+| Express integration | 30 | — |
+| Node.js | 270 | — |
+| React Vitest | 303 | — |
+| **Total** | **2,608** | **29,648** |
+
+The Laravel regression groups ran against separate disposable MySQL instances without Docker. Focused reruns replace earlier results in the totals. ESLint and both provider builds passed. Windows Docker verification and GitHub Actions remain separate checks. Browser testing is reserved for the consolidated Sprint 3 review.
+
 ### Sprint 3 staff loan verification
 
 [Issue #40](https://github.com/jetheodorson/Equipment-Rental/issues/40) moves five staff GETs to Laravel. No dependency, configuration, migration or seed changes are required. The [API contract](docs/authentication.md#staff-loan-api) distinguishes an empty list from a missing account and specifies the database date rules.
@@ -618,7 +645,7 @@ docker compose --profile test run --rm -T laravel_test php vendor/bin/phpunit --
 npm run test:react -- tests/react/StaffLoans.vitest.jsx
 ```
 
-The route listing should show nine loan operations, including five on `StaffLoanController`. [StaffLoanTest](backend/tests/Feature/StaffLoanTest.php) exercises the real routes with both bridge settings. [StaffLoans.vitest.jsx](tests/react/StaffLoans.vitest.jsx) checks the Laravel client, dashboard, badge, local filters, sorting and borrower history with simulated HTTP responses.
+The `api/loans` listing shows nine loan operations, including five on `StaffLoanController`. Its sixth route appears under `api/equipment`. [StaffLoanTest](backend/tests/Feature/StaffLoanTest.php) exercises the real routes with both bridge settings. [StaffLoans.vitest.jsx](tests/react/StaffLoans.vitest.jsx) checks the Laravel client, dashboard, badge, local filters, sorting and borrower history with simulated HTTP responses.
 
 The December 28, 2026 isolated Linux run used snapshot `21a2351` with Story 7 changes, PHP 8.4.27, MySQL 8.0.46 and Node.js 24.24.0. The runners used separate test databases without Docker. The 23 focused Laravel cases (679 assertions) and 12 React cases are included below.
 
@@ -632,7 +659,7 @@ The December 28, 2026 isolated Linux run used snapshot `21a2351` with Story 7 ch
 | React Vitest | 295 | — |
 | **Total** | **2,586** | **29,202** |
 
-ESLint and both Vite provider builds passed. The route listing confirmed 17 native operations and only equipment history on the bridge. The Windows Docker runs and GitHub Actions are separate checks. Browser verification is reserved for the consolidated Sprint 3 review.
+ESLint and both Vite provider builds passed. The Story 7 route listing confirmed 17 native operations and only equipment history on the bridge. The Windows Docker runs and GitHub Actions are separate checks. Browser verification is reserved for the consolidated Sprint 3 review.
 
 ### Sprint 3 borrower verification
 
@@ -1466,7 +1493,7 @@ Branch protection rules are intended to preserve application stability throughou
 ### Sprint 3 — Core Application Migration
 
 - [x] Implement native Laravel inventory and availability for all three roles (#34).
-- Verify permissions and stored results as each remaining resource moves to Laravel.
+- Verify permissions and stored results for each migrated resource.
 - [x] Implement and verify native equipment creation, editing and deletion locally (#35).
 - [x] Implement native account management (#36).
 - [x] Run the local account, integration and regression suites (#36).
@@ -1482,8 +1509,9 @@ Branch protection rules are intended to preserve application stability throughou
 - [x] Implement native borrower loans, overdue status and personal dashboard counts (#39).
 - [x] Confirm GitHub Actions and merge borrower loans through PR #48 (#39).
 - [x] Implement native staff loan management and borrower history (#40).
-- [ ] Confirm GitHub Actions and merge staff loans (#40).
-- [ ] Migrate equipment history (#41).
+- [x] Confirm GitHub Actions and merge staff loans (#40).
+- [x] Implement native equipment loan history (#41).
+- [ ] Confirm GitHub Actions and merge equipment history (#41).
 - [ ] Complete React integration and verify all 18 operations without Express (#42).
 
 ### Sprint 4 — Hardening, Verification & Deployment
@@ -1547,6 +1575,7 @@ The original CIS-272 deployment environment is maintained separately from the in
 | [ADR 0018](docs/adr/0018-native-equipment-returns.md)                 | Native returns, condition handling, loan history and concurrency                      |
 | [ADR 0019](docs/adr/0019-native-borrower-loans.md)                    | Borrower isolation, outstanding loans, overdue dates and dashboard counts             |
 | [ADR 0020](docs/adr/0020-native-staff-loans.md) | Staff loan retrieval, borrower history and dashboard counts |
+| [ADR 0021](docs/adr/0021-native-equipment-loan-history.md) | Equipment history, borrower privacy and removal of the final forwarding destination |
 | [Database Migration Strategy](docs/database-migration.md)             | Database transition and preservation strategy                                         |
 | [Production Deployment Guide](docs/deployment.md)                     | DreamHost hosting, deployment, and recovery procedures                                |
 | [User Guide](docs/user-guide.md)                                      | Application functionality and role-specific workflows                                 |
