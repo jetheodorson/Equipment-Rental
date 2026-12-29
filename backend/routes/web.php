@@ -6,8 +6,10 @@ use App\Http\Controllers\BorrowerLoanController;
 use App\Http\Controllers\EquipmentCheckoutController;
 use App\Http\Controllers\EquipmentController;
 use App\Http\Controllers\EquipmentReturnController;
+use App\Http\Controllers\StaffLoanController;
 use App\Http\Controllers\UserController;
 use App\Http\Middleware\ValidateEquipmentManagementRequest;
+use App\Models\Loan;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -78,26 +80,26 @@ Route::prefix('api')->group(function () {
                     ->where('id', '[1-9][0-9]*');
             });
 
-            // Native loan writes. Only staff reads still use Express.
+            // Native staff loan reads and writes.
             Route::middleware('auth:sanctum')->group(function () {
+                Route::get('/loans', [StaffLoanController::class, 'index'])
+                    ->can('viewAny', Loan::class);
+                Route::get('/loans/active', [StaffLoanController::class, 'active'])
+                    ->can('viewActiveLoans', Loan::class);
+                Route::get('/loans/overdue', [StaffLoanController::class, 'overdue'])
+                    ->can('viewOverdueLoans', Loan::class);
+                Route::get('/loans/borrower/{borrower_id}', [StaffLoanController::class, 'borrower'])
+                    ->where('borrower_id', '[1-9][0-9]*')
+                    ->can('viewBorrowerLoans', Loan::class);
+                Route::get('/loans/borrower/history/{borrower_id}', [StaffLoanController::class, 'history'])
+                    ->where('borrower_id', '[1-9][0-9]*')
+                    ->can('viewBorrowerHistory', Loan::class);
+
                 Route::get('/loans/checkout-options', [EquipmentCheckoutController::class, 'options']);
                 Route::post('/loans/checkout', [EquipmentCheckoutController::class, 'store']);
                 Route::patch('/loans/{id}/return', EquipmentReturnController::class)
                     ->where('id', '[1-9][0-9]*');
             });
-
-            // Remaining loan management.
-            Route::get('/loans', AuthBridgeController::class);
-
-            Route::get('/loans/active', AuthBridgeController::class);
-
-            Route::get('/loans/overdue', AuthBridgeController::class);
-
-            Route::get('/loans/borrower/{borrower_id}', AuthBridgeController::class)
-                ->where('borrower_id', '[1-9][0-9]*');
-
-            Route::get('/loans/borrower/history/{borrower_id}', AuthBridgeController::class)
-                ->where('borrower_id', '[1-9][0-9]*');
         });
     });
 });

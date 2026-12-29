@@ -15,11 +15,6 @@ final class AuthBridgeEndpoint
     private const ENDPOINTS = [
         'GET' => [
             '#\A/equipment/[1-9][0-9]*/history\z#',
-            '#\A/loans\z#',
-            '#\A/loans/active\z#',
-            '#\A/loans/overdue\z#',
-            '#\A/loans/borrower/[1-9][0-9]*\z#',
-            '#\A/loans/borrower/history/[1-9][0-9]*\z#',
         ],
     ];
 
