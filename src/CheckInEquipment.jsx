@@ -61,6 +61,7 @@ export default function CheckInEquipment() {
         method: "PATCH",
         body: { condition, conditionNotes },
       });
+      window.dispatchEvent(new Event("loan-returned"));
 
       // Remove the completed loan from the active-loans table.
       setLoans((currentLoans) =>

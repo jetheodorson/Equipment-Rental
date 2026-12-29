@@ -1,63 +1,17 @@
-import { useState } from "react";
 import { formatDate } from "./utils/dates.mjs";
-import {
-  findEquipment,
-  sortLoansByCheckoutDate,
-} from "./utils/loanDisplay.mjs";
-
-import { api } from "./api";
+import { findEquipment } from "./utils/loanDisplay.mjs";
+import { useStaffBorrowerLoans } from "./hooks/useStaffBorrowerLoans";
 
 const UserHistory = () => {
-  const [loans, setLoans] = useState([]);
-  const [equipment, setEquipment] = useState([]);
-  const [message, setMessage] = useState(null);
-  const [submitted, setSubmitted] = useState(false);
-  const [formData, setFormData] = useState({
-    borrower_id: 0,
-  });
-
-  const formatCondition = (condition) => {
-    if (!condition) return "N/A";
-
-    return condition;
-  };
-
-  const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
-    });
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-
-    setSubmitted(true);
-    setEquipment([]);
-    setLoans([]);
-    setMessage("Loading...");
-
-    try {
-      const loansData = await api(
-        `/loans/borrower/history/${formData.borrower_id}`,
-      );
-      const equipmentData = await api("/equipment");
-
-      setLoans(loansData);
-      setEquipment(equipmentData);
-
-      if (loansData.length === 0) {
-        setMessage("User does not have any loan history.");
-      } else {
-        setMessage(null);
-      }
-    } catch (error) {
-      console.error(error);
-      setMessage(error.message);
-    }
-  };
-
-  const sortedLoans = sortLoansByCheckoutDate(loans);
+  const {
+    borrowerId,
+    handleChange,
+    handleSubmit,
+    submitted,
+    message,
+    sortedLoans,
+    equipment,
+  } = useStaffBorrowerLoans({ history: true });
 
   return (
     <div>
@@ -65,11 +19,12 @@ const UserHistory = () => {
 
       <form onSubmit={handleSubmit}>
         <div>
-          <label>User ID</label> -
+          <label htmlFor="borrower-id">User ID</label> -
           <input
+            id="borrower-id"
             type="number"
             name="borrower_id"
-            value={formData.borrower_id}
+            value={borrowerId}
             onChange={handleChange}
           />
         </div>
@@ -114,7 +69,7 @@ const UserHistory = () => {
                       <td>{formatDate(loan.checkout_date)}</td>
                       <td>{formatDate(loan.due_date)}</td>
                       <td>{formatDate(loan.return_date)}</td>
-                      <td>{formatCondition(loan.return_condition)}</td>
+                      <td>{loan.return_condition || "N/A"}</td>
                     </tr>
                   );
                 })}

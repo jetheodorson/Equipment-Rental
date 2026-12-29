@@ -1,55 +1,17 @@
-import { useState } from "react";
 import { formatDate } from "./utils/dates.mjs";
-import {
-  findEquipment,
-  sortLoansByCheckoutDate,
-} from "./utils/loanDisplay.mjs";
-
-import { api } from "./api";
+import { findEquipment } from "./utils/loanDisplay.mjs";
+import { useStaffBorrowerLoans } from "./hooks/useStaffBorrowerLoans";
 
 const ActiveUserLoans = () => {
-  const [loans, setLoans] = useState([]);
-  const [equipment, setEquipment] = useState([]);
-  const [message, setMessage] = useState(null);
-  const [submitted, setSubmitted] = useState(false);
-  const [formData, setFormData] = useState({
-    borrower_id: 0,
-  });
-
-  const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
-    });
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-
-    setSubmitted(true);
-    setEquipment([]);
-    setLoans([]);
-    setMessage("Loading...");
-
-    try {
-      const loansData = await api(`/loans/borrower/${formData.borrower_id}`);
-      const equipmentData = await api("/equipment");
-
-      setEquipment(equipmentData);
-      setLoans(loansData);
-
-      if (loansData.length === 0) {
-        setMessage("User does not have any active loans.");
-      } else {
-        setMessage(null);
-      }
-    } catch (error) {
-      console.error(error);
-      setMessage(error.message);
-    }
-  };
-
-  const sortedLoans = sortLoansByCheckoutDate(loans);
+  const {
+    borrowerId,
+    handleChange,
+    handleSubmit,
+    submitted,
+    message,
+    sortedLoans,
+    equipment,
+  } = useStaffBorrowerLoans({ history: false });
 
   return (
     <div>
@@ -57,11 +19,12 @@ const ActiveUserLoans = () => {
 
       <form onSubmit={handleSubmit}>
         <div>
-          <label>User ID</label> -
+          <label htmlFor="borrower-id">User ID</label> -
           <input
+            id="borrower-id"
             type="number"
             name="borrower_id"
-            value={formData.borrower_id}
+            value={borrowerId}
             onChange={handleChange}
           />
         </div>

@@ -10,17 +10,6 @@ export default function Header() {
   const { pathname: currentPath } = useLocation();
   const [matchCount, setMatchCount] = useState(0);
 
-  const handleLoanNotification = async () => {
-    try {
-      const loans = await api("/loans/overdue", {
-        method: "GET",
-      });
-      setMatchCount(loans.length);
-    } catch (error) {
-      console.error(error);
-    }
-  };
-
   function displayRole() {
     const role = user?.role || null;
 
@@ -56,10 +45,28 @@ export default function Header() {
   const noRolePaths = [{ label: "Login", href: "/login" }];
 
   useEffect(() => {
-    if (user?.role === "lab_staff" || user?.role === "department_lead") {
-      handleLoanNotification();
+    setMatchCount(0);
+    if (user?.role !== "lab_staff" && user?.role !== "department_lead") return;
+
+    let latest = 0;
+    async function refreshCount() {
+      const request = ++latest;
+      try {
+        const loans = await api("/loans/overdue");
+        if (request === latest) setMatchCount(loans.length);
+      } catch {
+        if (request === latest) setMatchCount(0);
+      }
     }
+
+    refreshCount();
+    window.addEventListener("loan-returned", refreshCount);
+    return () => {
+      latest++;
+      window.removeEventListener("loan-returned", refreshCount);
+    };
   }, [user?.id, user?.role, currentPath]);
+
   return (
     <>
       {/* Admin/Lab Staff Header */}
