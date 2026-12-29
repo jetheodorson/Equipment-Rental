@@ -1,6 +1,5 @@
 <?php
 
-use App\Http\Controllers\AuthBridgeController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BorrowerLoanController;
 use App\Http\Controllers\EquipmentCheckoutController;
@@ -30,9 +29,7 @@ Route::prefix('api')->group(function () {
     | Authenticated application resource endpoints
     |--------------------------------------------------------------------------
     |
-    | Native Laravel controllers handle migrated application resources.
-    | Remaining resource operations continue through the authenticated
-    | Express bridge until their individual migrations are complete.
+    | All rental operations use native Laravel controllers.
     |
     */
 
@@ -48,10 +45,6 @@ Route::prefix('api')->group(function () {
 
         // Shared Lab Staff and Department Lead functionality.
         Route::middleware('can:access-staff')->group(function () {
-            // Equipment loan history remains bridged until Story 8.
-            Route::get('/equipment/{id}/history', AuthBridgeController::class)
-                ->where('id', '[1-9][0-9]*');
-
             // Native Laravel equipment management.
             // EquipmentPolicy enforces operation-specific authorization.
             Route::middleware([
@@ -82,6 +75,9 @@ Route::prefix('api')->group(function () {
 
             // Native staff loan reads and writes.
             Route::middleware('auth:sanctum')->group(function () {
+                Route::get('/equipment/{id}/history', [StaffLoanController::class, 'equipmentHistory'])
+                    ->where('id', '[1-9][0-9]*')
+                    ->can('viewAny', Loan::class);
                 Route::get('/loans', [StaffLoanController::class, 'index'])
                     ->can('viewAny', Loan::class);
                 Route::get('/loans/active', [StaffLoanController::class, 'active'])

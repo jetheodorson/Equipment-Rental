@@ -3,7 +3,9 @@
 namespace Tests\Bridge;
 
 use App\Models\User;
+use GuzzleHttp\Cookie\CookieJar;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 class LoanBridgeIntegrationTest extends BridgeTestCase
@@ -530,6 +532,42 @@ class LoanBridgeIntegrationTest extends BridgeTestCase
         ]);
     }
 
+    public function test_native_and_direct_express_history_match_across_a_full_cycle(): void
+    {
+        // Use a separate Express session against the same disposable records.
+        $express = Http::baseUrl('http://app:3000')
+            ->acceptJson()
+            ->withoutRedirecting()
+            ->timeout(10)
+            ->withOptions(['cookies' => new CookieJar]);
+        $login = $express->post('/login', [
+            'email' => $this->staff->email,
+            'password' => 'password', // UserFactory's test credential
+        ]);
+        $this->assertSame(200, $login->status());
+
+        try {
+            config(['auth_bridge.enabled' => false]);
+            $path = "/equipment/{$this->equipmentId}/history";
+            $compare = function (int $count) use ($express, $path): void {
+                $legacy = $express->get($path);
+                $this->assertSame(200, $legacy->status());
+                $this->getResource('/api'.$path)->assertOk()
+                    ->assertJsonCount($count)->assertExactJson($legacy->json());
+            };
+
+            $compare(0);
+            $id = $this->checkoutEquipment();
+            $compare(1);
+            $this->patchJson("/api/loans/{$id}/return", ['condition' => 'good'])->assertOk();
+            $compare(1);
+            $this->assertNotSame($id, $this->checkoutEquipment());
+            $compare(2);
+        } finally {
+            $express->post('/logout');
+        }
+    }
+
     public function test_equipment_history_preserves_returned_loans(): void
     {
         $loanId = $this->checkoutEquipment();
@@ -538,11 +576,16 @@ class LoanBridgeIntegrationTest extends BridgeTestCase
             'condition' => 'excellent',
         ])->assertOk();
 
+        config(['auth_bridge.enabled' => false]);
+        Http::preventStrayRequests();
+        Http::fake();
+
         $response = $this->getResource(
             "/api/equipment/{$this->equipmentId}/history"
         );
 
         $response->assertOk();
+        Http::assertNothingSent();
 
         $response->assertJsonFragment([
             'id' => $loanId,

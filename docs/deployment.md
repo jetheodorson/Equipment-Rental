@@ -180,10 +180,10 @@ through the `VITE_AUTH_PROVIDER` environment variable.
 | --------------------- | ---------------------------------------- | -------------- |
 | Authentication        | Express default, Laravel opt-in          | Laravel        |
 | Session management    | Express SQLite and Laravel file sessions | Laravel        |
-| Authorization | Laravel gates and policies for native routes, Express checks on forwarded requests | Laravel |
+| Authorization | Laravel gates and policies for all rental routes in Laravel mode | Laravel |
 | User management | Native in Laravel mode, also available in direct Express mode | Laravel |
 | Equipment management | Native in Laravel mode, also available in direct Express mode | Laravel |
-| Loan management | Laravel handles all nine loan operations. Equipment history still uses Express. | Laravel |
+| Loan management | Laravel handles all nine loan operations and the separate equipment history route. | Laravel |
 | Database access       | Express and Laravel                      | Laravel        |
 | API health monitoring | Express and Laravel                      | Laravel        |
 
@@ -205,7 +205,7 @@ Express and Laravel maintain independent authentication sessions.
 
 Issue #35 requires no schema change. Release the React form and both compatible handlers together. An older client can omit `preserve_condition` and overwrite a condition recorded during a return. Rebuild changed services before testing.
 
-1. Use the Laravel provider and a disposable item. Check `docker compose exec -T laravel php artisan route:list --path=api/equipment -vv`. Expect four native operations and one forwarded history route. Confirm the staff gate, Sanctum and request validation on each write.
+1. Use the Laravel provider and a disposable item. Check `docker compose exec -T laravel php artisan route:list --path=api/equipment -vv`. Expect five native operations, including the history read. Confirm the staff gate, Sanctum and request validation on each write.
 2. In local development, open the staff inventory before running `docker compose stop app`. Keep Vite, Laravel and MySQL running. Reload inventory, create the item (201), edit it (200) and delete it (200). Verify a CSRF cookie request before each write and reload to check persistence.
 3. Restore Express with `docker compose up -d --build --no-deps app` even if a check fails. Verify the staff dashboard and equipment history. Use temporary test records to check duplicate asset tags and deletion conflicts for active and returned loans (409).
 4. Verify borrower controls are hidden and direct writes with valid CSRF credentials return 403. Use the isolated integration tests to check stale edits after checkout and return. Rehearse the [rollback procedure](adr/0015-native-equipment-management.md#rollback) before release.
@@ -216,13 +216,13 @@ Release the React changes, native account routes, reduced bridge allowlist and E
 
 1. Inspect `docker compose exec -T laravel php artisan route:list --path=api/users -vv`. Confirm the four actions belong to `UserController`, with web sessions, active-account verification, Sanctum and the staff gate.
 2. In Laravel mode, open **Users** as Lab Staff. Stop only the development Express service with `docker compose stop app`. Create, edit, deactivate, reactivate and delete a temporary borrower without history. Reload after each save. Check the six list fields and CSRF initialization before writes. The borrower history panel and staff dashboard should also work with Express offline.
-3. Restore Express even after a failed check with `docker compose up -d --build --no-deps app`. Confirm equipment history is available again. Test login for a Laravel-created account separately in direct Express mode, then return to Laravel mode.
+3. Restore Express even after a failed check with `docker compose up -d --build --no-deps app`. Equipment history should work with Express both offline and online. Test login for a Laravel-created account separately in direct Express mode, then return to Laravel mode.
 4. Verify borrower denial, staff restrictions, lead-only promotions, self-deletion denial and duplicate-email conflicts. Use a second browser session to check a deactivated account receives 401 on a protected read. Reactivate it and verify the revoked cookie still fails until a fresh login.
 5. Use isolated test data for active, overdue and returned loan conflicts. Confirm deactivation keeps each record and the checkout options exclude inactive or promoted accounts. Run the [automated checks](../README.md#sprint-3-account-verification) and review [rollback](adr/0016-native-user-management.md#rollback).
 
 ### Equipment checkout verification
 
-Deploy the [native checkout routes](authentication.md#equipment-checkout-api) and the reduced forwarding allowlist together. Keep Express available for equipment history. No new configuration, migration or seed data is required. Use an isolated disposable database for manual writes. A successful loan permanently links its borrower and equipment, even after return.
+Deploy the [native checkout routes](authentication.md#equipment-checkout-api) and the reduced forwarding allowlist together. No new configuration, migration or seed data is required. Use an isolated disposable database for manual writes. A successful loan permanently links its borrower and equipment, even after return.
 
 1. Inspect `docker compose exec -T laravel php artisan route:list --path=api/loans/checkout -vv`. Check both actions, the web session, CSRF middleware, active-account verification, Sanctum and the staff gate.
 2. In Laravel mode, open `/checkout-equipment` as Lab Staff and a Department Lead in independent browser sessions. In local development, stop only `app` with `docker compose stop app`. Reload the form directly in each window. Dashboard loan lists should load independently.
@@ -232,7 +232,7 @@ Deploy the [native checkout routes](authentication.md#equipment-checkout-api) an
 
 ### Equipment return verification
 
-Release the [native return route](authentication.md#equipment-return-api), controller, request, services and read-only forwarding changes together. Keep the Express service and nonce table for equipment history. There are no new dependencies, settings or migrations.
+Release the [native return route](authentication.md#equipment-return-api), controller, request, services and associated tests together. History retrieval now runs in Laravel. There are no new dependencies, settings or migrations.
 
 1. Run the [return tests](../README.md#sprint-3-return-verification) with disposable data. Confirm the PATCH resolves to `EquipmentReturnController` with the web session, CSRF, active-account check, Sanctum and staff gate.
 2. Load **Loans** in independent Laravel staff and lead sessions. Select the same outstanding loan in both. In local development, stop only `app` after loading. Submit Working once. Expect PATCH 200, a refreshed list and an updated overdue count. A stale submission in the second session must return 404. Restore `app` with `docker compose up -d --build --no-deps app` even if a check fails.
@@ -249,12 +249,18 @@ Reserve the borrower walkthrough for the consolidated Sprint 3 review. Include i
 
 Deploy the [five staff routes](authentication.md#staff-loan-api), query, controller, reduced bridge allowlist and React build together. Verify [route ownership and automated tests](../README.md#sprint-3-staff-loan-verification). Keep the existing schema and provider settings. For the consolidated sprint review, include the staff dashboard and header, filtered lists, borrower history after repeated checkout and return, and both staff roles with Express offline. See [ADR 0020](adr/0020-native-staff-loans.md#rollback) for rollback.
 
+### Equipment history deployment
+
+Release the [native history route](authentication.md#equipment-loan-history-api), staff controller, query and forwarding restriction together. No additional package, secret or migration is needed. Run the [automated history checks](../README.md#sprint-3-equipment-history-verification). Confirm the pull request’s CI results separately.
+
+During the consolidated Sprint 3 review, use both staff roles with Express offline. Check an unused item, repeated loans, a return and the resulting counts. Verify borrower denial on the API and absence of the panel in the borrower view. See [ADR 0021](adr/0021-native-equipment-loan-history.md#rollback) for the application rollback boundary.
+
 ### Bridge retirement before production
 
-Track the [18 resource operations](authorization.md#4-resource-permission-matrix) by method and path. Four equipment operations, four account operations and nine loan operations run in Laravel. Only equipment history still requires Express.
+Track the [18 resource operations](authorization.md#4-resource-permission-matrix) by method and path. Five equipment operations, four account operations and nine loan operations now run in Laravel.
 
 1. On disposable staging records, check the [inventory contract](authentication.md#equipment-inventory-api) with each role. Confirm guest denial, revoked sessions and correct availability after checkout and return. Compare the stored status and condition before and after editing only the location. Repeat the appropriate checks for each migrated operation.
-2. After all 18 operations have migrated, disable the bridge and remove its credentials from runtime configuration. Confirm no protected operation requires the internal Docker host `app`, a legacy session or a Vite proxy.
+2. Keep the bridge disabled and omit its credentials from production configuration. Confirm no protected operation requires the internal Docker host `app`, a legacy session or a Vite proxy.
 3. Use the production Laravel build and test with Express unavailable. Include login, session restoration, My Loans, administrative denials, checkout, return and logout.
 4. Retire the nonce table only after all bridge traffic has stopped and the rollback plan no longer depends on it. Keep the original migration history.
 

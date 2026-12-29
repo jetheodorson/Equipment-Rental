@@ -2,167 +2,25 @@
 
 namespace Tests\Feature;
 
-use App\Models\User;
-use Illuminate\Http\Client\Request as ClientRequest;
-use Illuminate\Support\Facades\Http;
-use PHPUnit\Framework\Attributes\DataProvider;
+use App\Http\Controllers\AuthBridgeController;
+use App\Http\Controllers\StaffLoanController;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 class AuthBridgeRouteTest extends TestCase
 {
-    protected function setUp(): void
+    public function test_no_application_route_forwards_to_express(): void
     {
-        parent::setUp();
-
-        Http::preventStrayRequests();
-
-        config([
-            'auth_bridge.enabled' => true,
-            'auth_bridge.url' => 'http://app:3000',
-            'auth_bridge.secret' => str_repeat('ab', 32),
-            'auth_bridge.connect_timeout' => 3,
-            'auth_bridge.timeout' => 10,
-        ]);
-
-        Http::fake([
-            'http://app:3000/*' => Http::response([
-                'success' => true,
-            ], 200),
-        ]);
-    }
-
-    /**
-     * Establish an authenticated account without database writes.
-     */
-    private function authenticateUser(string $role): void
-    {
-        $user = new User();
-
-        $user->forceFill([
-            'id' => 42,
-            'name' => 'Bridge Route Test',
-            'email' => 'bridge-route@example.com',
-            'role' => $role,
-            'is_active' => true,
-        ]);
-
-        $this->actingAs($user, 'web');
-    }
-
-    /**
-     * Define every transitional endpoint and its permitted roles.
-     */
-    public static function endpointProvider(): array
-    {
-        $staff = ['lab_staff', 'department_lead'];
-
-        return [
-            'equipment history' => ['GET', '/equipment/1/history', $staff],
-        ];
-    }
-
-    /**
-     * Generate independent authorization cases for all three roles.
-     */
-    public static function roleProvider(): array
-    {
-        $cases = [];
-
-        foreach (self::endpointProvider() as $name => $endpoint) {
-            [$method, $target, $allowedRoles] = $endpoint;
-
-            foreach (['borrower', 'lab_staff', 'department_lead'] as $role) {
-                $cases["{$role}: {$name}"] = [
-                    $method,
-                    $target,
-                    $role,
-                    in_array($role, $allowedRoles, true),
-                ];
-            }
+        foreach (Route::getRoutes() as $route) {
+            $this->assertNotSame(AuthBridgeController::class, $route->getControllerClass(), $route->uri());
         }
-
-        return $cases;
     }
 
-    /**
-     * Verify guests cannot reach any protected Express resource.
-     */
-    #[DataProvider('endpointProvider')]
-    public function test_guests_cannot_access_protected_resources(
-        string $method,
-        string $target,
-        array $allowedRoles
-    ): void {
-        $response = $this->call(
-            $method,
-            '/api'.$target,
-            [],
-            [],
-            [],
-            ['HTTP_ACCEPT' => 'application/json']
-        );
-
-        $response->assertStatus(401);
-
-        Http::assertNothingSent();
-    }
-
-    /**
-     * Verify Laravel authorization and exact Express forwarding
-     * destinations for every registered resource and role.
-     */
-    #[DataProvider('roleProvider')]
-    public function test_resource_authorization_by_role(
-        string $method,
-        string $target,
-        string $role,
-        bool $allowed
-    ): void {
-        $this->authenticateUser($role);
-
-        $response = $this->call(
-            $method,
-            '/api'.$target,
-            [],
-            [],
-            [],
-            [
-                'HTTP_ACCEPT' => 'application/json',
-                'CONTENT_TYPE' => 'application/json',
-            ],
-            ''
-        );
-
-        if (! $allowed) {
-            $response->assertStatus(403);
-
-            Http::assertNothingSent();
-
-            return;
-        }
-
-        $response->assertOk();
-
-        $response->assertExactJson([
-            'success' => true,
-        ]);
-
-        Http::assertSentCount(1);
-
-        Http::assertSent(
-            function (ClientRequest $request) use (
-                $method,
-                $target
-            ): bool {
-                return $request->method() === $method
-                    && $request->url() === 'http://app:3000'.$target
-                    && $request->body() === ''
-                    && $request->hasHeader('X-Bridge-User-Id', '42')
-                    && $request->hasHeader('X-Bridge-Version', 'v1')
-                    && $request->hasHeader('X-Bridge-Signature')
-                    && $request->hasHeader('X-Bridge-Nonce')
-                    && $request->hasHeader('X-Bridge-Timestamp');
-            }
-        );
+    public function test_equipment_history_is_owned_by_the_native_staff_controller(): void
+    {
+        $route = Route::getRoutes()->match(Request::create('/api/equipment/42/history'));
+        $this->assertSame(StaffLoanController::class, $route->getControllerClass());
+        $this->assertSame('equipmentHistory', $route->getActionMethod());
     }
 }

@@ -55,6 +55,12 @@ Use the returned `status` for the badge, status filter and totals. Laravel inclu
 
 Search name, asset tag, description and location locally. Treat a null description or location as empty text. Preserve response order. Use **No equipment found.** for empty results and **Equipment not found.** for a missing detail record. Only staff see editing, deletion and history controls.
 
+### Equipment history panel
+
+Show **Loan History** under the selected item’s details for Lab Staff and Department Leads. Keep the inventory details visible while history loads. On an error, display the request message in the panel. Show zero counts and **No loan history found for this equipment.** only after a successful empty response.
+
+Preserve [API ordering](authentication.md#equipment-loan-history-api) and use the loan ID as the row key. A null return date counts as **Active** even when the due date has passed. Use `formatDateTime` for checkout and return, `formatDate` for the due date and `formatDisplay` for the return condition. Changing items must clear the old panel and ignore late responses.
+
 ### Account management forms
 
 Use **Users** for the directory and the shared create and edit form. The [account API](authentication.md#user-management-api) returns numeric status flags. Show **Active** or **Inactive** and send a boolean on edits. Show the password field only on creation. Preserve entered password spaces. Validate byte length separately from the name and email character limits.

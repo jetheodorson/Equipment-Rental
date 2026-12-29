@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Routes, Route } from "react-router-dom";
+import { MemoryRouter, Navigate, Routes, Route } from "react-router-dom";
 
 import Equipment from "../../src/Equipment";
 import { useUser } from "../../src/context/UserContext";
@@ -92,6 +92,10 @@ function renderEquipment(role = "borrower", path = "/equipment") {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
+        <Route
+          path="/view-equipment"
+          element={<Navigate to="/equipment" replace />}
+        />
         <Route path="/equipment" element={<Equipment />} />
         <Route path="/equipment/:equipmentId" element={<Equipment />} />
       </Routes>
@@ -372,5 +376,140 @@ describe("Native Laravel equipment inventory", () => {
     ).toBeEnabled();
 
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Native Laravel equipment loan history", () => {
+  const active = {
+    id: 12,
+    equipment_id: 3,
+    borrower_id: 9,
+    borrower_name: "Sam Rivera",
+    checkout_date: "2024-03-01 00:01:02",
+    due_date: "2024-03-08",
+    return_date: null,
+    return_condition: null,
+    status: "active",
+  };
+  const returned = {
+    ...active,
+    id: 11,
+    borrower_id: 8,
+    borrower_name: "Lou Chen",
+    checkout_date: "2024-02-27 08:30:00",
+    due_date: "2024-03-01",
+    return_date: "2024-02-29 23:59:59",
+    return_condition: "missing_parts",
+    status: "returned",
+  };
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(jsonResponse(inventory)),
+    );
+  });
+
+  for (const role of ["lab_staff", "department_lead"]) {
+    test(`${role} sees only the selected item's history in API order`, async () => {
+      fetch.mockResolvedValueOnce(jsonResponse([active, returned]));
+      renderEquipment(role, "/equipment/3");
+
+      await screen.findByText("Sam Rivera");
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(fetch).toHaveBeenLastCalledWith(
+        `${laravelBase}/equipment/3/history`,
+        {
+          method: "GET",
+          credentials: "include",
+          headers: { Accept: "application/json" },
+          body: undefined,
+        },
+      );
+      const [, current, previous] = within(
+        screen.getByRole("columnheader", { name: "Borrower" }).closest("table"),
+      ).getAllByRole("row");
+      expect(current).toHaveTextContent("Sam Rivera");
+      expect(current).toHaveTextContent("Mar 1, 2024, 00:01:02");
+      expect(current).toHaveTextContent("Mar 8, 2024");
+      expect(current).toHaveTextContent("Not returned");
+      expect(current).toHaveTextContent("Active");
+      expect(previous).toHaveTextContent("Lou Chen");
+      expect(previous).toHaveTextContent("Feb 29, 2024, 23:59:59");
+      expect(previous).toHaveTextContent("Missing parts");
+      expect(previous).toHaveTextContent("Returned");
+      expect(
+        screen.getByText("Total Loans").nextElementSibling,
+      ).toHaveTextContent("2");
+      expect(
+        screen.getByText("Active Loans").nextElementSibling,
+      ).toHaveTextContent("1");
+      expect(
+        screen.getByText("Returned", {
+          selector: ".dashboard-stat > span",
+        }).nextElementSibling,
+      ).toHaveTextContent("1");
+    });
+  }
+
+  test("inventory details distinguish empty history from failed requests", async () => {
+    fetch.mockResolvedValueOnce(jsonResponse([]));
+    renderEquipment("department_lead", "/equipment/4");
+
+    expect(
+      await screen.findByText("No loan history found for this equipment."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Total Loans").nextElementSibling,
+    ).toHaveTextContent("0");
+  });
+
+  test.each([
+    [401, "Authentication required"],
+    [403, "This action is unauthorized."],
+    [404, "Equipment not found."],
+    [500, "An internal server error occurred."],
+  ])(
+    "HTTP %i displays the error without falling back to Express",
+    async (status, message) => {
+      fetch.mockResolvedValueOnce(
+        jsonResponse(status === 403 ? { message } : { error: message }, status),
+      );
+      renderEquipment("lab_staff", "/equipment/3");
+
+      expect(await screen.findByText(message)).toBeInTheDocument();
+      expect(screen.queryByText("Total Loans")).not.toBeInTheDocument();
+      expect(fetch).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  test("a late response cannot replace the next item's history", async () => {
+    const user = userEvent.setup();
+    const first = Promise.withResolvers();
+    fetch.mockImplementation((url) => {
+      if (url === laravelBase + "/equipment/3/history") return first.promise;
+      return Promise.resolve(
+        jsonResponse(url.endsWith("/equipment") ? inventory : []),
+      );
+    });
+    renderEquipment("lab_staff", "/equipment/3");
+    await screen.findByText("Loading equipment loan history...");
+    await user.click(screen.getByRole("button", { name: /Back to Equipment/ }));
+    await screen.findByText("Digital Camera");
+    await user.click(
+      within(equipmentRow("Digital Camera")).getByRole("button", {
+        name: "View",
+      }),
+    );
+    const empty = await screen.findByText(
+      "No loan history found for this equipment.",
+    );
+    await act(async () => first.resolve(jsonResponse([active])));
+    expect(empty).toBeInTheDocument();
+    expect(screen.queryByText("Sam Rivera")).not.toBeInTheDocument();
+    expect(fetch.mock.calls.at(-1)[0]).toBe(
+      `${laravelBase}/equipment/4/history`,
+    );
   });
 });
