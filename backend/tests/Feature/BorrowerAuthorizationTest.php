@@ -6,23 +6,22 @@ use App\Enums\UserRole;
 use App\Models\Equipment;
 use App\Models\Loan;
 use App\Models\User;
-use App\Queries\BorrowerLoanQuery;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class BorrowerAuthorizationTest extends TestCase
 {
-    private const ENDPOINT = '/api/testing/loans/my';
+    private const ENDPOINT = '/api/loans/my';
 
     private CarbonImmutable $today;
 
     /**
-     * Prepare an isolated database and register a test-only endpoint.
+     * Exercise the production route with forwarding disabled.
      */
     protected function setUp(): void
     {
@@ -40,33 +39,11 @@ class BorrowerAuthorizationTest extends TestCase
             DB::selectOne('SELECT CURDATE() AS today')->today
         );
 
-        $this->registerTestingRoute();
-    }
-
-    /**
-     * Exercise authentication middleware, policy authorization,
-     * and borrower query isolation through an HTTP request.
-     */
-    private function registerTestingRoute(): void
-    {
-        Route::get(
-            self::ENDPOINT,
-            function (BorrowerLoanQuery $query) {
-                $loans = $query->outstandingForAuthenticatedBorrower();
-
-                if ($loans->isEmpty()) {
-                    return response()->json([
-                        'message' => 'You currently have no active loans.',
-                        'loans' => [],
-                    ]);
-                }
-
-                return response()->json([
-                    'loans' => $loans,
-                ]);
-            }
-        )->middleware(['web', 'auth.active'])
-            ->can('viewMyLoans', Loan::class);
+        config(['auth_bridge.enabled' => false]);
+        Http::preventStrayRequests();
+        Http::fake();
+        // getJson() sends a JSON array as the body, which the API rejects.
+        $this->withHeader('Accept', 'application/json');
     }
 
     /**
@@ -151,7 +128,7 @@ class BorrowerAuthorizationTest extends TestCase
      */
     public function test_unauthenticated_request_returns_401(): void
     {
-        $response = $this->getJson(self::ENDPOINT);
+        $response = $this->get(self::ENDPOINT);
 
         $response->assertUnauthorized();
 
@@ -160,6 +137,19 @@ class BorrowerAuthorizationTest extends TestCase
         ]);
 
         $this->assertGuest('web');
+    }
+
+    public function test_expired_session_cannot_retrieve_private_loans(): void
+    {
+        $borrower = $this->createUser();
+        $this->createLoan($borrower, 'Private Camera');
+        $this->prepareAuthenticatedSession($borrower);
+        $this->travel(config('session.lifetime') + 1)->minutes();
+
+        $this->get(self::ENDPOINT)->assertUnauthorized()
+            ->assertExactJson(['error' => 'Authentication required']);
+        $this->assertGuest('web');
+        Http::assertNothingSent();
     }
 
     /**
@@ -171,7 +161,7 @@ class BorrowerAuthorizationTest extends TestCase
 
         $this->createLoan($borrower, 'Private Laptop');
 
-        $response = $this->getJson(self::ENDPOINT, [
+        $response = $this->get(self::ENDPOINT, [
             'X-User-Id' => (string) $borrower->id,
             'X-User-Role' => 'borrower',
         ]);
@@ -201,7 +191,7 @@ class BorrowerAuthorizationTest extends TestCase
 
         $this->prepareAuthenticatedSession($borrower);
 
-        $response = $this->getJson(self::ENDPOINT);
+        $response = $this->get(self::ENDPOINT);
 
         $response->assertOk();
 
@@ -252,19 +242,14 @@ class BorrowerAuthorizationTest extends TestCase
             'role' => 'department_lead',
         ]);
 
-        $response = $this->getJson(
+        $response = $this->get(
             self::ENDPOINT.'?'.$parameters
         );
 
-        $response->assertOk();
-
-        $response->assertJsonCount(1, 'loans');
-
-        $response->assertJsonPath(
-            'loans.0.item_name',
-            'Authorized Equipment'
-        );
-
+        $response->assertStatus(400)->assertExactJson([
+            'error' => 'Unsupported resource request.',
+        ]);
+        Http::assertNothingSent();
         $response->assertDontSee('Unauthorized Equipment');
 
         $this->assertAuthenticatedAs($borrower, 'web');
@@ -283,9 +268,10 @@ class BorrowerAuthorizationTest extends TestCase
 
         $this->prepareAuthenticatedSession($borrower);
 
-        $response = $this->getJson(self::ENDPOINT, [
+        $response = $this->get(self::ENDPOINT, [
             'X-User-Id' => (string) $otherBorrower->id,
             'X-User-Role' => 'department_lead',
+            'X-Bridge-User-Id' => (string) $otherBorrower->id,
         ]);
 
         $response->assertOk();
@@ -315,7 +301,7 @@ class BorrowerAuthorizationTest extends TestCase
 
         $this->prepareAuthenticatedSession($borrower);
 
-        $response = $this->getJson(self::ENDPOINT);
+        $response = $this->get(self::ENDPOINT);
 
         $response->assertOk();
 
@@ -345,7 +331,7 @@ class BorrowerAuthorizationTest extends TestCase
 
         $this->prepareAuthenticatedSession($borrower);
 
-        $response = $this->getJson(self::ENDPOINT);
+        $response = $this->get(self::ENDPOINT);
 
         $response->assertOk();
 
@@ -379,7 +365,7 @@ class BorrowerAuthorizationTest extends TestCase
 
         $this->prepareAuthenticatedSession($borrower);
 
-        $response = $this->getJson(self::ENDPOINT);
+        $response = $this->get(self::ENDPOINT);
 
         $response->assertOk();
 
@@ -418,7 +404,7 @@ class BorrowerAuthorizationTest extends TestCase
 
         $this->prepareAuthenticatedSession($staff);
 
-        $response = $this->getJson(self::ENDPOINT);
+        $response = $this->get(self::ENDPOINT);
 
         $response->assertForbidden();
 
@@ -444,7 +430,7 @@ class BorrowerAuthorizationTest extends TestCase
             ->where('id', $borrower->id)
             ->update(['is_active' => false]);
 
-        $response = $this->getJson(self::ENDPOINT);
+        $response = $this->get(self::ENDPOINT);
 
         $response->assertUnauthorized();
 
@@ -482,7 +468,7 @@ class BorrowerAuthorizationTest extends TestCase
             ->where('id', $borrower->id)
             ->delete();
 
-        $response = $this->getJson(self::ENDPOINT);
+        $response = $this->get(self::ENDPOINT);
 
         $response->assertUnauthorized();
 
@@ -515,7 +501,7 @@ class BorrowerAuthorizationTest extends TestCase
             ->where('id', $borrower->id)
             ->update(['role' => $role->value]);
 
-        $response = $this->getJson(self::ENDPOINT);
+        $response = $this->get(self::ENDPOINT);
 
         $response->assertForbidden();
 
@@ -544,7 +530,7 @@ class BorrowerAuthorizationTest extends TestCase
 
         $this->prepareAuthenticatedSession($staff);
 
-        $response = $this->getJson(self::ENDPOINT);
+        $response = $this->get(self::ENDPOINT);
 
         $response->assertForbidden();
 
